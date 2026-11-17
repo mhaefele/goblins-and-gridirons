@@ -49,6 +49,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation
 - [ ] [AI2.18](#ai218--one-bonus-play-action-kind-retrain) — One bonus-play action kind *(bundle with next layout bump)*
 - [ ] [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) — Shared wire kind on `LegalAction` *(investigate)*
+- [ ] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(basic game; GUI facade)*
 - [x] [AI2.31](#ai231--legal-action-success-chance-in-packed-rows) — Throw check needed on packed legal rows *(throws done; block/foul follow)*
 
 ### Open — hygiene
@@ -550,6 +551,22 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 ---
 
+## AI2.33 — Grant bonus offers as action/skip (basic game)
+
+| Field | Detail |
+|-------|--------|
+| **Status** | Open — product / domain; tracked from multi-head atomic-action work ([`action-heads/atomic-actions.md`](action-heads/atomic-actions.md)). |
+| **Problem** | Cut Off, Slip Away, and Momentum/All-In use a **two-beat** wire: `Play*` / `DeclineBonus`, then a separate geometry + `skip` menu. Dance Step already uses one beat: geometry + `skip` (card spend on take). The two-beat form is awkward for heads and duplicates the real ask (“do this free action or don’t”). |
+| **Goal** | In the **basic game** (shared `LegalAction` / pending resolvers — **not** an AI-only route): collapse those offers to Dance-Step shape — legal list = geometry rows (with `requiredBonusCard` / spend-on-take) **+** `skip`. Taking geometry spends the card; `skip` declines. |
+| **GUI** | May keep a “play this card?” yes/no **facade**. Behind the scenes the client only talks action/skip: **No** → submit `skip`; **Yes** → show the geometry list from the same legal menu (no separate Play/Decline pending). |
+| **Preference** | Action-shape changes land in the normal match API everyone uses. Do **not** add special AI-only pending/legal paths for this. |
+| **Scope (initial)** | Cut Off (E3→E4), Slip Away (F1→F2), Momentum / All-In (F4→F5 — watch dual-card hand). **Out:** Extra Effort, Stick Close, Back on Your Feet / Fresh Legs, pure modifier cards (Sprint, Dead Eye, …). |
+| **Depends on** | None hard; pairs with multi-head H1e and [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) vocabulary work. |
+| **Acceptance** | Those windows expose one geometry+`skip` menu on `GET …/legal-actions` (and AI pack); Play/Decline arms gone for them; GUI facade works without a second server beat; tests cover spend-on-take + skip. |
+| **Rulebook** | Card effects unchanged — only when/how the coach chooses. |
+
+---
+
 ## AI2.32 — Reinvestigate Kotlin→Python legal-row pack
 
 | Field | Detail |
@@ -621,6 +638,8 @@ Hygiene (anytime, low priority)
 | Held dice / mid-check (prime) | [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) |
 | Headless binary harness *(won't do)* | [short](#headless-binary-harness-transport-wont-do) · [archive](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11) |
 | Binary HTTP `/…/packed` bodies | [AI2.30](#ai230--binary-http-packed-step--submit) |
+| Grant bonus → action/skip (basic game) | [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| Multi-head atomic applications | [`action-heads/atomic-actions.md`](action-heads/atomic-actions.md) |
 | Split train entrypoint | [AI2.14](#ai214--split-train_self_play) |
 | Re-tune PPO after join-score | [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) |
 | Remove local SB3 pickle aliases | [AI2.20](#ai220--remove-local-sb3-pickle-aliases) |

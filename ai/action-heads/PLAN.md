@@ -23,6 +23,7 @@ Engine still owns legality; policy outputs resolve to a unique `legalActionId` f
 | Doc | Organizes by |
 |-----|----------------|
 | [`HEADS.md`](HEADS.md) | Head catalog + **running size scoreboard** + per-head TODOs |
+| [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind; collapsible bonus grants; `continueBlock` |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Workflow / pending / stage — every independent coach ask, wide, no merges |
 | [`inventory-by-shape.md`](inventory-by-shape.md) | Shared **choice shape** (play-or-decline, geometry-or-skip, change-roll-or-decline, …) |
 

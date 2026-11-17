@@ -57,18 +57,21 @@ Phase: `PLAYER_ACTION / SELECT`, and Extra Effort **after Accept** (bare RPA on 
 
 ### B1. InitialPlayerPlacement (`PIECE_PLACEMENT`)
 
+- **Head:** [H1](HEADS.md#h1--regular-player-action) (same actor→dest axes as open RPA)
 - **Ask:** place the queued dugout player onto a legal own-end-zone square.
 - **Offers:** `Reserves` only (mandatory — no Skip).
 - **Identity:** actor fixed by queue + placement square.
 
 ### B2. EmergencyReserves (`PRE_TURN / EMERGENCY_RESERVES`)
 
+- **Head:** [H1](HEADS.md#h1--regular-player-action) (same actor→dest axes as open RPA)
 - **Ask:** free Reserves when ER triggers.
 - **Offers:** `Reserves` (any eligible reserve × legal placement); no Skip.
 - **Identity:** actor + placement.
 
 ### B3. OfferUndying (`PRE_TURN / PLAYER_ABILITIES`)
 
+- **Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (`standUp` + `skip` when optional; escape masked if Skip absent)
 - **Ask:** stand the offered player up, or Skip when optional.
 - **Offers:** `StandUp` (+ `Skip` if optional).
 - **Identity:** actor fixed; further eligible players queued and offered separately.
@@ -178,9 +181,10 @@ I4 and I5 may co-occur like H2/H3.
 
 ### J1. AWAITING_LANDING
 
-- **Ask:** landing square, or cancel back to open RPA.
-- **Offers:** `ThrowTeammate` + `CancelThrowTeammate`.
-- **Identity:** landing dest (thrower + teammate fixed) or cancel.
+- **Head (AI):** dest-only (reuse H1/H1e dest); **never** offer `cancelThrowTeammate` to the policy ([atomic-actions.md](atomic-actions.md#human-only--not-offered-to-the-policy)).
+- **Ask (policy):** landing square (must land).
+- **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`; **AI legals:** `ThrowTeammate` only.
+- **Identity:** landing dest (thrower + teammate fixed).
 
 Nested knockdown → Ball Guard / Armour (K, L). FoulContinuation: no post-declare menu.
 

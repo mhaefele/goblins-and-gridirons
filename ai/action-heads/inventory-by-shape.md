@@ -8,7 +8,7 @@ Product direction: [`PLAN.md`](PLAN.md). Assigned heads + sizes: [`HEADS.md`](HE
 
 ## 1. Open regular action (multi-verb actor + geometry)
 
-**Head:** [H1 Regular player action](HEADS.md#h1--regular-player-action) · size **175** (actor 10 + dest 165; disambig TBD)
+**Head:** [H1 Regular player action](HEADS.md#h1--regular-player-action) · size **175** (actor 10 + dest 165 pitch-only; pick-one resolve on collisions)
 
 **Ask:** pick a full turn-slot (or Extra Effort fourth) action from the team menu.
 
@@ -26,10 +26,10 @@ Product direction: [`PLAN.md`](PLAN.md). Assigned heads + sizes: [`HEADS.md`](HE
 
 **Ask:** pick a board target; actor (and often more context) already fixed by pending. Menu is **only** those dest rows.
 
-| Context | Kinds | Pending |
-|---------|-------|---------|
-| Ball Guard | `placeLooseBall` | K1 |
-| Initial / ER placement | `reserves` | B1, B2 |
+| Context | Kinds | Pending | Head |
+|---------|-------|---------|------|
+| Initial / ER placement | `reserves` | B1, B2 | [H1](HEADS.md#h1--regular-player-action) (actor→dest; B1 actor usually singleton-masked) |
+| Ball Guard | `placeLooseBall` | K1 | **unassigned** — not combined with H1 (bounce ask ≠ player action) |
 
 **Natural params:** destination (± placement actor when ER allows any reserve).
 
@@ -51,6 +51,8 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 4. Geometry or Skip (free grant / interrupt / continue-path)
 
+**Head:** [H1e Geometry or escape](HEADS.md#h1e--geometry-or-escape) · size **2** (reuses H1 actor + dest)
+
 **Ask:** take the offered free (or mid-run) geometry, or skip / end. **Whole menu** = geometry rows + `skip`.
 
 **Offers:** fixed-actor geometry kinds + `skip`.
@@ -65,13 +67,15 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | Free short Run | `run` | E5b, I8b |
 | Stand ally | `standUp` | E5c, F3c, I8c, B3 (Undying; Skip when optional) |
 
-**Natural params:** dest (actor sugar) **or** skip.
+**Natural params:** actor (almost always singleton-masked) + dest **or** skip.
 
 **Distinct from §5:** escape here is player-scoped `skip`, not `declineBonus`.
 
 ---
 
 ## 5. Play one bonus card or DeclineBonus
+
+**Track:** some of these are secretly grant-or-don’t (Cut Off, Slip Away, …) — see [`atomic-actions.md`](atomic-actions.md#play-bonus-windows-that-are-secretly-grant-or-dont).
 
 **Ask:** spend this specific card from hand, or decline the offer.
 
@@ -169,14 +173,16 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 11. Quick Release: short throw / hand-off dests or continue block
 
+**Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (escape → `continueBlock`)
+
 **Ask:** as the block target, take a free Quick Release pass, or resume the deferred block. **Whole menu** shape.
 
 **Kinds in the menu:**
 
-| Kind | What it is |
-|------|------------|
-| `quickReleaseThrow` | Free Short Throw **or** Hand-off to a teammate in range (ability text; generator keeps `ThrowRange.SHORT` and `HAND_OFF` only). Not long / long bomb. Same wire kind for both ranges — range lives on `ThrowTarget`, not as separate kinds. |
-| `continueBlock` | Unary escape — decline the interrupt and continue the block |
+| Wire kind | Atomic application | What it is |
+|-----------|-------------------|------------|
+| `quickReleaseThrow` | **throw** | Free Short Throw **or** Hand-off in range (QR context; not long bomb). |
+| `continueBlock` | **decline Quick Release** | Unary don’t — pass on the free throw; resume the **already-declared** block (not a new Block). See [`atomic-actions.md`](atomic-actions.md#continueblock-why-the-name-hurts). |
 
 **Pending:** I1.
 
@@ -184,20 +190,22 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ---
 
-## 12. Throw-teammate landing or cancel
+## 12. Throw-teammate landing (AI: dest-only)
 
-**Ask:** land the selected teammate, or cancel back to open RPA. **Whole menu** shape (dests + cancel together).
+**Head (AI):** reuse H1/H1e **dest** tower (actor sugar); **take-only** — no escape axis.  
+**Human UI:** may still show `cancelThrowTeammate` (mind-change); **omit from AI legals** ([atomic-actions.md](atomic-actions.md#human-only--not-offered-to-the-policy)).
 
-**Kinds in the menu:**
+**Ask (policy):** land the selected teammate (must pick a dest).
+
+**Kinds for policy:**
 
 | Kind | What it is |
 |------|------------|
 | `throwTeammate` | Landing square for the already-selected teammate |
-| `cancelThrowTeammate` | Unary escape — unwind select, return to open RPA |
 
 **Pending:** J1.
 
-**Natural params:** landing dest among `throwTeammate` rows, **or** `cancelThrowTeammate`.
+**Natural params:** landing dest only.
 
 ---
 
@@ -206,14 +214,13 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | Shape § | Likely affinity under provisional C |
 |---------|-------------------------------------|
 | 1 Open regular | **Primary** actor → dest (+ follow-ups for kind/bonus when needed) |
-| 2 Dest-only fixed actor | Dest head (actor sugar) or small specialist |
+| 2 Dest-only fixed actor | **Placement (B1/B2) → H1**; Ball Guard (K1) unassigned (not H1) |
 | 3 Declare | Tiny specialist or actor-only |
-| 4 Geometry or Skip | Dest (+ skip) — may share dest machinery with §1/§2; Skip is local |
+| 4 Geometry or Skip | **H1e** (sibling; reuses H1 actor+dest; escape **2**) |
 | 5–6 Play bonus / decline | **Specialist** card-type (± multi-card mask) |
 | 7 Keep vs reroll | **Specialist** binary |
 | 8 Do-Over or decline | **Specialist** binary (or share “spend card / decline” with §5 if grouped later) |
 | 9 Face order | **Specialist** permutation |
 | 10 Challenge | **Specialist** challenge type |
-| 11–12 Dest + unary escape | Dest among geometry kind(s) + one escape kind |
-
-Grouping decisions wait on inventory acceptance + collision measurements ([`PLAN.md`](PLAN.md) work sequence).
+| 11 Dest + unary escape (QR) | **H1e** (`continueBlock` = **decline**) |
+| 12 TT landing | Dest-only for AI (no cancel); human may still cancel |
