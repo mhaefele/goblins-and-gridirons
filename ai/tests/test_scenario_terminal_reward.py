@@ -22,6 +22,7 @@ def _rewards(*, score_us: int = 0, score_them: int = 0) -> dict:
         "turnNumber": 1,
         "players": [],
         "ballCoordinate": None,
+        "bonusHandUs": 0,
     }
 
 

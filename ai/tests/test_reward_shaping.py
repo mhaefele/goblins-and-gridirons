@@ -85,6 +85,7 @@ def _obs(
         "scoreUs": 0,
         "scoreThem": 0,
         "turnNumber": 1,
+        "bonusHandUs": 0,
     }
 
 
@@ -112,6 +113,17 @@ def _delta(
         legal_choice=choice,
         perspective_seat="HOME",
     )
+
+
+def test_bonus_hand_delta_shared_on_shaped_profiles() -> None:
+    shaping = PROFILE_SHAPING["general"]
+    before = {**_obs(), "bonusHandUs": 1}
+    after_gain = {**_obs(), "bonusHandUs": 2}
+    after_spend = {**_obs(), "bonusHandUs": 0}
+    choice = _run_choice(5, 5)
+    assert _delta(before, after_gain, choice, shaping=shaping) == shaping.bonus_hand_delta_bonus
+    assert _delta(before, after_spend, choice, shaping=shaping) == -shaping.bonus_hand_delta_bonus
+    assert PROFILE_SHAPING["baseline"].bonus_hand_delta_bonus == 0.0
 
 
 def test_empty_scoring_endzone_penalty() -> None:

@@ -51,6 +51,7 @@ _REWARDS_KEYS = (
     "touchdownsThem",
     "challengeCardsUs",
     "challengeCardsThem",
+    "bonusHandUs",
     "players",
     "ballCoordinate",
 )

@@ -21,6 +21,7 @@ def _rewards_view() -> dict:
         "touchdownsThem": 0,
         "challengeCardsUs": 0,
         "challengeCardsThem": 0,
+        "bonusHandUs": 0,
         "players": [
             {
                 "playerId": "h0",

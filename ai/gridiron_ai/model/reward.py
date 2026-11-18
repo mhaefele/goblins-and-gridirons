@@ -19,7 +19,8 @@ from the wire (submitter perspective after the move).
      row was available and the chosen row was not (TRAIN scenarios only; env-gated).
      Louder on d0–d2 ([SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2]).
   6. **Profile shaping** ([RewardShaping]) — possession / approach / TD amp / defense
-     targeting / covering-radius spread / etc. (see presets below).
+     targeting / covering-radius spread / bonus-hand Δ (± per card) / etc. (see presets below).
+     Shared shaped knobs (everything except ``baseline``) live as ``_SHARED_*``.
 
 Scenario episodes use this same stack. ``passingLegal`` marks PASS-grade curriculum moves
 (and the passing-move bonus above); ``softMaskLegal`` biases sampling only. Drill US/THEM
@@ -143,6 +144,8 @@ class RewardShaping:
     # Signed Δ covering radius: max over pitch of min Manhattan dist to any US player
     # (lower = more spread). Symmetric so peel-out then walk-back nets ~0.
     covering_radius_delta_bonus: float = 0.0
+    # Per-card Δ of our bonus hand: +gain / −spend (or trim). Same magnitude both ways.
+    bonus_hand_delta_bonus: float = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -165,6 +168,7 @@ class RewardShaping:
                 self.ball_carrier_action_bonus,
                 self.empty_scoring_endzone_penalty,
                 self.covering_radius_delta_bonus,
+                self.bonus_hand_delta_bonus,
             )
         )
 
@@ -180,6 +184,8 @@ _SHARED_BLOCK_BALL_CARRIER = 0.05
 _SHARED_ANY_BLOCK = 0.02
 _SHARED_BALL_CARRIER_ACTION = 0.02
 _SHARED_EMPTY_SCORING_ENDZONE = 0.2
+# Per card gained (+) / spent (−). Score-margin is 1.0 per point — 0.25 ≈ four cards ≈ one point.
+_SHARED_BONUS_HAND_DELTA = 0.25
 
 PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
     # Ablation: score-margin + terminal win/loss only (shaping.enabled is False).
@@ -195,6 +201,7 @@ PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
         block_ball_carrier_bonus=_SHARED_BLOCK_BALL_CARRIER,
         ball_carrier_action_bonus=_SHARED_BALL_CARRIER_ACTION,
         empty_scoring_endzone_penalty=_SHARED_EMPTY_SCORING_ENDZONE,
+        bonus_hand_delta_bonus=_SHARED_BONUS_HAND_DELTA,
     ),
     # Field coverage: same ball base as general + reward shrinking the US covering radius.
     "spread": RewardShaping(
@@ -209,6 +216,7 @@ PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
         ball_carrier_action_bonus=_SHARED_BALL_CARRIER_ACTION,
         empty_scoring_endzone_penalty=_SHARED_EMPTY_SCORING_ENDZONE,
         covering_radius_delta_bonus=_SHARED_APPROACH_BALL,
+        bonus_hand_delta_bonus=_SHARED_BONUS_HAND_DELTA,
     ),
     # TD farmer: loud but sub-scoreboard so the critic can track returns (eval is shaping-off).
     "td": RewardShaping(
@@ -224,6 +232,7 @@ PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
         block_ball_carrier_bonus=_SHARED_BLOCK_BALL_CARRIER,
         ball_carrier_action_bonus=_SHARED_BALL_CARRIER_ACTION,
         empty_scoring_endzone_penalty=_SHARED_EMPTY_SCORING_ENDZONE,
+        bonus_hand_delta_bonus=_SHARED_BONUS_HAND_DELTA,
     ),
     # Bash outcomes only: KD (prone Δ) + send-offs (dugout Δ) + free the ball
     # (them_lost / us_gained). No initiate-block bonuses — dice results own the credit.
@@ -240,6 +249,7 @@ PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
         opponent_prone_delta_bonus=0.5,
         ball_carrier_action_bonus=_SHARED_BALL_CARRIER_ACTION,
         empty_scoring_endzone_penalty=_SHARED_EMPTY_SCORING_ENDZONE,
+        bonus_hand_delta_bonus=_SHARED_BONUS_HAND_DELTA,
     ),
 }
 
@@ -619,6 +629,11 @@ def shaping_reward(
         prone_delta = them_prone(next_observation) - them_prone(observation_before_move)
         if prone_delta > 0:
             extra += shaping.opponent_prone_delta_bonus * prone_delta
+
+    if shaping.bonus_hand_delta_bonus > 0.0:
+        hand_delta = int(next_observation["bonusHandUs"]) - int(observation_before_move["bonusHandUs"])
+        if hand_delta != 0:
+            extra += shaping.bonus_hand_delta_bonus * hand_delta
 
     return float(extra)
 

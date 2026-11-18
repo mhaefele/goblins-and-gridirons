@@ -17,6 +17,8 @@ data class HarnessRewardSnapshotDto(
     val touchdownsThem: Int,
     val challengeCardsUs: Int,
     val challengeCardsThem: Int,
+    /** Own bonus-play hand size (secret contents stay on policy obs only). */
+    val bonusHandUs: Int,
     /** Every roster player still in the match (pitch + dugout). */
     val players: List<HarnessPlayerDto>,
     /**

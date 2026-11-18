@@ -17,20 +17,28 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 2. **Policy board key is always dest**, never full path. Resolve picks a legal row for `(actor, dest[, …])`.
 3. **Follow-ups** only when the earlier choice does not uniquely identify the legal action; conditioned on that choice.
 4. Disjoint menus (never co-appear with a head’s menu) may use other heads — assign them here as we add them.
+5. **Obs deps** (per head below) = board / hand / held facts the trunk must already expose so the net can decide. They are **inputs**, not extra Discrete axes — do not turn roll kind or current dice into free choices.
 
 ## Size scoreboard (running)
 
 **Size** = sum of discrete **axis widths** for that head family (logits the policy emits for the chain). Masking does not shrink the width. Shared axes reused by a later head are **not** double-counted in the running total — note reuse explicitly.
 
-Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests `PITCH_SQUARE_COUNT` = **165** (11×15). Dest axis is **pitch only** — no “no target” / SENTINEL index (open-RPA kinds on this head all carry a real pitch `target`).
+Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests `PITCH_SQUARE_COUNT` = **165** (11×15). Dest axis is **pitch only** — no “no target” / SENTINEL index (open-RPA kinds on this head all carry a real pitch `target`). Challenge types: `ChallengeClaimCondition` = **15**.
 
 | Head | Axes (widths) | Head size | Notes |
 |------|---------------|----------:|-------|
 | [H1 Regular player action](#h1--regular-player-action) | actor **10** + dest **165** | **175** | Collisions → fixed pick-one resolve (no disambig head yet) |
 | [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** + dest **165** + escape **2** | **2** | Reuses H1 actor + dest towers; only escape is new |
-| **Running total (assigned)** | | **177** | vs live join-score `Discrete(1024)` |
+| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | Never co-appears with pitch heads |
+| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **0** | Reuses H2 type tower (Replace ≠ Claim window) |
+| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** | **2** | Pinpoint / Second Swing keep vs spend |
+| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | Adjust held check vs Decline |
+| [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | Enforcer |
+| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | leftover card type **12** + decline **1** | **13** | Only leftover Play* menus — not full `BonusPlay` |
+| [H8 Ball Guard](#h8--ball-guard) | actor **10** + dest **165** | **0** | Own head; **reuses H1** actor + dest (bounce ask ≠ player action) |
+| **Running total (assigned)** | | **215** | vs live join-score `Discrete(1024)` |
 
-When adding a head: append a row, update **Running total**. If it reuses H1’s dest (or actor) tower, put width in the Axes column but add **0** (or only the new axes) to Head size / total and say “reuses H1 dest.”
+When adding a head: append a row, update **Running total**. If it reuses another head’s tower, put width in the Axes column but add **0** (or only the new axes) to Head size / total and say so.
 
 ---
 
@@ -50,12 +58,14 @@ When adding a head: append a row, update **Running total**. If it reuses H1’s 
 
 **Kinds in menu (wire):** open RPA — `run`, `declareRun`, `mark`, `sidestep`, `throw`, `block`, `foul`, `standUp`, `reserves`, plus geometry twins with `requiredBonusCard` (Sprint / Weave / Press / Ice Cold / Hail Mary). **TT:** human also `throwTeammateSelect` (playerId = thrower; then J1 land); non-human one-shot `throwTeammate` on this menu (`playerId` = **thrown**, `throwerId` = thrower). Placement windows — `reserves` only.
 
+**Obs deps:** pitch / benches / scalars; own hand; **per-row spend identity** for geometry twins (`requiredBonusCard` / attached bonus on the legal-row sidecar — not an H1 axis). Challenge claims only as row sidecar. Masks from the live legal set.
+
 **Policy chain:**
 
 1. **Actor** — width **10** (roster `1..10`); mask to players with ≥1 legal row (B1 usually a singleton — queued digout player).
 2. **Destination** — width **165** (pitch squares only); **conditioned on actor**; mask to legal dests for that actor. **No** “no target” / SENTINEL slot — every kind on this head packs a real pitch `target` (`declareRun` → declared square, `standUp` → stand square, …). True no-target rows (play-bonus, decline, …) are out of H1.
 
-**Not on this head:** Ball Guard (`placeLooseBall`) — different ask (bounce square, not a player action); stays unassigned for now.
+**Not on this head:** Ball Guard (`placeLooseBall`) — different ask → [H8](#h8--ball-guard).
 
 **Resolve:** `(actor, dest)` → live legal rows for that pair → unique `legalActionId`. When more than one row matches, **pick one by a fixed rule** (not a learned follow-up). Path stays engine detail.
 
@@ -113,7 +123,7 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 
 **Full dump totals:** 3 454 336 steps; **2.61%** with ≥1 collision; 439 877 groups. `--all-kinds` matched the same board-keyed tallies.
 
-**Out of this head:** Ball Guard; geometry+escape menus → [H1e](#h1e--geometry-or-escape); play-or-decline, challenges, keep/reroll, Do-Over, face order, etc. — separate heads when assigned.
+**Out of this head:** Ball Guard → [H8](#h8--ball-guard); geometry+escape → [H1e](#h1e--geometry-or-escape); challenges → [H2](#h2--claim-challenge) / [H3](#h3--replace-challenge); keep/reroll → [H4](#h4--keep-or-reroll); Do-Over → [H5](#h5--do-over-or-decline); face order → [H6](#h6--block-face-order); leftover Play* → [H7](#h7--play-bonus-or-decline).
 
 ---
 
@@ -159,6 +169,8 @@ Grant geometry+Decline menus: [atomic-actions.md](atomic-actions.md#grant-or-don
 
 A given H1e live list strings **one geometry application** (many dests) **+** its matching **decline** wire kind — not open multi-verb RPA.
 
+**Obs deps:** same board trunk as H1; **which bonus is spent on take** (`requiredBonusCard` / grant id on geometry rows — sidecar, not an escape axis) plus own hand (or pending cue) so decline vs spend is readable. Masks from the live geometry+decline list.
+
 **Policy chain** (how we sample the string — still resolves to those atoms):
 
 1. **Actor** — width **10**; **reuses H1 actor tower**. Mask to players with ≥1 geometry row. Almost always singleton (pending-fixed).
@@ -167,10 +179,87 @@ A given H1e live list strings **one geometry application** (many dests) **+** it
 
 **Resolve:** never folds don’t-atoms into H1’s open-RPA kinds. Path still engine detail.
 
-**Out of this head:** open RPA / placement (H1); Ball Guard; play-or-decline; challenges; keep/reroll; Do-Over; face order.
+**Out of this head:** open RPA / placement (H1); Ball Guard → [H8](#h8--ball-guard); challenges / keep / Do-Over / faces / leftover Play* → H2–H7.
+
+---
+
+### H2 — Claim challenge
+
+**Status:** sketched · **not implemented**  
+**Size:** **15** (challenge condition type; mask to eligible active cards)  
+**Owns menus:** [D2](inventory-by-pending.md#d2-claimchallenge-player_action--claim) / [shape §10](inventory-by-shape.md#10-challenge-pick-by-card-type) claim window only.  
+**Obs deps:** active challenge tableau (`challenges` — condition / points per slot); eligibility mask from live `ClaimChallenge` rows (which conditions are claimable now). Board context for “why claimable” is already in the trunk; do not emit slot.  
+**Policy:** one discrete **challenge type** → resolve to the live `ClaimChallenge` row (slot at resolve). Disjoint from pitch / H1e. ≤3 eligible.
+
+---
+
+### H3 — Replace challenge
+
+**Status:** sketched · **not implemented**  
+**Size:** **0** new — **reuses H2** challenge-type tower  
+**Owns menus:** [D1](inventory-by-pending.md#d1-replacechallenge-pre_turn-replace-beat) / [shape §10](inventory-by-shape.md#10-challenge-pick-by-card-type) replace window only.  
+**Obs deps:** same tableau as H2 (occupied slots / conditions); optional deck-top cue if we expose it for “what I’m fishing for.” Mask to occupied cards.  
+**Policy:** same type axis, mask to occupied tableau cards → `ReplaceChallenge`. Never co-appears with Claim.
+
+---
+
+### H4 — Keep or reroll
+
+**Status:** sketched · **not implemented**  
+**Size:** **2** (`keep` | `reroll`)  
+**Owns menus:** [shape §7](inventory-by-shape.md#7-keep-vs-reroll-held-check) — Pinpoint Passer ([pending H2](inventory-by-pending.md#h-throwcontinuation-input-stages)) / Second Swing ([I4](inventory-by-pending.md#i-blockcontinuation-input-stages)).  
+**Obs deps:** non-empty `heldCheck` — `kind` (throw D6 / block faces) + current `d6` or `blockFaces`. Ability availability is pending/legal-list (mask). May co-list with Do-Over ([H5](#h5--do-over-or-decline)).  
+**Policy:** binary (`keep` | `reroll`); roll type and values are **read** from heldCheck, not sampled.
+
+---
+
+### H5 — Do-Over or decline
+
+**Status:** sketched · **not implemented**  
+**Size:** **2** (`adjust` | `decline`)  
+**Owns menus:** [shape §8](inventory-by-shape.md#8-change-a-roll-do-over-or-declinebonus) — throw / block / armour Do-Over.  
+**Obs deps:** non-empty `heldCheck` (`kind` = throw / block faces / armour + current `d6` or faces); Do-Over in own hand (hand emb). Which check is pending — do not add a “roll type” head axis.  
+**Policy:** binary (`adjust` | `decline`); decide from held dice + hand, then resolve to the live row.
+
+---
+
+### H6 — Block face order
+
+**Status:** sketched · **not implemented**  
+**Size:** **6** (3! permutations of three faces)  
+**Owns menus:** [shape §9](inventory-by-shape.md#9-order-block-faces) — Enforcer `ChooseBlockFaceOrder`.  
+**Obs deps:** `heldCheck.kind` = block faces with the three rolled `blockFaces` filled (order before coach pick). Mask to legal permutations on the wire.  
+**Policy:** pick permutation among those faces. Disjoint specialist.
+
+---
+
+### H7 — Play bonus or decline
+
+**Status:** sketched · **not implemented**  
+**Size:** **13** (12 leftover card types + decline)  
+**Owns menus:** [shape §5–6](inventory-by-shape.md#5-play-one-bonus-card-or-declinebonus) leftover Play* only — **11** menus / **12** types (Gang Up, Hold the Line, Extra Effort, Sprint pause, Stick Close, Brace, Underdog, Spiked Gauntlets, Back on Your Feet, Fresh Legs, Dead Eye, Hail Mary).  
+**Obs deps:** own hand; which card(s) are offered this window (live `Play*` rows).  
+**Policy:** discrete among those **12** types (mask to offered) **or** decline → resolve to the live `Play*` / `DeclineBonus` row. **Not** full `BonusPlay` vocab.
+
+**Out of this head by construction:** Cut Off / Slip Away / Momentum / All-In (H1e); open-RPA geometry twins (Sprint/Weave/Press/… on H1 when tagged); Do-Over (H5).
+
+---
+
+### H8 — Ball Guard
+
+**Status:** sketched · **not implemented**  
+**Size:** **0** new — **reuses H1** actor + dest towers (own head family; not open-RPA)  
+**Owns menus:** [K1](inventory-by-pending.md#k1-handle_place) / [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) Ball Guard rows only (`placeLooseBall`).  
+**Obs deps:** pitch (loose ball / knock context); live `PlaceLooseBall` rows (`from` fixed → `to`). Actor almost always singleton-masked.  
+**Policy:** actor → dest among ≤8 adjacent empty/legal bounce squares → resolve to `PlaceLooseBall`. **No** escape row. Not a player-action budget ask — do not fold into H1.
 
 ---
 
 ## Not yet assigned
 
-Everything else in the inventories (play-or-decline, keep/reroll, Do-Over, challenge type, Ball Guard, face order, …). Add a `### Hn — …` section here when we pick the next head; link pending IDs + shape §§; update the [size scoreboard](#size-scoreboard-running).
+| Ask | Why not stamped yet |
+|-----|---------------------|
+| Human TT landing ([J1](inventory-by-pending.md#j1-awaiting_landing) / [§12](inventory-by-shape.md#12-throw-teammate-landing-human-only)) | AI uses one-shot on H1; human cancel → [GUI leftover](action-type-menu.md#human--gui-not-heads) |
+| Route head vs pending/phase | May be redundant |
+
+**Coverage:** H1–H8 + H1e stamp every **non-human** coach menu in the shape inventory. Remaining rows are human-only or non-menu.

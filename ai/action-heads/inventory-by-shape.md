@@ -75,26 +75,32 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 5. Play one bonus card or DeclineBonus
 
-**Track:** some of these are secretly grant-or-don’t (Cut Off, Slip Away, …) — see [`atomic-actions.md`](atomic-actions.md#play-bonus-windows-that-are-secretly-grant-or-dont).
-
 **Ask:** spend this specific card from hand, or decline the offer.
 
 **Offers:** one `Play*` + `DeclineBonus`.
+
+**Still this shape** (**10** menus / card types):
 
 | Card | Pending |
 |------|---------|
 | Gang Up | C1 |
 | Hold the Line | C2 |
 | Extra Effort | C3 |
-| Sprint | E2 |
-| Cut Off | E3 |
-| Slip Away | F1 |
+| Sprint | E2 (`HANDLE_SPRINT` — not an open-RPA twin) |
 | Stick Close | G1 |
 | Brace | I2 |
 | Underdog | I3 |
 | Spiked Gauntlets | L1 |
 | Back on Your Feet | M1 |
 | Fresh Legs | M2 |
+
+**Moved out of this shape** (Dance-Step / H1e — geometry + Decline, spend on take):
+
+| Card | Where now |
+|------|-----------|
+| Cut Off | [§4](#4-geometry-or-skip-free-grant--interrupt--continue-path) / E3 |
+| Slip Away | §4 / F1 |
+| Momentum, All-In Tackle | §4 / F3 (was also listed under §6) |
 
 **Natural params:** card type (binary play vs decline). Disjoint from pitch primary.
 
@@ -106,16 +112,23 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 **Offers:** two+ `Play*` + `DeclineBonus` (subset depends on hand / eligibility).
 
+**Still this shape** (**1** menu, **2** card types):
+
 | Menu | Cards | Pending |
 |------|-------|---------|
-| Mark bonus pause | Momentum, All-In Tackle | F4 |
-| Pre-throw bonus pause | Dead Eye, Hail Mary | H1 |
+| Pre-throw bonus pause | Dead Eye, Hail Mary | H1 (throw continuation) |
+
+**Moved out:** Mark bonus Momentum / All-In → [§4](#4-geometry-or-skip-free-grant--interrupt--continue-path) / F3 (H1e).
 
 **Natural params:** card type among a small masked set, or decline.
+
+**Leftover Play* total (§5+§6):** **11** menus · **12** distinct card types (10 singles + Dead Eye + Hail Mary). **Head:** [H7 Play bonus or decline](HEADS.md#h7--play-bonus-or-decline).
 
 ---
 
 ## 7. Keep vs reroll held check
+
+**Head:** [H4 Keep or reroll](HEADS.md#h4--keep-or-reroll)
 
 **Ask:** keep the held dice result, or spend the reroll ability.
 
@@ -131,6 +144,8 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 ---
 
 ## 8. Change a roll (Do-Over) or DeclineBonus
+
+**Head:** [H5 Do-Over or decline](HEADS.md#h5--do-over-or-decline)
 
 **Ask:** spend Do-Over to re-roll the held check, or decline.
 
@@ -148,6 +163,8 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 9. Order block faces
 
+**Head:** [H6 Block face order](HEADS.md#h6--block-face-order)
+
 **Ask:** in which order to resolve the rolled faces (Enforcer).
 
 **Offers:** `ChooseBlockFaceOrder` permutations (≤ 3!).
@@ -160,12 +177,14 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 10. Challenge pick by card type
 
+**Heads:** [H2 Claim](HEADS.md#h2--claim-challenge) · [H3 Replace](HEADS.md#h3--replace-challenge) (shared type tower)
+
 **Ask:** which active challenge card (by condition / title), not which slot index.
 
-| Window | Offers | Pending |
-|--------|--------|---------|
-| Replace (pre-turn) | `ReplaceChallenge` × occupied | D1 |
-| Claim (post-action) | `ClaimChallenge` × eligible | D2 |
+| Window | Offers | Pending | Head |
+|--------|--------|---------|------|
+| Replace (pre-turn) | `ReplaceChallenge` × occupied | D1 | H3 |
+| Claim (post-action) | `ClaimChallenge` × eligible | D2 | H2 |
 
 **Natural params:** challenge condition / card type (mask to what’s on the tableau). Slot is resolve-only. Cardinality ≤ 3.
 
@@ -205,13 +224,13 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | Shape § | Likely affinity under provisional C |
 |---------|-------------------------------------|
 | 1 Open regular | **Primary** actor → dest (+ follow-ups for kind/bonus when needed) |
-| 2 Dest-only fixed actor | **Placement (B1/B2) → H1**; Ball Guard (K1) unassigned (not H1) |
+| 2 Dest-only fixed actor | **Placement (B1/B2) → H1**; Ball Guard (K1) → **H8** (reuses dest; own head) |
 | 3 Declare | Tiny specialist or actor-only |
 | 4 Geometry or Skip | **H1e** (sibling; reuses H1 actor+dest; escape **2**) |
-| 5–6 Play bonus / decline | **Specialist** card-type (± multi-card mask) |
-| 7 Keep vs reroll | **Specialist** binary |
-| 8 Do-Over or decline | **Specialist** binary (or share “spend card / decline” with §5 if grouped later) |
-| 9 Face order | **Specialist** permutation |
-| 10 Challenge | **Specialist** challenge type |
+| 5–6 Play bonus / decline | **H7** leftover card types (12) + decline |
+| 7 Keep vs reroll | **H4** binary |
+| 8 Do-Over or decline | **H5** binary |
+| 9 Face order | **H6** permutation (3!) |
+| 10 Challenge | **H2** claim / **H3** replace (shared type tower) |
 | 11 Dest + unary escape (QR) | **H1e** (don’t = **decline**; live `throw` + `skip`) |
-| 12 TT landing | Human J1 only; non-human one-shot on **H1** |
+| 12 TT landing | Human J1 only; AI one-shot on **H1** |

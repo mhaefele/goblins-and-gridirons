@@ -62,6 +62,7 @@ class AiGameStateMapper {
             touchdownsThem = touchdownsThem,
             challengeCardsUs = challengeCardsUs,
             challengeCardsThem = challengeCardsThem,
+            bonusHandUs = state.cards.handCards(perspectiveSeat).size,
             players = toHarnessPlayers(state.board, perspectiveSeat),
             ballCoordinate = ballCoordinate(state.board),
         )

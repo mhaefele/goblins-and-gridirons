@@ -35,16 +35,34 @@ Engine / wire checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35; heads vs
 
 ## Progress (settled heads)
 
-We have settled on **two** head families so far: **H1** (open RPA / placement) and **H1e** (geometry + escape). Neither is implemented in the policy yet — the ActionType/menu work below is **engine + wire prep** so those heads can mask/resolve against an honest live menu.
+Settled head families (docs only — none implemented in the policy yet). ActionType/menu engine prep for H1/H1e is largely landed.
 
-| Settled head | Handled (engine/wire) | Still open for that head |
-|--------------|----------------------|---------------------------|
-| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes + consumer menus (human select→land; non-human one-shot on open RPA); **`ThrowTeammate.playerId` = thrown**, `throwerId` spends / ActionComplete; collision inventory for the four Run/Mark/bonus signatures | Implement H1 masks + resolve; **decide H1 actor for one-shot TT** (thrown vs thrower — see below); pick-one for the four signatures (+ any TT groups after that); learned disambig later |
-| **H1e** | `AtomicAction`; shared **Decline**; QR wire = `throw` + Decline (no `quickReleaseThrow` / `continueBlock`); grants Dance-Step (`mark`/`sidestep`/`block` + Decline); reroll spend vs Decline keep | Implement H1e masks + escape axis |
+**Atoms** = distinct [`AtomicAction`](../../backend/src/main/kotlin/com/mhaefele/gridiron/shared/AtomicAction.kt) values that can appear on that head’s live menus (policy-facing verbs — [`atomic-actions.md`](atomic-actions.md)). **Bonus types** = distinct `BonusPlay` that can tag / be played on those menus (sidecar today; candidate free axis if we widen the move spec). **Size** = scoreboard head size (unique tower width charged once; reuse → 0).
+
+| Head | Size | Axes | Atoms | Bonus types | Still open |
+|------|-----:|------|------:|------------:|------------|
+| **H1** | **175** | actor 10 + dest 165 | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | masks/resolve; **TT actor** (thrown vs thrower); pick-one; disambig later |
+| **H1e** | **2** | escape 2 *(reuses H1 actor+dest)* | **7** — Run, Mark, Sidestep, Block, Throw, StandUp, Decline | **4\*\*** — Cut Off, Slip Away, Momentum, All-In | masks + escape |
+| **H2 Claim** | **15** | challenge type 15 | **1** — ClaimChallenge | **0** | type axis; slot at resolve |
+| **H3 Replace** | **0** | *(reuses H2 type)* | **1** — ReplaceChallenge | **0** | same tower as H2 |
+| **H4 Keep/reroll** | **2** | keep \| reroll | **2** — Reroll, Decline | **0** | — |
+| **H5 Do-Over/decline** | **2** | adjust \| decline | **2** — DoOver, Decline | **1** — Do-Over | — |
+| **H6 Face order** | **6** | 3! perms | **1** — FaceOrder | **0** | — |
+| **H7 Play bonus/decline** | **13** | 12 leftover types + decline | **2** — PlayBonus, Decline | **12** leftover Play* only | — |
+| **H8 Ball Guard** | **0** | *(reuses H1 actor+dest)* | **1** — PlaceLooseBall | **0** | — |
+| **Assigned total** | **215** | | | | vs live `Discrete(1024)` |
+
+Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20**; leftover H7 subset = **12** (not the full 20).
+
+\* **H1 geometry twins:** open-RPA can offer a plain row and a parallel row for the same actor/dest/verb with `requiredBonusCard` set (Sprint / Weave / Press / Ice Cold / Hail Mary). Same atom; bonus is row annotation (sidecar today) — the collisions that pick-one must cover. Not a separate atom.
+
+\*\* **H1e grant tags:** geometry rows spend that card on take (`requiredBonusCard`); escape is Decline. Same pattern as twins (bonus on the row), different menu (grant/interrupt, not open RPA).
+
+**Nose (not decided):** if per-head atom counts and bonus-type counts stay this small, we could put **atom** and/or **bonus type** on the move spec as free axes (instead of sidecar + pick-one) — especially H1’s 10 atoms / 5\* bonus types. That grows head size; trade off vs today’s “dest only + read sidecar.” Revisit when implementing H1.
 
 **H1 / TT actor (decide before implement):** Wire + pack already key one-shot `throwTeammate` on the **thrown** teammate (`playerId` / FACTOR_ACTOR). Action budget still uses **`throwerId`**. H1’s actor axis must pick one story: mask/resolve as **thrown** (aligns with pack; TT rarely shares `(actor, dest)` with the thrower’s run/mark) **or** as **thrower** (matches who spends the action; restores TT↔run/mark collision groups). Prefer thrown unless pick-one / coach UX needs thrower.
 
-**Not settled yet** (still “later / open”): Ball Guard, challenge type, keep-reroll / Do-Over / face-order specialists, route-vs-pending.
+**Not settled yet:** route-vs-pending only (optional) — see [`HEADS.md` Not yet assigned](HEADS.md#not-yet-assigned). AI coach menus are otherwise stamped H1–H8 + H1e.
 
 ---
 
@@ -54,8 +72,9 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 
 | Item | Where | Status |
 |------|--------|--------|
-| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1; Ball Guard out | [`HEADS.md`](HEADS.md) | Sketched — **implement next** with multi-head rewrite |
+| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1 | [`HEADS.md`](HEADS.md) | Sketched — **implement next** with multi-head rewrite |
 | **H1e** sibling: geometry + escape; reuses H1 towers; size +2 | [`HEADS.md`](HEADS.md) | Sketched — wire prep **landed**; implement with H1 |
+| **H2–H8** specialists incl. leftover Play* + Ball Guard | [`HEADS.md`](HEADS.md) | Sketched — implement with rewrite |
 
 ### ActionType / menu
 
@@ -80,8 +99,6 @@ Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#lat
 
 | Item | Why parked |
 |------|------------|
-| **Ball Guard** head | Intentionally not H1 |
-| Challenge / keep-reroll / Do-Over / face-order heads | Assign when we get there |
 | Route head vs pending/phase | May be redundant |
 
 ---
@@ -97,7 +114,7 @@ Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#lat
 
 ## Per-move metadata (without growing head width)
 
-H1 / H1e choose **where / whether** (`actor` → `dest` [→ escape]). A lot of what the coach “sees” on a legal row is not another free choice axis — it’s **annotation** on that row: spends Sprint, picks up the ball, may claim a challenge, throw check band, block dice count, soft-mask, …
+H1 / H1e choose **where / whether** (`actor` → `dest` [→ escape]). A lot of what the coach “sees” on a legal row is not another free choice axis — it’s **annotation** on that row: spends Sprint, picks up the ball, may claim a challenge, throw check band, block dice count, …
 
 **Do not** turn those into extra Discrete heads by default (e.g. a “bonus play” head of width ~20). That multiplies logits and invites the policy to *emit* card identity instead of *reading* it. Prefer **reference tables on the obs** that stay aligned with the live legal set.
 
@@ -107,7 +124,7 @@ H1 / H1e choose **where / whether** (`actor` → `dest` [→ escape]). A lot of 
 |-------|------|
 | **Head axes** | Only free decisions: actor, dest, escape, later disambig / specialists |
 | **Legal-row (or legal-id) sidecar** | Dense / small categorical features **per live legal row**, same order (or keyed by `legalActionId`) as resolve uses |
-| **Board / hand / tableau obs** | Facts already true of the world (ball cells, hand emb) — don’t duplicate blindly; row meta carries what the **choice** implies |
+| **Board / hand / tableau / heldCheck obs** | Facts already true of the world — don’t duplicate blindly; row meta carries what the **choice** implies. Each head lists **Obs deps** in [`HEADS.md`](HEADS.md) (e.g. H4/H5 need held dice kind + values; not a free “roll type” axis) |
 
 Examples that belong on the **sidecar**, not as new head width:
 
@@ -115,7 +132,8 @@ Examples that belong on the **sidecar**, not as new head width:
 - `ballEncounter` / pickup vs bounce (beyond “dest has ball”)
 - Potential challenge claims / certainty
 - Throw check needed / success chance; block dice count
-- Soft-mask bit (exposure — still ≠ reward)
+
+**Not sidecar / not policy input:** `softMaskLegal` — **train-only** sampling tilt (look-at exposure). Remap onto whatever samples the active head; never a feature the net reads to decide, and still ≠ reward.
 
 The net can **attend or gather** row meta for the masked `(actor, dest[, …])` candidates (or for the resolved row at train time). Head size stays ~177 until we deliberately add a disambig / specialist.
 
@@ -153,10 +171,10 @@ Purpose of `ai/legal-row-policy` (and join-score work on it) once multi-head is 
 ### Keep
 
 - Conv pitch feature trunk and schema-25 board / non-pitch obs.
-- Soft-mask ≠ reward semantics and server `softMaskLegal` flags (remap onto heads).
+- Soft-mask ≠ reward semantics and server `softMaskLegal` flags (remap onto **train sampling** for the active head — not onto policy features).
 - Train ops: wipe paths, `--from-scratch` skip-probe, curriculum / phases, scenario metadata ownership.
 - `model` / `debug` / `train` package split; Kotlin legality generators and `LegalAction` wire.
-- Non-join-score landings (roster actor index, soft-mask strength as a policy attr, …) — re-home rather than delete blindly.
+- Non-join-score landings (roster actor index, soft-mask strength as a **train** sampling attr, …) — re-home rather than delete blindly.
 
 ### Do not salvage into the new design
 

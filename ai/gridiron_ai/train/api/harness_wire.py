@@ -111,6 +111,7 @@ class HarnessRewardSnapshotDict(TypedDict):
     touchdownsThem: int
     challengeCardsUs: int
     challengeCardsThem: int
+    bonusHandUs: int
     players: list[HarnessPlayerDict]
     ballCoordinate: CoordinateDict | None
 

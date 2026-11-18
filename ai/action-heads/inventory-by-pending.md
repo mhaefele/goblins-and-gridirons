@@ -95,12 +95,14 @@ Phase: `PLAYER_ACTION / SELECT`, and Extra Effort **after Accept** (bare RPA on 
 
 ### D1. ReplaceChallenge (`PRE_TURN` replace beat)
 
+- **Head:** [H3 Replace challenge](HEADS.md#h3--replace-challenge)
 - **Ask:** which occupied tableau card to discard before draw.
 - **Offers:** one `ReplaceChallenge` per occupied slot (`slotIndex`, `claimCondition`, title).
 - **Natural identity:** **challenge condition / card type** (slot = resolve convenience). ≤3. Disjoint from pitch.
 
 ### D2. ClaimChallenge (`PLAYER_ACTION / CLAIM`)
 
+- **Head:** [H2 Claim challenge](HEADS.md#h2--claim-challenge)
 - **Ask:** which eligible active challenge to claim.
 - **Offers:** one `ClaimChallenge` per eligible slot (slot, condition, title, points). Pending only when ≥2 eligible.
 - **Natural identity:** **challenge condition / card type**. ≤3. Disjoint from pitch.
@@ -191,9 +193,10 @@ Nested knockdown → Ball Guard / Armour (K, L). FoulContinuation: no post-decla
 
 ### K1. HANDLE_PLACE
 
+- **Head:** [H8 Ball Guard](HEADS.md#h8--ball-guard)
 - **Ask:** adjacent square for the loose ball.
 - **Offers:** `PlaceLooseBall` (`from` fixed → `to`).
-- **Identity:** dest only. ≤8 neighbors. Not player movement.
+- **Identity:** dest only (actor singleton). ≤8 neighbors. Not player movement.
 
 ---
 
