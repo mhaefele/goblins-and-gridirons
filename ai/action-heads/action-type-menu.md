@@ -6,7 +6,7 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 
 ---
 
-## Landed (feeds H1 / H1e)
+## Landed (engine / wire — feeds H1 / H1e)
 
 | Item | Notes |
 |------|--------|
@@ -14,18 +14,22 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 | **One don’t ActionType** | `skip` / `declineBonus` / former continueBlock+keep → **`DECLINE`** |
 | **QR → Decline + `throw`** | Target declines free throw with Decline; wire kind is `throw` (no `quickReleaseThrow` / `continueBlock`) |
 | **Reroll — no boolean** | Spend = `choose*Reroll`; keep = Decline row |
-| **TT ActionTypes + menus** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE`; human select→land; non-human one-shot on open RPA |
-| **Grant → Dance-Step menus** | Cut Off / Slip Away / Momentum / All-In → geometry + Decline; GUI still sniffs for facade copy |
-| **GUI copy restore** | Menu-aware “Take the block” / “Keep …” until [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) cue lands |
+| **TT ActionTypes + menus** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE`; human select→land; non-human one-shot on open RPA; `ThrowTeammate.playerId` = thrown, `throwerId` spends the action |
+| **Grant → Dance-Step menus** | Cut Off / Slip Away / Momentum / All-In → geometry + Decline (engine list shape done) |
 
-## Leftover todos (same track — not head implementation)
+Head leftover (TT actor / pick-one): [`PLAN.md` Progress](PLAN.md#progress-settled-heads) / [`HEADS.md`](HEADS.md).
+
+---
+
+## Human / GUI (not heads)
+
+Human Play UI and undo — **out of scope for H1 / H1e implementation**. Tracked in BACKLOG; do not park these on the heads scoreboard.
 
 | Todo | BACKLOG |
 |------|---------|
-| Explicit menu / offer cue; stop kind-sniff / prefer ActionType | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| Explicit menu / offer cue; stop kind-sniff / prefer ActionType (or cue-driven menus) | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| Temporary facade copy (“Take the block” / “Keep …”) until that cue lands | same — today’s sniffers in `actionVisuals.ts` |
 | Remove `cancelThrowTeammate` once undo exists | [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) |
-
-One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) H1 pick-one. Head **masks/resolve** → [`PLAN.md`](PLAN.md) / [`HEADS.md`](HEADS.md).
 
 ---
 
@@ -47,7 +51,7 @@ These are real ideas from the same thread — **not** scheduled. Short “what /
 
 **Idea:** Envelope the list (`menuKind`, offer card ids, …) so consumers don’t sniff.
 
-**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` ([AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game)). That cue should also let the GUI drop Jackson-`kind` casing / legal-list sniffers in favor of **`ActionType`** (or menu entirely from the indicator). Revisit wrap if cue isn’t enough.
+**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` ([AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) — [Human / GUI](#human--gui-not-heads)). Revisit wrap if cue isn’t enough.
 
 ### Separate `ActionType` for DeclareRun vs path Run
 

@@ -4,7 +4,7 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 
 | Doc | Role |
 |-----|------|
-| This file | Head list + contracts + sizes + open TODOs |
+| This file | Head list + contracts + sizes |
 | [`action-type-menu.md`](action-type-menu.md) | ActionType / menu definitely doing + later |
 | [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
@@ -48,7 +48,7 @@ When adding a head: append a row, update **Running total**. If it reuses H1’s 
 
 **Pending / shape refs:** [A1](inventory-by-pending.md#a1-path--board-geometry-multi-verb), [A2](inventory-by-pending.md#a2-declarerun-random-d6-open), [A3](inventory-by-pending.md#a3-throwteammateselect), [B1](inventory-by-pending.md#b1-initialplayerplacement-piece_placement), [B2](inventory-by-pending.md#b2-emergencyreserves-pre_turn--emergency_reserves); [shape §1](inventory-by-shape.md#1-open-regular-action-multi-verb-actor--geometry), [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) (placement rows only), [shape §3](inventory-by-shape.md#3-actor-only-declare) (declare is in the open menu).
 
-**Kinds in menu (wire):** open RPA — `run`, `declareRun`, `mark`, `sidestep`, `throw`, `block`, `foul`, `standUp`, `reserves`, plus geometry twins with `requiredBonusCard` (Sprint / Weave / Press / Ice Cold / Hail Mary). **TT:** human also `throwTeammateSelect` (then J1 land); non-human one-shot `throwTeammate` (thrower+teammate+dest) on this menu. Placement windows — `reserves` only.
+**Kinds in menu (wire):** open RPA — `run`, `declareRun`, `mark`, `sidestep`, `throw`, `block`, `foul`, `standUp`, `reserves`, plus geometry twins with `requiredBonusCard` (Sprint / Weave / Press / Ice Cold / Hail Mary). **TT:** human also `throwTeammateSelect` (playerId = thrower; then J1 land); non-human one-shot `throwTeammate` on this menu (`playerId` = **thrown**, `throwerId` = thrower). Placement windows — `reserves` only.
 
 **Policy chain:**
 
@@ -74,7 +74,7 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 
 A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s 175 — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
 
-**One-shot TT on open RPA ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) landed):** non-human `throwTeammate` rows can share `(actor, dest)` with run/mark/…. Extend pick-one (or a later disambig) to those groups when implementing H1.
+**One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) + playerId=thrown landed):** pack actor/source = thrown teammate. Whether H1’s **actor** axis is that same id or `throwerId` is still open — see [`PLAN.md` Progress](PLAN.md#progress-settled-heads). Re-check collision dumps after that choice; the four Run/Mark/bonus signatures above are unchanged either way.
 
 **Wording (abilities vs bonus cards):**
 
@@ -153,9 +153,9 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 | `skip` | §4-style grants / continue + optional Undying; QR take-the-block; ability keep |
 | `declineBonus` | Card / Do-Over decline (same atom) |
 
-**`cancelThrowTeammate`:** omit for non-human; remove after undo ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
+**`cancelThrowTeammate`:** omit for non-human. Human cancel until undo is [GUI / human leftover](action-type-menu.md#human--gui-not-heads) — not an H1e axis.
 
-Grant→action/skip (Cut Off, …): [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) / [atomic-actions.md](atomic-actions.md#grant-or-dont-bonus-windows--actionskip).
+Grant geometry+Decline menus: [atomic-actions.md](atomic-actions.md#grant-or-dont-bonus-windows--actionskip) (engine landed).
 
 A given H1e live list strings **one geometry application** (many dests) **+** its matching **decline** wire kind — not open multi-verb RPA.
 

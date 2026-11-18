@@ -48,7 +48,7 @@ Phase: `PLAYER_ACTION / SELECT`, and Extra Effort **after Accept** (bare RPA on 
 
 - **Head:** [H1](HEADS.md#h1--regular-player-action) (same open menu)
 - **Ask:** which adjacent teammate to throw (opens landing continuation).
-- **Identity:** thrower + teammate (dest = teammate square).
+- **Identity:** `playerId` = thrower + `teammateId` (dest = teammate square). Human only; AI uses one-shot `throwTeammate` on A1.
 - Same open menu as A1; follow-up is J1.
 
 ---
@@ -181,7 +181,7 @@ I4 and I5 may co-occur like H2/H3.
 - **Human only** ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)): select→land (+ cancel until undo — [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)). Non-human: no J1 — one-shot on open RPA.
 - **Ask (human):** landing square (must land) or cancel.
 - **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`.
-- **Identity:** landing dest (thrower + teammate fixed).
+- **Identity:** landing dest; `ThrowTeammate.playerId` = thrown, `throwerId` fixed; cancel still thrower.
 
 Nested knockdown → Ball Guard / Armour (K, L). FoulContinuation: no post-declare menu.
 

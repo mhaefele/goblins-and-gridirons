@@ -29,7 +29,7 @@ Engine still owns legality; policy outputs resolve to a unique `legalActionId` f
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
 | [`inventory-by-shape.md`](inventory-by-shape.md) | Asks by menu shape |
 
-Engine checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35 (same work as [`action-type-menu.md`](action-type-menu.md)).
+Engine / wire checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35; heads vs human/GUI split in [`action-type-menu.md`](action-type-menu.md).
 
 ---
 
@@ -39,8 +39,10 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 
 | Settled head | Handled (engine/wire) | Still open for that head |
 |--------------|----------------------|---------------------------|
-| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes + consumer menus (human select→land; non-human one-shot `THROW_TEAMMATE` on open RPA); collision inventory for pick-one | Implement H1 masks + resolve; pick-one rule for the four collision signatures **including** one-shot TT vs run/mark; learned disambig later |
-| **H1e** | `AtomicAction`; shared **Decline**; QR wire = `throw` + Decline (no `quickReleaseThrow` / `continueBlock`); grants Dance-Step (`mark`/`sidestep`/`block` + Decline); reroll spend vs Decline keep | Implement H1e masks + escape axis; [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) explicit GUI/menu cue (stop sniffing kinds); [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) cancel-TT → undo |
+| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes + consumer menus (human select→land; non-human one-shot on open RPA); **`ThrowTeammate.playerId` = thrown**, `throwerId` spends / ActionComplete; collision inventory for the four Run/Mark/bonus signatures | Implement H1 masks + resolve; **decide H1 actor for one-shot TT** (thrown vs thrower — see below); pick-one for the four signatures (+ any TT groups after that); learned disambig later |
+| **H1e** | `AtomicAction`; shared **Decline**; QR wire = `throw` + Decline (no `quickReleaseThrow` / `continueBlock`); grants Dance-Step (`mark`/`sidestep`/`block` + Decline); reroll spend vs Decline keep | Implement H1e masks + escape axis |
+
+**H1 / TT actor (decide before implement):** Wire + pack already key one-shot `throwTeammate` on the **thrown** teammate (`playerId` / FACTOR_ACTOR). Action budget still uses **`throwerId`**. H1’s actor axis must pick one story: mask/resolve as **thrown** (aligns with pack; TT rarely shares `(actor, dest)` with the thrower’s run/mark) **or** as **thrower** (matches who spends the action; restores TT↔run/mark collision groups). Prefer thrown unless pick-one / coach UX needs thrower.
 
 **Not settled yet** (still “later / open”): Ball Guard, challenge type, keep-reroll / Do-Over / face-order specialists, route-vs-pending.
 
@@ -59,8 +61,9 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 
 | Status | Work |
 |--------|------|
-| **Landed** | `AtomicAction`; Decline unify; reroll no boolean; TT ActionTypes; QR→`throw`; grant→Dance-Step + GUI facade sniff — [`action-type-menu.md`](action-type-menu.md) |
-| **Leftover todos** | Cancel TT once undo (AI2.34); explicit menu cue + drop kind-sniff (AI2.33). One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) |
+| **Landed (engine / wire)** | `AtomicAction`; Decline unify; reroll no boolean; TT ActionTypes + one-shot; `ThrowTeammate.playerId` = thrown / `throwerId` tally; QR→`throw`; grant→Dance-Step menus — [`action-type-menu.md`](action-type-menu.md) |
+| **Heads leftover** | H1 TT-actor + pick-one → Progress table / [`HEADS.md`](HEADS.md) |
+| **Human / GUI leftover** | Offer cue + stop kind-sniff; cancel-TT once undo — [`action-type-menu.md` § Human / GUI](action-type-menu.md#human--gui-not-heads) (not head work) |
 
 ### Multi-head rewrite (after / with the above)
 
@@ -73,7 +76,7 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 
 ## Later / open (not committed)
 
-Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#later--open-not-committed).
+Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#later--open-not-committed). Human/GUI (cue, cancel-TT): [`action-type-menu.md` § Human / GUI](action-type-menu.md#human--gui-not-heads).
 
 | Item | Why parked |
 |------|------------|

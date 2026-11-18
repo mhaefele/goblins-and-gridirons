@@ -196,7 +196,7 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 **Pending:** J1 (human).
 
-**Natural params (human land):** landing dest only (teammate fixed).
+**Natural params (human land):** landing dest only (`playerId` = thrown, `throwerId` fixed).
 
 ---
 
