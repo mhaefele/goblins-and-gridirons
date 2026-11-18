@@ -332,4 +332,19 @@ class TrainingScenarioApiTest : BaseApiTest() {
         val legals = legalMovesGenerator.forActingCoach(loadMatch(response.matchId))
         assertThat(legals.filterIsInstance<LegalAction.ChooseThrowReroll>()).isNotEmpty()
     }
+
+    @Test
+    fun `HELD_SS_REROLL opens with ChooseBlockReroll as the passing held-check move`() {
+        // Regression: best-move used to cast root pending as BlockContinuation; budgeted block
+        // parks under RegularPlayerAction.delegate — openScenario then failed every placement.
+        repeat(8) {
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.HELD_SS_REROLL))
+            val state = loadMatch(response.matchId)
+            val legals = legalMovesGenerator.forActingCoach(state)
+            assertThat(legals.filterIsInstance<LegalAction.ChooseBlockReroll>()).isNotEmpty()
+            assertThat(legals.any { trainingScenarios.isPassingScenarioMove(it, state) })
+                .withFailMessage("HELD_SS_REROLL: no passing legal; kinds=${legals.map { it::class.simpleName }} pending=${state.currentTurnState.pendingDecision?.let { it::class.simpleName }}")
+                .isTrue()
+        }
+    }
 }

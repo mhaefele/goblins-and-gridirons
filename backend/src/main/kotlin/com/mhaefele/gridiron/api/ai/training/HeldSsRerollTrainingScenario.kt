@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
+import com.mhaefele.gridiron.game.action.pending.block.OngoingBlock
 import com.mhaefele.gridiron.game.cards.DoOverRoll
 import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.model.MatchState
@@ -34,16 +35,27 @@ class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     }
 
     override fun isHeldCheckLegal(action: LegalAction): Boolean =
-        action is LegalAction.ChooseBlockReroll || action is LegalAction.Skip
+        action is LegalAction.ChooseBlockReroll || action is LegalAction.Skip || action is LegalAction.DeclineBonus
 
     override fun isBestHeldCheckMove(action: LegalAction, state: MatchState): Boolean {
-        val ongoing = (state.currentTurnState.pendingDecision as? BlockContinuation)?.ongoingBlock ?: return false
+        // Budgeted block parks under RegularPlayerAction.delegate — root is never BlockContinuation.
+        val ongoing = ongoingBlock(state) ?: return false
         val faces = ongoing.faces ?: return false
         val shouldReroll = DoOverRoll.mayImproveBlock(state.board, ongoing.blockerId, faces)
         return when (action) {
             is LegalAction.ChooseBlockReroll -> shouldReroll
-            is LegalAction.Skip              -> !shouldReroll
-            else                             -> false
+            // Keep = Skip alone; DeclineBonus when Do-Over is co-listed (heldBlockDice).
+            is LegalAction.Skip, is LegalAction.DeclineBonus -> !shouldReroll
+            else                                             -> false
         }
+    }
+
+    private fun ongoingBlock(state: MatchState): OngoingBlock? {
+        var pending = state.currentTurnState.pendingDecision
+        while (pending != null) {
+            if (pending is BlockContinuation) return pending.ongoingBlock
+            pending = pending.delegate
+        }
+        return null
     }
 }

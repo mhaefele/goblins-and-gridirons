@@ -99,8 +99,9 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     @ParameterizedTest(name = "{0} d4")
     @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
     fun `suggested moves claim the focus card at d4`(scenario: TrainingScenarioEnum) {
-        withRandomDiceRetries(attempts = RANDOM_DICE_RETRIES) {
-            repeat(D4_STABILITY_REPEATS) { playSuggestedMovesUntilDrillPass(scenario, difficulty = 4) }
+        // Per-repeat retries — one unlucky board must not burn the whole stability budget.
+        repeat(D4_STABILITY_REPEATS) {
+            withRandomDiceRetries(attempts = RANDOM_DICE_RETRIES) { playSuggestedMovesUntilDrillPass(scenario, difficulty = 4) }
         }
     }
 
