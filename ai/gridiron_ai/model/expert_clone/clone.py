@@ -415,8 +415,8 @@ def fit_behavioral_clone(
 def _batch_nll(model: MaskablePPO, arrays: dict[str, np.ndarray], idx: np.ndarray) -> th.Tensor:
     """Loss for one minibatch: how unlikely the recorded moves currently are (lower is better)."""
     obs_np = batch_gym_obs(arrays, idx)
-    # Clone ignores dump/npz soft-mask flags — imitate Lookahead under plain logits.
-    obs_np[OBS_KEY_SOFT_MASK_LEGAL] = np.zeros_like(obs_np[OBS_KEY_SOFT_MASK_LEGAL])
+    # Clone ignores dump soft-mask — imitate Lookahead under plain logits (zeros already).
+    assert not np.any(obs_np[OBS_KEY_SOFT_MASK_LEGAL])
     obs_tensor, _ = model.policy.obs_to_tensor(obs_np)
     actions = th.as_tensor(arrays[NPZ_KEY_ACTION][idx], device=model.device)
     _values, log_prob, _entropy = model.policy.evaluate_actions(obs_tensor, actions)

@@ -30,6 +30,7 @@ from gridiron_ai.model.constants import (
     OBS_KEYS_GAME_STATE,
     SCHEMA_VERSION,
 )
+from gridiron_ai.model.heads import GYM_CATALOG_N
 from gridiron_ai.model.expert_clone.expert_stats import (
     add_kind_to_breakdown,
     bucket_for_episode_family,
@@ -223,7 +224,6 @@ def batch_gym_obs(arrays: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, n
     flat = arrays[NPZ_KEY_LEGAL_MOVES_FLAT]
     batch = int(idx.shape[0])
     legal = np.full((batch, MAX_LEGAL_MOVES, FACTORS_PER_LEGAL_MOVE), -1, dtype=np.int64)
-    preferred = np.zeros((batch, MAX_LEGAL_MOVES), dtype=np.int8)
     counts = np.zeros((batch, 1), dtype=np.int32)
     for j, step_i in enumerate(idx):
         start = int(offsets[step_i])
@@ -235,7 +235,8 @@ def batch_gym_obs(arrays: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, n
             legal[j, :n] = flat[start:end]
         counts[j, 0] = n
     obs[OBS_KEY_LEGAL_MOVES] = legal
-    obs[OBS_KEY_SOFT_MASK_LEGAL] = preferred
+    # Clone always zeros soft-mask — plain logits; shape matches live catalog obs.
+    obs[OBS_KEY_SOFT_MASK_LEGAL] = np.zeros((batch, GYM_CATALOG_N), dtype=np.int8)
     obs[OBS_KEY_LEGAL_MOVE_COUNT] = counts
     return obs
 

@@ -77,10 +77,14 @@ fixed **or** accepted with one line here.
 
 ### Soft-mask / curriculum (join-era carry)
 
-- [ ] Remap `softMaskLegal` → active catalog **move** logit bias.
-- [ ] Wire or delete `policy.soft_mask_strength` (attr retained, unused).
-- [ ] Wire or delete env `soft_mask_bias` / `_soft_mask_legal` (builds flags; no logit path).
-- [ ] `SOFT_MASK_LOGIT_BIAS` in constants — only used by join-era debug today.
+- [x] Remap `softMaskLegal` → catalog **move** logit bias (`build_catalog_soft_mask` → obs → policy).
+- [x] `policy.soft_mask_strength` + env `soft_mask_bias` wire the bias path (EVAL zeros channel).
+- [ ] **Spidey-sense:** soft-mask is “add bias to flagged catalog logits,” but SB3’s
+      `_get_action_dist_from_latent` never gets `obs`, so we stash Dict obs across
+      `extract_features` / `get_distribution` (`multi_head_policy.py`). Revisit if we
+      grow a custom distribution path, drop the obs channel, or SB3 gains an obs-aware
+      logit hook — today’s glue is correct but smells like the framework fighting a
+      one-line job.
 - [ ] Opening soft-mask exposure design (LBR empty-EZ distractors) — still valid under move catalogs?
 - Soft-mask ≠ reward / `passingLegal` grades — **keep** unless changing curriculum (listed under Accept).
 
@@ -101,7 +105,7 @@ fixed **or** accepted with one line here.
 
 - [ ] Delete retired `MAX_LEGAL_MOVES=0`, `FACTORS_PER_LEGAL_MOVE=0`, `ACTION_FACTOR_WIDTHS=[]`, `LEGAL_ROW_SCORE_WIDTH=0`.
 - [ ] Delete retired obs key string stubs when imports gone.
-- [ ] Drop `slice_packed_step(..., legal_moves=, soft_mask_legal=)` ignored kwargs.
+- [x] Drop `slice_packed_step(..., legal_moves=, soft_mask_legal=)` ignored kwargs.
 - [ ] Legal menu not in gym Dict — intentional for now; revisit when sidecar needs a buffer.
 - [ ] `LEGAL_ACTION_KIND_COUNT = ATOMIC_ACTION_COUNT` alias leftover — delete or justify.
 - [ ] Delete `legal_row_action_mask` / `resolve_legal_row_index` raise-stubs.
@@ -419,14 +423,11 @@ Every weird/join/overnight thing found in a pass. **Bucket** = Must section or S
 | H4+H5 binary width 3 | `AiPolicyHeadAxes.BINARY` | Must · spaces |
 | H8 shares dest 165 | Kotlin H8 band | Settled S3 |
 | Empty `net_arch` pi/vf | `multi_head_policy.py` | Must · policy |
-| `soft_mask_strength` unused | `multi_head_policy.py` | Must · soft-mask |
-| Soft-mask TODO / no logit bias | `heads.py`, `constants.py` | Must · soft-mask |
-| `soft_mask_bias` env flag without logit path | `env.py`, `train_self_play.py` | Must · soft-mask |
+| Soft-mask catalog bias | `heads.py` / `obs.py` / `multi_head_policy.py` | **Done** |
 | `LegalRowActorCriticPolicy` alias | `multi_head_policy.py` | Must · policy |
 | `legal_row_policy.py` shim | `model/legal_row_policy.py` | Must · policy |
 | Retired constants `= 0` / empty | `constants.py` | Must · stubs |
 | Retired obs key strings | `constants.py` | Must · stubs |
-| `slice_packed_step` ignored kwargs | `obs.py` | Must · stubs |
 | Sidecar TODO | `AiLegalActorDest`, PLAN | Must · sidecars |
 | TT actor TODO | `AiLegalChoiceDto` | Must · resolve |
 | Expert BC TODO | `ExpertStepRecord`, recorder | Must · ONNX/BC |

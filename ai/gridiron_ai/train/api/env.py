@@ -23,9 +23,9 @@ import numpy as np
 from gymnasium import spaces
 
 from gridiron_ai.model.actions import ResolvedAction, resolve_head_sample
-from gridiron_ai.model.heads import build_head_action_mask, head_action_space
+from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL, SCHEMA_VERSION
+from gridiron_ai.model.heads import build_catalog_soft_mask, build_head_action_mask, head_action_space
 from gridiron_ai.train.api.client import GridironApiError, GridironClient, flatten_packed_submit, submit_rewards_after, submit_scoring, submit_terminal_meta
-from gridiron_ai.model.constants import SCHEMA_VERSION
 from gridiron_ai.debug.eval_debug import ScenarioEvalDebug, append_scenario_draw_log
 from gridiron_ai.train.api.harness_wire import (
     AiLegalChoiceDict,
@@ -358,13 +358,9 @@ class GridironEnv(gym.Env):
         """Harness ``softMaskLegal`` flags (diagnostics / grading); independent of obs bias."""
         return [bool(row["softMaskLegal"]) for row in self._legal_rows]
 
-    @property
-    def _soft_mask_legal(self) -> list[int]:
-        """Obs soft-mask flags (0/1). Strength is ``policy.soft_mask_strength``, never this channel."""
-        rows = self._legal_rows
-        if not self.soft_mask_bias:
-            return [0] * len(rows)
-        return [1 if flag else 0 for flag in self._server_soft_mask_legal]
+    def _catalog_soft_mask_legal(self) -> np.ndarray:
+        """Gym soft-mask channel (catalog-indexed). Strength is ``policy.soft_mask_strength``."""
+        return build_catalog_soft_mask(self._legal_rows, enabled=self.soft_mask_bias)
 
     @property
     def _passing_legal(self) -> list[bool]:
@@ -395,7 +391,9 @@ class GridironEnv(gym.Env):
 
     def _build_observation(self) -> dict[str, np.ndarray]:
         assert self._current_step_dto is not None
-        return slice_packed_step(obs_flat=self._current_step_dto["obs"])
+        obs = slice_packed_step(obs_flat=self._current_step_dto["obs"])
+        obs[OBS_KEY_SOFT_MASK_LEGAL] = self._catalog_soft_mask_legal()
+        return obs
 
     def _start_new_match_on_server(self, options: dict[str, Any]) -> None:
         self._release_match()

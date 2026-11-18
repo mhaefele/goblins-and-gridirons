@@ -101,9 +101,9 @@ OBS_KEY_BENCHES = "benches"
 # Retired join-score obs keys (kept for import compatibility in debug/expert stubs).
 OBS_KEY_LEGAL_MOVES = "legal_moves"
 OBS_KEY_LEGAL_MOVE_COUNT = "legal_move_count"
-OBS_KEY_SOFT_MASK_LEGAL = "soft_mask_legal"
 OBS_KEY_PASSING_LEGAL = "passing_legal"
-# TODO(soft-mask): remap softMaskLegal onto active head-axis logit bias (not obs features).
+# Catalog soft-mask flags (int8 × GYM_CATALOG_N) — train logit bias only, not FE features.
+OBS_KEY_SOFT_MASK_LEGAL = "soft_mask_legal"
 SOFT_MASK_LOGIT_BIAS = 2.5
 
 # Gym keys the feature extractor reads.

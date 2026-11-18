@@ -7,7 +7,7 @@ row — Python only reads that index (no band re-encode). See
 
 # DEVIATION: one ``Discrete(GYM_CATALOG_N)`` with server-owned bands (multi-head
 # per-family spaces deferred). Pick-one collapses twins in Kotlin (S4b).
-# TODO(soft-mask): remap softMaskLegal onto catalog logit bias (not features).
+# Soft-mask: ``build_catalog_soft_mask`` → obs channel → policy logit bias (not features).
 # TODO(move sidecars): bonus / throw% / block dice / ball encounter on rows.
 """
 
@@ -51,6 +51,25 @@ def build_head_action_mask(legal_rows: Sequence[AiLegalChoiceDict]) -> np.ndarra
     if not mask.any():
         mask[0] = True
     return mask
+
+
+def build_catalog_soft_mask(
+    legal_rows: Sequence[AiLegalChoiceDict],
+    *,
+    enabled: bool,
+) -> np.ndarray:
+    """int8 length ``GYM_CATALOG_N`` — 1 at soft-masked catalog cells (train sampling tilt).
+
+    Not a feature the net reads; policy adds ``SOFT_MASK_LOGIT_BIAS`` on these indices.
+    ``enabled=False`` (eval / product) → all zeros.
+    """
+    flags = np.zeros(GYM_CATALOG_N, dtype=np.int8)
+    if not enabled or not legal_rows:
+        return flags
+    for row in legal_rows:
+        if row.get("softMaskLegal"):
+            flags[catalog_index_for_row(row)] = 1
+    return flags
 
 
 def resolve_head_action(

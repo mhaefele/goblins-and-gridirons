@@ -6,6 +6,7 @@ import pytest
 
 from gridiron_ai.model.heads import (
     GYM_CATALOG_N,
+    build_catalog_soft_mask,
     build_head_action_mask,
     resolve_head_action,
 )
@@ -116,3 +117,18 @@ def test_missing_catalog_index_raises() -> None:
     rows = [{"action": {"id": "a1", "kind": "run"}, "passingLegal": False, "softMaskLegal": False}]
     with pytest.raises(RuntimeError, match="missing catalogIndex"):
         build_head_action_mask(rows)
+
+
+def test_catalog_soft_mask_maps_flags_to_catalog_cells() -> None:
+    idx = _h1(0, 3)
+    rows = [
+        _row(action={"id": "pick", "kind": "run"}, catalogIndex=idx, softMaskLegal=True),
+        _row(action={"id": "other", "kind": "run"}, catalogIndex=_h1(1, 0), softMaskLegal=False),
+    ]
+    off = build_catalog_soft_mask(rows, enabled=False)
+    assert off.shape == (GYM_CATALOG_N,)
+    assert int(off.sum()) == 0
+    on = build_catalog_soft_mask(rows, enabled=True)
+    assert on[idx] == 1
+    assert on[_h1(1, 0)] == 0
+    assert int(on.sum()) == 1

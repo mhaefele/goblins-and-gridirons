@@ -263,7 +263,7 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 | **Pick-one silence** | ~**2.6%** steps hide a twin; model never sees the collision ([S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)) | **Accepted default**; reopen disambig / widen only if eval shows the floor ([S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
 | **Dest under-specified without join** | Policy must pick dest from trunk features alone (GAP is not a dest substitute) | Dest is *in* the product (H1/H1e/H8); soft-mask can force look-ats; watch opening mispicks |
 | **Bonus as emit vs read** | Turning full `BonusPlay` into an axis invites inventing spends | Sidecar-first; menu-local bonus width only if revisited |
-| **Soft-mask dead / confused with reward** | Bias unused today; fail soft-masks look like “preferred” if misread | Remap onto **move** logits; keep ≠ reward (BACKLOG C) |
+| **Soft-mask confused with reward** | Fail soft-masks look like “preferred” if misread | Bias is sampling tilt only; keep ≠ reward (BACKLOG C) |
 | **Wrong / empty menu assigner** | RPA fallback hides bugs; model trains on the wrong catalog | Hard error on empty menu (BACKLOG A) |
 | **Hyperparams from join era** | `ent_coef` / lr tuned for large Discrete or join may over/under-explore 1650 | Re-baseline after catalogs land (BACKLOG D) |
 | **Sparse huge catalogs** | If atom×bonus lands too early, most cells always masked → slow learning, noisy grads | Inventory + scoreboard exist to keep products tractable |
@@ -428,7 +428,7 @@ Purpose of `ai/legal-row-policy` (and join-score work on it) once multi-head is 
 ### Keep
 
 - Conv pitch feature trunk and schema-25 board / non-pitch obs.
-- Soft-mask ≠ reward semantics and server `softMaskLegal` flags (remap onto **train sampling** for the active head — not onto policy features).
+- Soft-mask ≠ reward semantics and server `softMaskLegal` flags (catalog obs → train logit bias — not policy features).
 - Train ops: wipe paths, `--from-scratch` skip-probe, curriculum / phases, scenario metadata ownership.
 - `model` / `debug` / `train` package split; Kotlin legality generators and `LegalAction` wire.
 - Non-join-score landings (roster actor index, soft-mask strength as a **train** sampling attr, …) — re-home rather than delete blindly.

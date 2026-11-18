@@ -45,8 +45,8 @@ numbers were factor-products / dump stats — not this gym width.
 
 **Sample one index from the live head’s maskable complete-move band** (H1/H1e
 geometry **1650**, shared escape, H2+H3 type **15** each, … — total gym **1870**),
-resolve to `legalActionId`, train MaskablePPO on harness rewards. Soft-mask not
-remapped onto catalog logits yet.
+resolve to `legalActionId`, train MaskablePPO on harness rewards. Soft-mask
+tilts preferred catalog cells at sample + PPO update.
 [`PLAN`](action-heads/PLAN.md) · [`HEADS`](action-heads/HEADS.md) ·
 [`BACKLOG`](action-heads/BACKLOG.md).
 
@@ -125,7 +125,7 @@ POLICY (stock Maskable Discrete on 512-d):
   sample catalog index
   resolve_head_action → legalActionId
     # pick-one on H1 collisions: model sees one cell → one id (S4b)
-  # TODO: soft-mask logit bias on catalog indices (flags on rows today)
+  soft-mask: obs soft_mask_legal[catalogIndex] → +SOFT_MASK_LOGIT_BIAS × strength
 ```
 
 Bands / `catalogIndex`: Kotlin `AiPolicyHeadAxes` (Python keeps `GYM_CATALOG_N` only).
@@ -209,7 +209,7 @@ on a **legal-row sidecar** (not new Discrete heads) — see
 | Mechanism | Job | Schema 26 status |
 |-----------|-----|------------------|
 | **Hard legality mask** | Only legal **complete-move** catalog cells for the live head’s band | Live (`build_head_action_mask`) |
-| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward | Flags on `legalRows`; **not remapped** onto catalog logits yet |
+| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward | Flags on `legalRows` → catalog obs channel → `+SOFT_MASK_LOGIT_BIAS` |
 | **Reward / curriculum ±** | Grades what happened after the look | Unchanged (`passingLegal`, coach window, …) |
 
 Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference)
@@ -369,7 +369,7 @@ not re-litigate them. Incident detail for stuck openings:
 
 ## Next
 
-1. Soft-mask onto catalog logits; stabilize named pick-one (S4b default); sidecars; TT actor.
+1. Stabilize named pick-one (S4b default); sidecars; TT actor.
 2. True per-head spaces / neural towers (bands are interim); H8 stays dest/coordinate 165.
 3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 

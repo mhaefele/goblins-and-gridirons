@@ -27,18 +27,23 @@ from gridiron_ai.model.constants import (
     OBS_KEY_HELD_CHECK,
     OBS_KEY_PITCH,
     OBS_KEY_SCALARS,
+    OBS_KEY_SOFT_MASK_LEGAL,
     PITCH_SQUARE_COUNT,
     PLAY_HEIGHT,
     PLAY_WIDTH,
     SCALAR_COUNT,
 )
+from gridiron_ai.model.heads import GYM_CATALOG_N
 
 
 def dict_observation_space() -> spaces.Dict:
-    """Board / hand Dict spaces for MaskablePPO — no legal-row matrix.
+    """Board / hand Dict + catalog soft-mask flags for MaskablePPO.
+
+    Soft-mask Box is train sampling juice (policy logit bias), not a board feature —
+    the features extractor ignores it. Strength stays on ``policy.soft_mask_strength``.
 
     # DEVIATION / DO NOT: SB3 pickles this entire Dict into every model zip. Treat shapes/dtypes
-    # as a frozen wire schema. Train knobs belong on the live policy or env config.
+    # as a frozen wire schema. Strength / curriculum knobs stay off this Box.
     """
     cell_low = float(MISSING_OPTIONAL_FIELD)
     return spaces.Dict(
@@ -63,6 +68,10 @@ def dict_observation_space() -> spaces.Dict:
                 high=1.0e6,
                 shape=(2, BENCH_SLOTS, NUMBERS_PER_BOARD_CELL),
                 dtype=np.float32,
+            ),
+            # Bias channel only — extractor does not read this; do not treat as features.
+            OBS_KEY_SOFT_MASK_LEGAL: spaces.Box(
+                low=0, high=1, shape=(GYM_CATALOG_N,), dtype=np.int8
             ),
         }
     )
@@ -120,17 +129,8 @@ def obs_flat_to_dict(obs_flat: np.ndarray | list[float]) -> dict[str, np.ndarray
     return packed
 
 
-def slice_packed_step(
-    *,
-    obs_flat: np.ndarray | list[float],
-    legal_moves: np.ndarray | list[list[int]] | None = None,
-    soft_mask_legal: np.ndarray | list[bool] | list[int] | None = None,
-) -> dict[str, np.ndarray]:
-    """Packed HTTP step → gym Dict (board/hand only).
-
-    ``legal_moves`` / ``soft_mask_legal`` ignored — kept as kwargs so call sites can drop later.
-    """
-    del legal_moves, soft_mask_legal
+def slice_packed_step(*, obs_flat: np.ndarray | list[float]) -> dict[str, np.ndarray]:
+    """Packed HTTP ``obs`` → gym Dict board/hand keys (soft-mask stamped by the env)."""
     return obs_flat_to_dict(obs_flat)
 
 
