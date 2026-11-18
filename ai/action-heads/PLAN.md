@@ -39,7 +39,7 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 
 | Settled head | Handled (engine/wire) | Still open for that head |
 |--------------|----------------------|---------------------------|
-| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes split (`THROW_TEAMMATE_SELECT` / `THROW_TEAMMATE`); collision inventory for pick-one | Implement H1 masks + resolve; pick-one rule for the four collision signatures; [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) non-human one-shot TT on open RPA (then extend pick-one); learned disambig later |
+| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes + consumer menus (human select→land; non-human one-shot `THROW_TEAMMATE` on open RPA); collision inventory for pick-one | Implement H1 masks + resolve; pick-one rule for the four collision signatures **including** one-shot TT vs run/mark; learned disambig later |
 | **H1e** | `AtomicAction`; shared **Decline**; QR wire = `throw` + Decline (no `quickReleaseThrow` / `continueBlock`); grants Dance-Step (`mark`/`sidestep`/`block` + Decline); reroll spend vs Decline keep | Implement H1e masks + escape axis; [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) explicit GUI/menu cue (stop sniffing kinds); [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) cancel-TT → undo |
 
 **Not settled yet** (still “later / open”): Ball Guard, challenge type, keep-reroll / Do-Over / face-order specialists, route-vs-pending.
@@ -60,7 +60,7 @@ We have settled on **two** head families so far: **H1** (open RPA / placement) a
 | Status | Work |
 |--------|------|
 | **Landed** | `AtomicAction`; Decline unify; reroll no boolean; TT ActionTypes; QR→`throw`; grant→Dance-Step + GUI facade sniff — [`action-type-menu.md`](action-type-menu.md) |
-| **Leftover todos** | Cancel TT once undo (AI2.34); explicit menu cue + drop kind-sniff (AI2.33); non-human one-shot TT menus (AI2.35). TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) |
+| **Leftover todos** | Cancel TT once undo (AI2.34); explicit menu cue + drop kind-sniff (AI2.33). One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) |
 
 ### Multi-head rewrite (after / with the above)
 

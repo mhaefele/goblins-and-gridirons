@@ -13,6 +13,7 @@ import com.mhaefele.gridiron.model.catalog.ThrowStat
 import com.mhaefele.gridiron.model.pending.PlayerDecisionType.REGULAR_PLAYER_ACTION
 import com.mhaefele.gridiron.model.pending.PlayerDecisionType.THROW_TEAMMATE_CONTINUE
 import com.mhaefele.gridiron.shared.ActionType
+import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TeamSide.AWAY
@@ -54,6 +55,41 @@ class ThrowTeammateApiTest : BaseApiTest() {
 
         dice.queueD6(6)
         val response = match.play(landing)
+        val pieces = match.pieces()
+
+        assertThat(player(pieces, thrown.player.id).at).isEqualTo(Coordinate(5, 3))
+        assertThat(player(pieces, thrown.player.id).status).isEqualTo(PlayerStatus.STANDING)
+        assertEventsContain(
+            response,
+            DomainEvent.DiceRolled(
+                purpose = DiceRollPurpose.THROW,
+                d6 = 6,
+                threshold = throwThreshold,
+                modifier = 0,
+                checkResult = DiceCheckResult.PASS,
+            ),
+            DomainEvent.PlayerMoved(thrown.player.id, Coordinate(5, 5), Coordinate(5, 3)),
+        )
+    }
+
+    @Test
+    fun `non-human open RPA offers one-shot ThrowTeammate without select or cancel`() {
+        lateinit var thrown: PlacedPlayer
+        val match = match {
+            homeControlledBy(CoachControl.HARNESS)
+            val thrower = addPlayer(5, 6, profile = throwerProfile)
+            thrown = addPlayer(5, 5, team = thrower.team, profile = teammateProfile)
+        }
+
+        assertThat(match.legalActions<LegalAction.ThrowTeammateSelect>()).isEmpty()
+        assertThat(match.legalActions<LegalAction.CancelThrowTeammate>()).isEmpty()
+        assertThat(match.legalActions<LegalAction.Run>()).isNotEmpty()
+
+        val oneShot = match.legalActions<LegalAction.ThrowTeammate>()
+            .single { it.teammateId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
+
+        dice.queueD6(6)
+        val response = match.play(oneShot)
         val pieces = match.pieces()
 
         assertThat(player(pieces, thrown.player.id).at).isEqualTo(Coordinate(5, 3))

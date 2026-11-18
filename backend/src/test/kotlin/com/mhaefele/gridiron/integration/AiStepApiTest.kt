@@ -8,12 +8,15 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.BonusPlay
+import com.mhaefele.gridiron.api.ai.mapping.AiLegalPacker
+import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.game.dice.throwSuccessChancePercentFromNeeded
 import com.mhaefele.gridiron.shared.ThrowRange
 import com.mhaefele.gridiron.support.PlacedPlayer
+import com.mhaefele.gridiron.support.TeamCatalogTestHelper
 import com.mhaefele.gridiron.support.TestProfiles
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -328,6 +331,33 @@ class AiStepApiTest : BaseApiTest() {
         assertThat(blockPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(1)
         assertThat(nonBlockPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(AiObsLayout.SENTINEL)
         assertThat(blockPacked[AiObsLayout.FACTOR_THROW_SUCCESS_CHANCE]).isEqualTo(0)
+    }
+
+    @Test
+    fun `packed ThrowTeammate actor and source are the thrown teammate not the thrower`() {
+        val throwerProfile = TeamCatalogTestHelper.throwTeammateProfile()
+        val teammateProfile = TeamCatalogTestHelper.throwableTeammateOf(throwerProfile)
+        lateinit var thrower: PlacedPlayer
+        lateinit var thrown: PlacedPlayer
+        val match = match {
+            homeControlledBy(CoachControl.HARNESS)
+            thrower = addPlayer(5, 6, profile = throwerProfile)
+            thrown = addPlayer(5, 5, team = thrower.team, profile = teammateProfile)
+        }
+        val step = api.aiStep(match)
+        val oneShot = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.ThrowTeammate>()
+            .first { it.teammateId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
+        val packed = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == oneShot }]
+
+        // Wire playerId stays the thrower (action budget / ActionComplete); pack actor/source = thrown.
+        assertThat(oneShot.playerId).isEqualTo(thrower.player.id)
+        assertThat(AiLegalPacker.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)
+        // Roster index: trailing digits of PlayerId (h0 → 1, h1 → 2).
+        assertThat(packed[AiObsLayout.FACTOR_ACTOR]).isEqualTo(2)
+        assertThat(packed[AiObsLayout.FACTOR_SOURCE_X]).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 5), TeamSide.HOME))
+        assertThat(packed[AiObsLayout.FACTOR_SOURCE_Y]).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 5), TeamSide.HOME))
+        assertThat(packed[AiObsLayout.FACTOR_TARGET_X]).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 3), TeamSide.HOME))
+        assertThat(packed[AiObsLayout.FACTOR_TARGET_Y]).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 3), TeamSide.HOME))
     }
 
     @Test

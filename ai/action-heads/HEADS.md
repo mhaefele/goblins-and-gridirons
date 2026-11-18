@@ -48,7 +48,7 @@ When adding a head: append a row, update **Running total**. If it reuses H1’s 
 
 **Pending / shape refs:** [A1](inventory-by-pending.md#a1-path--board-geometry-multi-verb), [A2](inventory-by-pending.md#a2-declarerun-random-d6-open), [A3](inventory-by-pending.md#a3-throwteammateselect), [B1](inventory-by-pending.md#b1-initialplayerplacement-piece_placement), [B2](inventory-by-pending.md#b2-emergencyreserves-pre_turn--emergency_reserves); [shape §1](inventory-by-shape.md#1-open-regular-action-multi-verb-actor--geometry), [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) (placement rows only), [shape §3](inventory-by-shape.md#3-actor-only-declare) (declare is in the open menu).
 
-**Kinds in menu (wire):** open RPA — `run`, `declareRun`, `mark`, `sidestep`, `throw`, `throwTeammateSelect`, `block`, `foul`, `standUp`, `reserves`, plus geometry twins with `requiredBonusCard` (Sprint / Weave / Press / Ice Cold / Hail Mary). Placement windows — `reserves` only.
+**Kinds in menu (wire):** open RPA — `run`, `declareRun`, `mark`, `sidestep`, `throw`, `block`, `foul`, `standUp`, `reserves`, plus geometry twins with `requiredBonusCard` (Sprint / Weave / Press / Ice Cold / Hail Mary). **TT:** human also `throwTeammateSelect` (then J1 land); non-human one-shot `throwTeammate` (thrower+teammate+dest) on this menu. Placement windows — `reserves` only.
 
 **Policy chain:**
 
@@ -74,7 +74,7 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 
 A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s 175 — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
 
-**When [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) lands:** non-human one-shot `THROW_TEAMMATE` on open RPA can share `(actor, dest)` with run/mark/…. Extend pick-one (or a later disambig) to those groups — not an ActionType/menu-plan item.
+**One-shot TT on open RPA ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) landed):** non-human `throwTeammate` rows can share `(actor, dest)` with run/mark/…. Extend pick-one (or a later disambig) to those groups when implementing H1.
 
 **Wording (abilities vs bonus cards):**
 
@@ -144,7 +144,7 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 | **block** | `block` | Relentless / Charge (F3a/b, I8a); mark-bonus free Block (F5) |
 | **throw** | `throw` | Pass on the Run (E5a); Quick Release (I1) — same wire kind; QR = pending/context only |
 | **standUp** | `standUp` | Rally (E5c, F3c, I8c); Undying (B3) |
-| **throwTeammate** | `throwTeammate` | Interim: J1 landing dests only for AI. **Target ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** non-human one-shot on open RPA (H1), not a select→land chain |
+| **throwTeammate** | `throwTeammate` | Non-human: open RPA one-shot (H1). Human: J1 landing after select (not on H1e escape) |
 
 **Don’t on the wire** — atomic **decline** (`ActionType.DECLINE`; see [atomic-actions.md](atomic-actions.md#dont-atom-decline)):
 

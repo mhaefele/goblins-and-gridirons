@@ -112,7 +112,9 @@ class AiLegalPacker(
     companion object {
         fun actorPlayerId(action: LegalAction): PlayerId? =
             when (action) {
-                // Free actor (packed when free; sugar/packed for pending-fixed rows too — who-id).
+                // Packed actor / source square — who the move is “about” on the board.
+                // ThrowTeammate: thrown teammate (landing / one-shot), not the thrower.
+                is LegalAction.ThrowTeammate        -> action.teammateId
                 is LegalAction.PathMovement,
                 is LegalAction.DeclareRun,
                 is LegalAction.Throw,
@@ -121,7 +123,6 @@ class AiLegalPacker(
                 is LegalAction.Foul,
                 is LegalAction.StandUp,
                 is LegalAction.Reserves,
-                is LegalAction.ThrowTeammate,
                 is LegalAction.CancelThrowTeammate,
                 is LegalAction.Skip,
                 is LegalAction.PlaceLooseBall,

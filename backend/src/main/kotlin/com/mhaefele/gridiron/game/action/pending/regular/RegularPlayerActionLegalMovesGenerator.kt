@@ -22,6 +22,7 @@ import com.mhaefele.gridiron.game.legalmoves.runMoves
 import com.mhaefele.gridiron.game.legalmoves.sidestepMoves
 import com.mhaefele.gridiron.game.legalmoves.standUpMoves
 import com.mhaefele.gridiron.game.legalmoves.throwMoves
+import com.mhaefele.gridiron.game.legalmoves.throwTeammateOneShotMoves
 import com.mhaefele.gridiron.game.legalmoves.throwTeammateSelectMoves
 import com.mhaefele.gridiron.game.legalmoves.toPathFlags
 import com.mhaefele.gridiron.model.CardState
@@ -44,6 +45,7 @@ import com.mhaefele.gridiron.model.pending.StandUpContinuation
 import com.mhaefele.gridiron.model.pending.ThrowContinuation
 import com.mhaefele.gridiron.model.pending.ThrowTeammateContinuation
 import com.mhaefele.gridiron.shared.ActionType
+import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
@@ -66,12 +68,20 @@ class RegularPlayerActionLegalMovesGenerator(
     override fun generate(state: MatchState, pending: RegularPlayerAction): List<LegalAction> {
         val child = pending.delegate
         if (child != null) return legalMovesForDelegate(state, child)
-        return teamMoves(state.currentTurnState.activeCoach, state.board, state.currentTurnState, state.cards)
+        // HUMAN: select → land (+ cancel). COMPUTER / HARNESS: one-shot ThrowTeammate on open RPA.
+        val throwTeammateSelectStep = state.config.controlledBy(state.actingSeat()) == CoachControl.HUMAN
+        return teamMoves(
+            state.currentTurnState.activeCoach,
+            state.board,
+            state.currentTurnState,
+            state.cards,
+            throwTeammateSelectStep,
+        )
     }
 
     /**
      * Board geometry for one player — no turn budget / hand.
-     * Lookahead deepen and geometry unit tests.
+     * Lookahead deepen and geometry unit tests (default = non-human one-shot TT).
      */
     fun geometryMoves(
         player: Player,
@@ -79,8 +89,9 @@ class RegularPlayerActionLegalMovesGenerator(
         bonuses: PathBonusFlags = PathBonusFlags(),
         hailMary: Boolean = false,
         iceCold: Boolean = false,
+        throwTeammateSelectStep: Boolean = false,
     ): List<LegalAction> {
-        val types = allowedActionTypes(player, board, iceCold)
+        val types = allowedActionTypes(player, board, iceCold, throwTeammateSelectStep)
         return types.flatMap { type -> geometryFor(type, player, board, bonuses, hailMary) }
     }
 
@@ -99,6 +110,7 @@ class RegularPlayerActionLegalMovesGenerator(
             ActionType.FOUL                  -> foulMoves(player, board)
             ActionType.THROW                 -> throwMoves(player, board, hailMary)
             ActionType.THROW_TEAMMATE_SELECT -> throwTeammateSelectMoves(player, board)
+            ActionType.THROW_TEAMMATE        -> throwTeammateOneShotMoves(player, board)
             ActionType.STAND_UP              -> standUpMoves(player, board)
             ActionType.RESERVES              -> reservesMoves(player, board)
             else                             -> emptyList()
@@ -108,11 +120,12 @@ class RegularPlayerActionLegalMovesGenerator(
         team: TeamSide,
         board: Board,
         turn: TurnState,
-        cards: CardState
+        cards: CardState,
+        throwTeammateSelectStep: Boolean,
     ): List<LegalAction> =
         board.players.values
             .filter { it.team == team }
-            .flatMap { player -> playerMoves(player, board, turn, cards, team) }
+            .flatMap { player -> playerMoves(player, board, turn, cards, team, throwTeammateSelectStep) }
 
     private fun playerMoves(
         player: Player,
@@ -120,11 +133,12 @@ class RegularPlayerActionLegalMovesGenerator(
         turn: TurnState,
         cards: CardState,
         coach: TeamSide,
+        throwTeammateSelectStep: Boolean,
     ): List<LegalAction> {
         if (player.id in turn.turnEndedPlayers) return emptyList()
         val usedActions = turn.actionsUsedThisTurn[player.id].orEmpty()
         fun generate(flags: PathBonusFlags, hailMary: Boolean = false, iceCold: Boolean = false): List<LegalAction> =
-            geometryMoves(player, board, flags, hailMary, iceCold)
+            geometryMoves(player, board, flags, hailMary, iceCold, throwTeammateSelectStep)
                 .filter { it.actionType !in usedActions }
 
         val base = generate(turn.bonusModifiers.toPathFlags())

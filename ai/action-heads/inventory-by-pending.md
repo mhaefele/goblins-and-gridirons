@@ -178,9 +178,9 @@ I4 and I5 may co-occur like H2/H3.
 
 ### J1. AWAITING_LANDING
 
-- **Interim (AI):** dest-only; omit `cancelThrowTeammate`. **Target:** [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) — non-human skips this step (one-shot on open RPA); humans keep select→land until cancel→undo ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
-- **Ask (human / interim AI):** landing square (must land).
-- **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`; **AI legals today:** `ThrowTeammate` only.
+- **Human only** ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)): select→land (+ cancel until undo — [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)). Non-human: no J1 — one-shot on open RPA.
+- **Ask (human):** landing square (must land) or cancel.
+- **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`.
 - **Identity:** landing dest (thrower + teammate fixed).
 
 Nested knockdown → Ball Guard / Armour (K, L). FoulContinuation: no post-declare menu.

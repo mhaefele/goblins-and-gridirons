@@ -138,37 +138,57 @@ fun throwTargets(player: Player, board: Board, hailMary: Boolean = false): List<
     }
 }
 
-/** Step 1: adjacent throwable team-mates for an Ogre/Troll/Oakwalker. */
+/** Human step 1: adjacent throwable team-mates for an Ogre/Troll/Oakwalker. */
 fun throwTeammateSelectMoves(player: Player, board: Board): List<LegalAction.ThrowTeammateSelect> {
     require(player.canMakeThrowTeammateAction()) { "Throw Team-mate requires canThrowTeammate, was ${player.profile.name}" }
     require(!player.holdsBall()) { "Throw Team-mate requires no ball, ${player.id} holds one" }
-    val throwerSquare = board.findSquare(player.id)
-    return board.players.values
-        .filter { teammate -> isThrowableTeammate(player, teammate) }
-        .filter { teammate ->
-            distance(throwerSquare, board.findSquare(teammate.id), board) == 1
-        }
-        .map { teammate ->
-            LegalAction.ThrowTeammateSelect(
-                playerId = player.id,
-                teammateId = teammate.id,
-                targetCoordinate = board.findSquare(teammate.id).coordinate,
-            )
-        }
+    return adjacentThrowableTeammates(player, board).map { teammate ->
+        LegalAction.ThrowTeammateSelect(
+            playerId = player.id,
+            teammateId = teammate.id,
+            targetCoordinate = board.findSquare(teammate.id).coordinate,
+        )
+    }
 }
 
-/** Step 2: landing squares within Throw Ruler range, plus cancel. */
+/**
+ * Non-human open-RPA one-shot: every (teammate × landing) as [LegalAction.ThrowTeammate] — no select / cancel.
+ * Humans keep [throwTeammateSelectMoves] then [throwTeammateLandingMoves].
+ */
+fun throwTeammateOneShotMoves(player: Player, board: Board): List<LegalAction.ThrowTeammate> {
+    require(player.canMakeThrowTeammateAction()) { "Throw Team-mate requires canThrowTeammate, was ${player.profile.name}" }
+    require(!player.holdsBall()) { "Throw Team-mate requires no ball, ${player.id} holds one" }
+    return adjacentThrowableTeammates(player, board).flatMap { teammate ->
+        throwTeammateLandingTargets(player, teammate.id, board)
+    }
+}
+
+/** Human step 2: landing squares within Throw Ruler range, plus cancel. */
 fun throwTeammateLandingMoves(
     thrower: Player,
     teammateId: PlayerId,
     board: Board,
-): List<LegalAction> {
+): List<LegalAction> =
+    throwTeammateLandingTargets(thrower, teammateId, board) + LegalAction.CancelThrowTeammate(thrower.id)
+
+private fun adjacentThrowableTeammates(player: Player, board: Board): List<Player> {
+    val throwerSquare = board.findSquare(player.id)
+    return board.players.values
+        .filter { teammate -> isThrowableTeammate(player, teammate) }
+        .filter { teammate -> distance(throwerSquare, board.findSquare(teammate.id), board) == 1 }
+}
+
+private fun throwTeammateLandingTargets(
+    thrower: Player,
+    teammateId: PlayerId,
+    board: Board,
+): List<LegalAction.ThrowTeammate> {
     val teammate = board.player(teammateId)
     require(isThrowableTeammate(thrower, teammate)) { "$teammateId is not a throwable team-mate for ${thrower.id}" }
     val throwerAt = board.findSquare(thrower.id).coordinate
     val teammateAt = board.findSquare(teammateId).coordinate
     val squareByCoord = board.allSquares().associateBy { it.coordinate }
-    val landings = ThrowRulerOffsets.inRange.asSequence()
+    return ThrowRulerOffsets.inRange.asSequence()
         .mapNotNull { offset -> squareByCoord[Coordinate(throwerAt.x + offset.dx, throwerAt.y + offset.dy)] }
         .filter { square -> square !is com.mhaefele.gridiron.model.board.OutOfBoundsSquare }
         .filter { square -> !square.isBlocked() }
@@ -176,7 +196,6 @@ fun throwTeammateLandingMoves(
         .map { square -> throwTeammateLandingTarget(thrower, square.coordinate, board) }
         .map { target -> LegalAction.ThrowTeammate(thrower.id, teammateId, target) }
         .toList()
-    return landings + LegalAction.CancelThrowTeammate(thrower.id)
 }
 
 /**

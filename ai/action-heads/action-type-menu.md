@@ -14,7 +14,7 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 | **One don’t ActionType** | `skip` / `declineBonus` / former continueBlock+keep → **`DECLINE`** |
 | **QR → Decline + `throw`** | Target declines free throw with Decline; wire kind is `throw` (no `quickReleaseThrow` / `continueBlock`) |
 | **Reroll — no boolean** | Spend = `choose*Reroll`; keep = Decline row |
-| **TT ActionTypes** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE` (landing / future one-shot) |
+| **TT ActionTypes + menus** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE`; human select→land; non-human one-shot on open RPA |
 | **Grant → Dance-Step menus** | Cut Off / Slip Away / Momentum / All-In → geometry + Decline; GUI still sniffs for facade copy |
 | **GUI copy restore** | Menu-aware “Take the block” / “Keep …” until [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) cue lands |
 
@@ -24,7 +24,6 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 |------|---------|
 | Explicit menu / offer cue; stop kind-sniff / prefer ActionType | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
 | Remove `cancelThrowTeammate` once undo exists | [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) |
-| Non-human one-shot TT on open RPA | [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) |
 
 One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) H1 pick-one. Head **masks/resolve** → [`PLAN.md`](PLAN.md) / [`HEADS.md`](HEADS.md).
 

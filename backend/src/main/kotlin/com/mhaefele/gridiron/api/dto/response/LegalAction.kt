@@ -214,7 +214,10 @@ sealed interface LegalAction {
         override val actionType: ActionType = ActionType.THROW_TEAMMATE_SELECT
     }
 
-    /** Complete Throw Team-mate: land [teammateId] on [target] (or injure on fumble / occupied). */
+    /**
+     * Throw Team-mate landing — human step 2 after select, or **non-human one-shot** on open RPA
+     * (thrower + teammate + dest in one row).
+     */
     data class ThrowTeammate(
         override val playerId: PlayerId,
         val teammateId: PlayerId,

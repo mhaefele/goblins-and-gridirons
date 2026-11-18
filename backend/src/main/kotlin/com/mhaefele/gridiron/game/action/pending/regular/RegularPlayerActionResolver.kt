@@ -31,6 +31,7 @@ import com.mhaefele.gridiron.game.action.pending.standup.StandUpResolver
 import com.mhaefele.gridiron.game.action.pending.reserves.ReservesResolver
 import com.mhaefele.gridiron.game.action.pending.throwball.ThrowResolver
 import com.mhaefele.gridiron.game.action.pending.throwteammate.ThrowTeammateResolver
+import com.mhaefele.gridiron.shared.ActionType
 
 /**
  * takeAction owner for [RegularPlayerAction].
@@ -72,7 +73,9 @@ class RegularPlayerActionResolver(
             session.playBonusCard(session.activeCoach, required)
         }
         val playerAction = command as? LegalAction.PlayerLegalAction ?: error("RegularPlayerAction expects PlayerLegalAction, was ${command::class.simpleName}")
-        session.beginPlayerAction(playerAction.playerId, playerAction.actionType, OpenPlayerAction.Origin.BUDGETED)
+        // Human TT select is a wire step; the open action / ActionComplete verb is THROW_TEAMMATE.
+        val openActionType = if(command is LegalAction.ThrowTeammateSelect) ActionType.THROW_TEAMMATE else playerAction.actionType
+        session.beginPlayerAction(playerAction.playerId, openActionType, OpenPlayerAction.Origin.BUDGETED)
         maybeConvertDanceStepSidestepToFree(session, command)
         return decision.copy(delegate = beginSelected(session, command))
     }
@@ -126,6 +129,7 @@ class RegularPlayerActionResolver(
             is LegalAction.Sidestep            -> sidestepResolver.beginSidestep(session, command)
             is LegalAction.Throw               -> throwResolver.beginThrow(session, command)
             is LegalAction.ThrowTeammateSelect -> throwTeammateResolver.beginThrowTeammate(session, command)
+            is LegalAction.ThrowTeammate       -> throwTeammateResolver.beginThrowTeammateOneShot(session, command)
             is LegalAction.Block               -> blockResolver.beginBlock(session, command)
             is LegalAction.Foul                -> foulResolver.beginFoul(session, command)
             is LegalAction.StandUp             -> standUpResolver.beginStandUp(session, command)

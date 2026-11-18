@@ -51,7 +51,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [ ] [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) — Shared wire kind on `LegalAction` *(investigate)*
 - [x] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(menus done; explicit GUI cue still open)*
 - [x] [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) — ActionType structure: decline unify + reroll no boolean *(cancel TT still gated on undo)*
-- [x] [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) — TT ActionTypes split *(non-human one-shot menu still open)*
+- [x] [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) — TT ActionTypes + consumer menus
 - [x] [AI2.31](#ai231--legal-action-success-chance-in-packed-rows) — Throw check needed on packed legal rows *(throws done; block/foul follow)*
 
 ### Open — hygiene
@@ -610,18 +610,18 @@ With that indicator in place, also **retire GUI reverse-engineering that branche
 
 | Field | Detail |
 |-------|--------|
-| **Status** | ActionTypes split done; non-human one-shot menu still open. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | **Done** — ActionTypes split + consumer menus. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
-| **Today** | Select = `THROW_TEAMMATE_SELECT`; land / one-shot = `THROW_TEAMMATE`; cancel still its own type until undo. |
+| **Today** | Human: select → land (+ cancel). Non-human (`COMPUTER` / `HARNESS`): one-shot `THROW_TEAMMATE` on open RPA. Cancel type remains until undo ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
 
 **TODOs:**
 
 - [x] **Split ActionTypes:** `ThrowTeammateSelect` → `THROW_TEAMMATE_SELECT`; `ThrowTeammate` → `THROW_TEAMMATE`. Separate `AtomicAction`s; availability / generators / GUI by intent.
-- [ ] **Consumer-specific menus:**
-  - **Human:** keep select-then-landing (cancel until undo lands per AI2.34).
-  - **Non-human** (AI / computer / integration bots): **no select step** — offer one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu**, carrying thrower + teammate + landing dest (teammate choice folded into the row). Same beat as other RPA geometry.
+- [x] **Consumer-specific menus:**
+  - **Human:** select-then-landing (cancel until undo lands per AI2.34).
+  - **Non-human** (AI / computer / integration bots): **no select step** — one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu** (thrower + teammate + landing dest).
 
-`(actor, dest)` collisions once one-shot TT is on open RPA: heads / H1 pick-one — [`action-heads/HEADS.md`](action-heads/HEADS.md), not this checklist.
+`(actor, dest)` collisions with one-shot TT on open RPA: heads / H1 pick-one — [`action-heads/HEADS.md`](action-heads/HEADS.md), not this checklist.
 
 | **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers. |
 

@@ -36,6 +36,7 @@ import com.mhaefele.gridiron.model.catalog.ChallengeCardDefinition
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.model.catalog.PositionProfile
 import com.mhaefele.gridiron.shared.ActionType
+import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.PlayerActionStep
@@ -68,8 +69,14 @@ class MatchBuilder {
     private var awayScore: Int = 0
     private var pointsVictoryTurnsRemaining: Int? = null
     private var matchId: MatchId = MatchId(UUID.randomUUID().toString())
+    private var homeControlledBy: CoachControl = CoachControl.HUMAN
+    private var awayControlledBy: CoachControl = CoachControl.HUMAN
 
     val board: BoardScenario get() = boardScenario
+
+    fun homeControlledBy(control: CoachControl): MatchBuilder = apply { homeControlledBy = control }
+
+    fun awayControlledBy(control: CoachControl): MatchBuilder = apply { awayControlledBy = control }
 
     /** Start from both teams deployed instead of an empty pitch. */
     fun bothTeamsDeployed(): MatchBuilder = apply { boardScenario = GameScenario.board(GameScenario.bothTeamsDeployed()) }
@@ -190,7 +197,10 @@ class MatchBuilder {
         var state = matchState(
             board = boardScenario.board,
             id = matchId,
-            config = defaultMatchConfig(),
+            config = defaultMatchConfig().copy(
+                homeControlledBy = homeControlledBy,
+                awayControlledBy = awayControlledBy,
+            ),
             activeCoach = activeCoach,
             actionsRemaining = actionsRemaining,
             phase = phase,

@@ -36,18 +36,36 @@ class ThrowTeammateResolver(
     private val knockDownResolver: KnockDownResolver,
     private val armourCheckResolver: ArmourCheckResolver,
 ) : PendingDecisionResolver<ThrowTeammateContinuation>() {
-    /** Select a throwable teammate — returns [ThrowTeammateContinuation] for the caller to delegate. */
+    /** Human select — returns [ThrowTeammateContinuation] awaiting landing / cancel. */
     fun beginThrowTeammate(session: MatchMutator, action: LegalAction.ThrowTeammateSelect): ThrowTeammateContinuation {
-        val thrower = session.board.getPlayer(action.playerId)
-        val teammate = session.board.getPlayer(action.teammateId)
-        require(isThrowableTeammate(thrower, teammate)) { "${action.teammateId.value} is not a throwable team-mate for ${action.playerId.value}" }
-        val throwerAt = session.board.playerCoordinate(action.playerId)
-        val teammateAt = session.board.playerCoordinate(action.teammateId)
-        require(distance(session.board.board.squareAt(throwerAt), session.board.board.squareAt(teammateAt), session.board.board) == 1) { "Thrown team-mate must be adjacent" }
+        requireAdjacentThrowable(session, action.playerId, action.teammateId)
         check(session.currentPlayerAction != null) { "Throw Team-mate select expects a current player action" }
         return ThrowTeammateContinuation(
             OngoingThrowTeammate(action.playerId, action.teammateId, OngoingThrowTeammate.ThrowTeammateStage.AWAITING_LANDING),
         )
+    }
+
+    /**
+     * Non-human one-shot on open RPA — skip AWAITING_LANDING; roll the check and advance
+     * (same path as landing after select).
+     */
+    fun beginThrowTeammateOneShot(session: MatchMutator, action: LegalAction.ThrowTeammate): ThrowTeammateContinuation {
+        requireAdjacentThrowable(session, action.playerId, action.teammateId)
+        check(session.currentPlayerAction != null) { "Throw Team-mate one-shot expects a current player action" }
+        val ongoing = OngoingThrowTeammateMutator(
+            OngoingThrowTeammate(action.playerId, action.teammateId, OngoingThrowTeammate.ThrowTeammateStage.AWAITING_LANDING),
+        )
+        rollThrowCheck(session, ongoing, action)
+        return ThrowTeammateContinuation(advance(session, ongoing))
+    }
+
+    private fun requireAdjacentThrowable(session: MatchMutator, throwerId: PlayerId, teammateId: PlayerId) {
+        val thrower = session.board.getPlayer(throwerId)
+        val teammate = session.board.getPlayer(teammateId)
+        require(isThrowableTeammate(thrower, teammate)) { "${teammateId.value} is not a throwable team-mate for ${throwerId.value}" }
+        val throwerAt = session.board.playerCoordinate(throwerId)
+        val teammateAt = session.board.playerCoordinate(teammateId)
+        require(distance(session.board.board.squareAt(throwerAt), session.board.board.squareAt(teammateAt), session.board.board) == 1) { "Thrown team-mate must be adjacent" }
     }
 
     /**

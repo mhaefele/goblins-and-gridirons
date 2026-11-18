@@ -190,14 +190,13 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ---
 
-## 12. Throw-teammate landing (interim AI: dest-only)
+## 12. Throw-teammate landing (human only)
 
-**Interim (AI):** reuse dest tower; take-only; omit `cancelThrowTeammate`.  
-**Target ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** non-human one-shot TT on **open RPA** (H1); human select→land until cancel→undo.
+**Human:** select then land (+ cancel until undo). **Non-human:** no J1 — one-shot on open RPA ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)).
 
-**Pending:** J1 (human / interim).
+**Pending:** J1 (human).
 
-**Natural params (interim):** landing dest only.
+**Natural params (human land):** landing dest only (teammate fixed).
 
 ---
 
@@ -215,4 +214,4 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | 9 Face order | **Specialist** permutation |
 | 10 Challenge | **Specialist** challenge type |
 | 11 Dest + unary escape (QR) | **H1e** (don’t = **decline**; live `throw` + `skip`) |
-| 12 TT landing | Interim dest-only for AI; **AI2.35** → non-human one-shot on H1 |
+| 12 TT landing | Human J1 only; non-human one-shot on **H1** |
