@@ -1,14 +1,18 @@
-"""Stock MaskablePPO policy over MultiDiscrete head axes.
+"""Stock MaskablePPO policy over a Discrete catalog of complete moves.
 
-Owner: board features → MultiCategorical logits (one tower per axis). Masks come
-from typed harness rows (``heads.build_head_action_mask``). Replaces join-score
-``LegalRowActorCriticPolicy``.
+Mental model: logits are over **real moves** in partitioned bands (actor×dest,
+challenge type, …), not factor axes and not anonymous legal-row slots. Env hard
+mask keeps the live Kotlin head's legal cells. See ``ai/action-heads/PLAN.md``
+§ Gym space + ``ai/PPO_STRATEGY.md``.
+
+Owner: board features → Discrete(GYM_CATALOG_N) logits. Replaces join-score and
+the franken MultiDiscrete.
 
 # DEVIATION: stock SB3 ``net_arch`` is ``pi/vf=[64,64]``; empty pi keeps features
-# for the MultiDiscrete action net; vf MLP stays empty so value uses extractor GAP.
-# TODO(soft-mask): axis logit bias from softMaskLegal rows.
-# TODO(spatial join): board×move cross-attn retired with join-score — revisit if a
-# head needs dest-conditioned board attention beyond the shared CNN trunk.
+# for the Discrete action net; vf MLP stays empty so value uses extractor GAP.
+# DEVIATION: one Linear → GYM_CATALOG_N (partitioned bands); true per-head spaces
+# / separate towers are BACKLOG Must / Settled S1.
+# TODO(soft-mask): catalog logit bias from softMaskLegal rows.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ from sb3_contrib.common.maskable.policies import MaskableActorCriticPolicy
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 
 from gridiron_ai.model.features import GridironFeaturesExtractor, _PROJECTED_FEATURES
-from gridiron_ai.model.heads import HEAD_ACTION_NVEC
+from gridiron_ai.model.heads import GYM_CATALOG_N
 
 # DEVIATION: stock SB3 ``net_arch`` is ``pi/vf=[64,64]``; empty keeps value features intact.
 POLICY_NET_ARCH: dict[str, list[int]] = dict(pi=[], vf=[])
@@ -35,7 +39,7 @@ def maskable_ppo_policy_kwargs() -> dict[str, Any]:
 
 
 class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
-    """MaskablePPO: MultiDiscrete head axes over shared board features (no row scorer)."""
+    """MaskablePPO over a Discrete catalog of complete moves (Kotlin picks live head)."""
 
     def __init__(
         self,
@@ -51,15 +55,13 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
                 "MultiHeadActorCriticPolicy requires Dict observation_space "
                 f"(got {type(observation_space)})"
             )
-        if not isinstance(action_space, spaces.MultiDiscrete):
+        if not isinstance(action_space, spaces.Discrete):
             raise TypeError(
-                "MultiHeadActorCriticPolicy requires MultiDiscrete action_space "
+                "MultiHeadActorCriticPolicy requires Discrete action_space "
                 f"(got {type(action_space)})"
             )
-        expected = list(HEAD_ACTION_NVEC)
-        got = list(int(x) for x in action_space.nvec)
-        if got != expected:
-            raise ValueError(f"MultiDiscrete.nvec={got} != HEAD_ACTION_NVEC={expected}")
+        if int(action_space.n) != GYM_CATALOG_N:
+            raise ValueError(f"Discrete.n={action_space.n} != GYM_CATALOG_N={GYM_CATALOG_N}")
         super().__init__(
             observation_space,
             action_space,

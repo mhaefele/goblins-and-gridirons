@@ -5,18 +5,20 @@ alwaysApply: true
 
 # Board × move (post join-score)
 
-**Product target (schema 26+):** each head = **complete-move cross product** of its
-free axes (H1 = actor×dest = **1650**), masked to legal — see
-[`ai/action-heads/HEADS.md`](ai/action-heads/HEADS.md). Typed harness `legalRows`
+**Product target (schema 26+):** the gym Discrete **enumerates real complete moves**
+(cross product of each head’s free axes; H1 = actor×dest = **1650**), then masks to
+legal — not factor soup / not anonymous legal-row pads. See
+[`ai/action-heads/PLAN.md`](ai/action-heads/PLAN.md) § Gym space +
+[`HEADS.md`](ai/action-heads/HEADS.md). Typed harness `legalRows`
 (`AiPolicyHead` + resolve keys). Pitch CNN + GAP = **value** / shared features;
 **no** evaluate-every-row cross-attn.
 
-**Live gym (temporary / wrong):** shared additive MultiDiscrete factor margins —
-[`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md).
+**Live gym:** `Discrete(1855)` partitioned bands; Kotlin `policyHead` + mask selects
+the live band — [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md) S1.
 
 ```
 pitch CNN → GAP ‖ non_pitch → features_dim   # critic / stock extractor
-per-head Discrete(product) → mask legalRows → resolve → legalActionId   # target
+Discrete(complete-move bands) → mask legalRows → resolve → legalActionId
 ```
 
 ## Do not

@@ -4,8 +4,10 @@ Owner: Gymnasium reset/step/action_masks over ``GridironClient``; wires reward +
 episode metrics. Does **not** own packing (Kotlin), curriculum, or PPO loops.
 See ``ai/OWNERSHIP.md`` / ``DESIGN.md`` (seats).
 
-MaskablePPO callbacks: Dict obs; ``action_masks()`` MultiDiscrete head axes from typed
-``legalRows``. Policy: ``MultiHeadActorCriticPolicy``. Modes: ``computer`` / ``human``.
+MaskablePPO callbacks: Dict obs; ``action_masks()`` over a Discrete **catalog of
+complete moves** from typed ``legalRows`` (Kotlin ``policyHead`` selects which
+band). Not factor MultiDiscrete / not padded anonymous rows. Policy:
+``MultiHeadActorCriticPolicy``. Modes: ``computer`` / ``human``.
 
 # DEVIATION: one POST /api/ai/.../submit per decision (reward frame + next obs).
 # forSeat tells the server this client plays one seat (policy_seat).
@@ -210,7 +212,7 @@ class GridironEnv(gym.Env):
             self._scenario_eval_debug = None
 
     def action_masks(self) -> np.ndarray:
-        """Flat MultiDiscrete mask from typed harness legal rows (active head axes)."""
+        """Hard mask over the complete-move catalog — legal cells for the live head."""
         return build_head_action_mask(self._legal_rows)
 
     def reset(

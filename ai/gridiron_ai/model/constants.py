@@ -32,7 +32,7 @@ ATOMIC_ACTION_COUNT = 18  # Kotlin AtomicAction.entries (must match)
 ACTOR_PLAYER_INDEX_COUNT = MAX_PLAYERS_PER_TEAM + 1  # emb rows: pad + 1..MAX
 
 # Retired join-score / packed-row constants — kept as aliases so stray imports fail loudly
-# at use sites rather than silently wrong-shape. Prefer heads.HEAD_ACTION_NVEC.
+# at use sites rather than silently wrong-shape. Prefer heads.GYM_CATALOG_N.
 MAX_LEGAL_MOVES = 0  # retired
 LEGAL_ACTION_KIND_COUNT = ATOMIC_ACTION_COUNT
 ACTION_FACTOR_WIDTHS: list[int] = []

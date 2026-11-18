@@ -5,29 +5,49 @@ gates, drill mix amounts, and per-cycle cadence live in
 [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) — this file owns the *policy
 architecture* and the *learning-signal contract*, not the scenario ladder.
 
+**Merge path:** [`action-heads/PLAN.md`](action-heads/PLAN.md) is the product
+direction for complete-move catalogs and is intended to **become** this doc’s
+narrative home. Until then: PLAN = where we are going; this file = live contract;
+[`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) = must-revisit vs settled
+tradeoffs. Keep the three aligned.
+
 Related: [`DESIGN.md`](DESIGN.md) (wire locks) ·
-[`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) (**open queue**) ·
-[`action-heads/`](action-heads/) (PLAN / HEADS) ·
 [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) (soft-mask + older sampling inventory —
 scrub still join-flavored) · [`OWNERSHIP.md`](OWNERSHIP.md) ·
 [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md) (incident notes, not the strategy).
 
-**Live contract:** schema **26** — multi-head `MultiDiscrete` over typed harness
-`legalRows`. Join-score `Discrete(1024)` / packed `legalMoves` / board×move
-cross-attn are **deleted**, not “optional.”
+**Live contract:** schema **26** — Kotlin `policyHead` selects a **band** in
+`Discrete(1855)` (partitioned **complete-move** catalogs) + hard mask; resolve → id.
+Join-score / packed `legalMoves` / franken MultiDiscrete `nvec` are **deleted**.
+
+---
+
+## Gym space mental model
+
+The gym `Discrete` **enumerates real complete moves** for the live menu — board
+keys like actor×dest, challenge type, play-or-decline, keep/reroll — not a factor
+soup and not a pad of anonymous legal-row slots.
+
+| Era | What the Discrete meant | Smell |
+|-----|-------------------------|-------|
+| ≤15 MultiDiscrete | Factor axes (actor × kind × …) — assemble a move | Illegal combos; fuzz |
+| 16–25 join-score | Index into a padded **legal-row list** (≤1024) + score rows | Anonymous slots; join |
+| **26+ catalogs** | Index into a **catalog of complete moves** (bands / per-head) | Mask → actually legal |
+
+Dropping free **kind** made catalogs enumerable (geometry **1650**, specialists tiny).
+Hard mask = “which of those real moves are legal *this* step.” Old million-scale
+numbers were factor-products / dump stats — not this gym width.
 
 ---
 
 ## One-sentence strategy
 
-**Live (temporary, wrong):** sample a shared MultiDiscrete of **independent** head
-axes under masks from typed `legalRows`, resolve to `legalActionId`. Soft-mask
-exposure not remapped yet.
-
-**Product target:** each head = **complete-move cross product** (H1 actor×dest =
-**1650**, H7 = **13**, …), mask to legal, pick one move — see
-[`HEADS.md` scoreboard](action-heads/HEADS.md#size-scoreboard-running). Shared concat
-`nvec` / factor margins are **not** that — [`BACKLOG`](action-heads/BACKLOG.md).
+**Sample one index from the live head’s maskable complete-move band** (H1/H1e
+geometry **1650**, shared escape, H2/H3 type **15**, … — total gym **1855**),
+resolve to `legalActionId`, train MaskablePPO on harness rewards. Soft-mask not
+remapped onto catalog logits yet.
+[`PLAN`](action-heads/PLAN.md) · [`HEADS`](action-heads/HEADS.md) ·
+[`BACKLOG`](action-heads/BACKLOG.md).
 
 ---
 
@@ -40,7 +60,7 @@ exposure not remapped yet.
 | Algo | `MaskablePPO` + `MaskableActorCriticPolicy` |
 | Obs | Gym `Dict`; `extract_features(obs)` → one `features_dim` vector |
 | Value | `mlp_extractor` + `value_net` on that vector |
-| Action space | `MultiDiscrete(nvec)` + `MaskableMultiCategoricalDistribution` (hard mask per axis) |
+| Action space | `Discrete(n)` + `MaskableCategoricalDistribution` (hard mask) over a **catalog of complete moves** |
 | Train loop | collect rollouts → GAE → `evaluate_actions` → PPO update |
 
 ### Deviations (why we left the rails)
@@ -49,11 +69,10 @@ exposure not remapped yet.
 |-----------|-----|:--------:|
 | Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock would Flatten each Box; we embed cells + Conv2d pitch | keep |
 | Empty `net_arch` `{pi: [], vf: []}` | Keep 512-d extractor features for the action net / critic (stock `[64,64]` would crush) | maybe restore MLPs |
-| `MultiHeadActorCriticPolicy` over **one shared** additive `nvec` | Overnight AFK: single gym space; remask idle axes to `0` | **yes** — not product; concat’d every specialist |
-| **Independent factor axes** (actor space + dest space, no joint product) | Stock MultiCategorical margins | **yes** — ≤15 failure; target is **complete-move cross product** per head |
-| Gym action = MultiDiscrete **directly** (no padded menu in obs) | Dropped join-era buffer; rows harness-only | **yes** — vec-env fixed-shape when redesigning |
+| `Discrete(1855)` partitioned bands | One fixed vec-env width; each band = real complete-move catalog (not factor junk) | true per-head `Discrete(n)` still open — [BACKLOG S1](action-heads/BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855) |
 | Soft-mask strength retained; **bias not applied** | Flags on `legalRows` | **yes** |
-| Python `AiPolicyHead` / `HEAD_ACTION_NVEC` mirror | Mask/resolve branches | **yes** — [no-mirrored-enums](../.cursor/rules/no-mirrored-enums.mdc) |
+| Python `AiPolicyHead` enum mirror | Mask/resolve by name | **yes** — [no-mirrored-enums](../.cursor/rules/no-mirrored-enums.mdc) |
+| H1e separate from H1 | Escape sibling menu | revisit merge — [BACKLOG S5](action-heads/BACKLOG.md#s5-h1-vs-h1e--separate-heads-shared-geometry) |
 
 Full overnight inventory: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
 
@@ -78,10 +97,10 @@ dest-conditioned attention is a **new named design**, not a silent default — s
 | Algo | SB3-Contrib **MaskablePPO** |
 | Obs | Gym `Dict` board/hand only — sliced from Kotlin packed float vector (`schemaVersion` **26**; board layout still schema-25-shaped) |
 | Legal menu | Typed harness `legalRows` (`AiPolicyHead` + resolve keys) — **not** in the Dict |
-| Action | Shared additive `MultiDiscrete(…)` → resolve (**temporary / wrong**). Target: per-head **product** (H1 **1650**, …) |
+| Action | `Discrete(1855)` = catalog index of a **complete move** in the live band → resolve |
 | Policy class | `MultiHeadActorCriticPolicy` (`LegalRowActorCriticPolicy` = alias) |
 | Features | `GridironFeaturesExtractor` (CNN + GAP; no `encode_legal_rows`) |
-| Head catalog | [`action-heads/HEADS.md`](action-heads/HEADS.md) |
+| Head catalog | [`action-heads/HEADS.md`](action-heads/HEADS.md) · mental model [`PLAN`](action-heads/PLAN.md#gym-space-in-one-breath) |
 | Product play | ONNX: schema **15** still seatable; join-score **16–25 refused**; multi-head **26 export TODO** |
 
 Python does **not** invent eligibility. Kotlin assigns the head and packs resolve keys;
@@ -97,35 +116,19 @@ Dict obs (board / hand only — no legal_moves tensor)
   benches / scalars / challenges / deck / hand / held → non_pitch
   GAP(map) ‖ non_pitch → Linear → 512          # SB3 features_dim
 
-POLICY (stock Maskable MultiCategorical on 512-d):
-  logits per axis in HEAD_ACTION_NVEC
+POLICY (stock Maskable Discrete on 512-d):
+  logits over Discrete(GYM_CATALOG_N=1855)
+    # each index = one complete move in some head's catalog band
   hard mask from build_head_action_mask(legalRows)
-    — inactive axes: only index 0 legal
-    — active head: union of legal key values on that axis
-  sample MultiDiscrete vector
+    # True = that complete move is legal this step (live band only)
+  sample catalog index
   resolve_head_action → legalActionId (+ pick-first on H1 collisions)
-  # TODO: soft-mask logit bias on active axes (flags on rows today)
+  # TODO: soft-mask logit bias on catalog indices (flags on rows today)
 ```
 
-Widths / heads: `gridiron_ai/model/heads.py` + Kotlin `AiPolicyHeadAxes`.
-Board encode: `features.py`. Head assign / keys: `AiPolicyHeadAssigner`,
-`AiLegalChoiceMapper`.
-
-### Per-head complete-move products (target)
-
-| Head | Product | Size |
-|------|---------|-----:|
-| H1 | actor 10 × dest 165 | **1650** |
-| H1e | actor 10 × dest 165 × escape 2 | **3300** |
-| H2 / H3 | challenge type | **15** each |
-| H4 / H5 | binary | **2** each |
-| H6 | face perm | **6** |
-| H7 | 12 types + decline | **13** |
-| H8 | bounce dests | **~8** |
-| **Sum (never co-loaded)** | | **~5011** |
-
-Live gym still uses one shared **additive** MultiDiscrete (wrong). Details:
-[`HEADS.md` scoreboard](action-heads/HEADS.md#size-scoreboard-running).
+Bands: `gridiron_ai/model/heads.py` + Kotlin `AiPolicyHeadAxes`.
+Board encode: `features.py`. Assigner / keys: `AiPolicyHeadAssigner`,
+`AiLegalChoiceMapper`. Layout: [`BACKLOG` S1](action-heads/BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
 
 ### Board encoding
 
@@ -202,8 +205,8 @@ on a **legal-row sidecar** (not new Discrete heads) — see
 
 | Mechanism | Job | Schema 26 status |
 |-----------|-----|------------------|
-| **Hard legality mask** | Only legal axis indices for the active head | Live (`build_head_action_mask`) |
-| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward | Flags on `legalRows`; **not remapped** onto axes yet |
+| **Hard legality mask** | Only legal **complete-move** catalog cells for the live head’s band | Live (`build_head_action_mask`) |
+| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward | Flags on `legalRows`; **not remapped** onto catalog logits yet |
 | **Reward / curriculum ±** | Grades what happened after the look | Unchanged (`passingLegal`, coach window, …) |
 
 Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference)
@@ -359,9 +362,8 @@ not re-litigate them. Incident detail for stuck openings:
 
 ## Next
 
-1. Per-head **complete-move products** (kill shared concat `nvec` / factor margins).
-2. Remap soft-mask onto active head’s move logits.
-3. Pick-one rule (then optional disambig); move sidecars; TT actor decision.
-4. Multi-head ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
+1. Soft-mask onto catalog logits; pick-one; sidecars; TT actor.
+2. True per-head spaces / neural towers (bands are interim); H8~8 soft.
+3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 
 Living checklist: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).

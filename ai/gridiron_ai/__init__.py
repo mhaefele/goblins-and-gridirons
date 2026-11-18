@@ -19,8 +19,8 @@ Call flow (who calls what):
           → GridironEnv.reset / .step
               → GridironClient …/step|submit/packed              (train/api/client.py)
               → slice_packed_step (obs → gym Dict)               (model/obs.py)
-              → resolve_head_sample (MultiDiscrete + legalRows)  (model/actions.py)
-                 # TEMP: shared concat nvec — target is per-menu complete-move catalog
+              → resolve_head_sample (Discrete complete-move catalog + legalRows)
+                 # Discrete(GYM_CATALOG_N) = real moves in bands; mask = legal now
               → step_reward via packed ``rewards`` JSON          (model/reward.py)
           → info["bb_episode"] → aggregate_episodes (train/metrics.py)
 

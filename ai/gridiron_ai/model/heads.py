@@ -1,13 +1,19 @@
-"""Multi-head action space — masks + resolve from typed harness legal rows.
+"""Per-menu complete-move catalogs — mask + resolve from typed harness legal rows.
 
-Owner: MultiDiscrete axes (actor / dest / escape / challenge / binary / face /
-play-bonus) ↔ ``AiLegalChoiceDto`` head keys from Kotlin. No packed int-row
-encoding. See ``ai/action-heads/HEADS.md``.
+Mental model: the gym ``Discrete`` **enumerates real complete moves** for the live
+menu (e.g. actor×dest, challenge type, play-or-decline) — not a factor soup and
+not a pad of anonymous legal-row slots. Hard mask = which of those moves are
+legal this step. See ``ai/action-heads/PLAN.md`` § Gym space + ``HEADS.md``.
 
-# DEVIATION: inactive axes are hard-masked to index 0 (always sampled 0).
+Owner: Kotlin ``AiPolicyHead`` chooses which catalog is live; gym samples one
+``Discrete`` index in that head's **band** (one complete move), then resolve → id.
+
+# DEVIATION: one gym ``Discrete(GYM_CATALOG_N)`` with **non-overlapping bands**
+# (H1/H1e share geometry; H2/H3 share challenge type; one shared escape slot).
+# Not true per-head ``Discrete(n)`` — BACKLOG Settled S1 / Must true per-head.
 # DEVIATION: H1 (actor,dest) collisions → first matching row (TODO pick-one).
+# TODO(soft-mask): remap softMaskLegal onto catalog logit bias (not features).
 # TODO(move sidecars): bonus / throw% / block dice / ball encounter on rows.
-# TODO(soft-mask): remap softMaskLegal onto active-axis logit bias (not features).
 """
 
 from __future__ import annotations
@@ -18,24 +24,59 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 from gymnasium import spaces
 
+from gridiron_ai.model.constants import MAX_PLAYERS_PER_TEAM, PITCH_SQUARE_COUNT, PLAY_WIDTH
 from gridiron_ai.train.api.harness_wire import AiLegalChoiceDict, LegalActionDict
 
-# Must match Kotlin ``AiPolicyHeadAxes.NVEC`` / ``AiPolicyHead`` ordinals.
-HEAD_ACTION_NVEC: tuple[int, ...] = (10, 165, 2, 15, 3, 6, 13)
-AXIS_ACTOR = 0
-AXIS_DEST = 1
-AXIS_ESCAPE = 2
-AXIS_CHALLENGE = 3
-AXIS_BINARY = 4
-AXIS_FACE = 5
-AXIS_PLAY_BONUS = 6
-
-PLAY_WIDTH = 11
+# Free-axis widths (must match Kotlin ``AiPolicyHeadAxes``).
+ACTOR_N = MAX_PLAYERS_PER_TEAM  # 10
+DEST_N = PITCH_SQUARE_COUNT  # 165
+CHALLENGE_N = 15
+# H4 co-list keep|reroll|DoOver → width 3; H5 alone uses 0..1.
+BINARY_N = 3
+H5_BINARY_N = 2
+FACE_N = 6
+PLAY_BONUS_N = 13  # 12 leftover + decline
 H7_DECLINE_INDEX = 12
+
+# Natural catalog widths (complete-move products within each band).
+H1_CATALOG_N = ACTOR_N * DEST_N  # 1650 — shared with H1e takes
+H1E_ESCAPE_N = 1  # shared escape slot for any head that uses escape (H1e today)
+H2_H3_CATALOG_N = CHALLENGE_N  # claim + replace share type band
+H4_CATALOG_N = BINARY_N
+H5_CATALOG_N = H5_BINARY_N
+H6_CATALOG_N = FACE_N
+H7_CATALOG_N = PLAY_BONUS_N
+# H8 dest-linear 165 — soft revisit Discrete(~8); may never change.
+H8_CATALOG_N = DEST_N
+
+# Non-overlapping bands: each cell is one complete move (must match Kotlin
+# ``AiPolicyHeadAxes``). Gym width = sum of band widths, not a factor product.
+# [0, 1650)           shared H1 + H1e geometry (actor×dest complete moves)
+# [1650, 1651)        shared escape slot
+# [1651, 1666)        shared H2+H3 challenge type
+# [1666, 1669)        H4 binary
+# [1669, 1671)        H5 binary
+# [1671, 1677)        H6 face order
+# [1677, 1690)        H7 play/decline
+# [1690, 1855)        H8 dest-linear
+BAND_H1_H1E_GEOMETRY = 0
+BAND_ESCAPE = BAND_H1_H1E_GEOMETRY + H1_CATALOG_N  # 1650
+BAND_H2_H3 = BAND_ESCAPE + H1E_ESCAPE_N  # 1651
+BAND_H4 = BAND_H2_H3 + H2_H3_CATALOG_N  # 1666
+BAND_H5 = BAND_H4 + H4_CATALOG_N  # 1669
+BAND_H6 = BAND_H5 + H5_CATALOG_N  # 1671
+BAND_H7 = BAND_H6 + H6_CATALOG_N  # 1677
+BAND_H8 = BAND_H7 + H7_CATALOG_N  # 1690
+GYM_CATALOG_N = BAND_H8 + H8_CATALOG_N  # 1855 — catalog cells, not factor junk
+
+H1E_ESCAPE_INDEX = BAND_ESCAPE  # sole escape slot
+
+# Back-compat name some imports still use.
+HEAD_ACTION_NVEC: tuple[int, ...] = (GYM_CATALOG_N,)
 
 
 class AiPolicyHead(IntEnum):
-    """Kotlin ``AiPolicyHead`` ordinals — keep in sync."""
+    """Kotlin ``AiPolicyHead`` names — temporary mirror; prefer server metadata later."""
 
     REGULAR_PLAYER_ACTION = 0
     GEOMETRY_OR_ESCAPE = 1
@@ -48,12 +89,53 @@ class AiPolicyHead(IntEnum):
     BALL_GUARD = 8
 
 
-def head_action_space() -> spaces.MultiDiscrete:
-    return spaces.MultiDiscrete(np.asarray(HEAD_ACTION_NVEC, dtype=np.int64))
+def head_band_offset(head: AiPolicyHead) -> int:
+    """Gym index base for this head's complete-move band."""
+    if head == AiPolicyHead.REGULAR_PLAYER_ACTION:
+        return BAND_H1_H1E_GEOMETRY
+    if head == AiPolicyHead.GEOMETRY_OR_ESCAPE:
+        return BAND_H1_H1E_GEOMETRY  # takes share geometry; escape uses H1E_ESCAPE_INDEX
+    if head in (AiPolicyHead.CLAIM_CHALLENGE, AiPolicyHead.REPLACE_CHALLENGE):
+        return BAND_H2_H3
+    if head == AiPolicyHead.KEEP_OR_REROLL:
+        return BAND_H4
+    if head == AiPolicyHead.DO_OVER_OR_DECLINE:
+        return BAND_H5
+    if head == AiPolicyHead.BLOCK_FACE_ORDER:
+        return BAND_H6
+    if head == AiPolicyHead.PLAY_BONUS_OR_DECLINE:
+        return BAND_H7
+    if head == AiPolicyHead.BALL_GUARD:
+        return BAND_H8
+    raise RuntimeError(f"unknown head {head}")
+
+
+def head_catalog_n(head: AiPolicyHead) -> int:
+    """Width of the head's local catalog (not counting shared escape for H1e)."""
+    if head in (AiPolicyHead.REGULAR_PLAYER_ACTION, AiPolicyHead.GEOMETRY_OR_ESCAPE):
+        return H1_CATALOG_N
+    if head in (AiPolicyHead.CLAIM_CHALLENGE, AiPolicyHead.REPLACE_CHALLENGE):
+        return H2_H3_CATALOG_N
+    if head == AiPolicyHead.KEEP_OR_REROLL:
+        return H4_CATALOG_N
+    if head == AiPolicyHead.DO_OVER_OR_DECLINE:
+        return H5_CATALOG_N
+    if head == AiPolicyHead.BLOCK_FACE_ORDER:
+        return H6_CATALOG_N
+    if head == AiPolicyHead.PLAY_BONUS_OR_DECLINE:
+        return H7_CATALOG_N
+    if head == AiPolicyHead.BALL_GUARD:
+        return H8_CATALOG_N
+    raise RuntimeError(f"unknown head {head}")
+
+
+def head_action_space() -> spaces.Discrete:
+    """Fixed gym space: partitioned complete-move catalog; mask = legal this step."""
+    return spaces.Discrete(GYM_CATALOG_N)
 
 
 def head_action_mask_width() -> int:
-    return int(sum(HEAD_ACTION_NVEC))
+    return GYM_CATALOG_N
 
 
 def _dest_linear(dest: Mapping[str, Any] | None) -> int | None:
@@ -77,154 +159,106 @@ def menu_policy_head(legal_rows: Sequence[AiLegalChoiceDict]) -> AiPolicyHead:
     return AiPolicyHead[name]
 
 
-def build_head_action_mask(legal_rows: Sequence[AiLegalChoiceDict]) -> np.ndarray:
-    """Flat bool mask length ``sum(nvec)`` for MaskableMultiCategoricalDistribution."""
-    nvec = HEAD_ACTION_NVEC
-    mask = np.zeros(sum(nvec), dtype=np.bool_)
-    # Inactive axes: only index 0 legal.
-    offset = 0
-    for width in nvec:
-        mask[offset] = True
-        offset += width
-    if not legal_rows:
-        return mask
+def encode_geometry_local(actor_i: int, dest_i: int) -> int:
+    """Local index in the shared H1/H1e geometry band."""
+    return actor_i * DEST_N + dest_i
 
-    head = menu_policy_head(legal_rows)
-    actors: set[int] = set()
-    dests: set[int] = set()
-    escapes: set[int] = set()
-    challenges: set[int] = set()
-    binaries: set[int] = set()
-    faces: set[int] = set()
-    plays: set[int] = set()
-    # H1e: dests only from take rows; escape from escape rows.
-    for row in legal_rows:
+
+def encode_h1(actor_i: int, dest_i: int) -> int:
+    """Gym index for an H1 (or H1e take) complete move."""
+    return BAND_H1_H1E_GEOMETRY + encode_geometry_local(actor_i, dest_i)
+
+
+def encode_h1e_take(actor_i: int, dest_i: int) -> int:
+    return encode_h1(actor_i, dest_i)
+
+
+def encode_h1e_escape() -> int:
+    return H1E_ESCAPE_INDEX
+
+
+def encode_in_band(head: AiPolicyHead, local: int) -> int:
+    return head_band_offset(head) + int(local)
+
+
+def catalog_index_for_row(row: AiLegalChoiceDict, head: AiPolicyHead) -> int | None:
+    """Gym Discrete index for one harness row under ``head``, or None if incomplete."""
+    if head == AiPolicyHead.REGULAR_PLAYER_ACTION:
         ax = _actor_axis(row.get("actorIndex"))
         dl = _dest_linear(row.get("dest"))
-        if head in (AiPolicyHead.REGULAR_PLAYER_ACTION, AiPolicyHead.BALL_GUARD):
-            if ax is not None:
-                actors.add(ax)
-            if dl is not None:
-                dests.add(dl)
-        elif head == AiPolicyHead.GEOMETRY_OR_ESCAPE:
-            esc = row.get("escape")
-            if esc is True:
-                escapes.add(1)
-            else:
-                escapes.add(0)
-                if ax is not None:
-                    actors.add(ax)
-                if dl is not None:
-                    dests.add(dl)
-        elif head in (AiPolicyHead.CLAIM_CHALLENGE, AiPolicyHead.REPLACE_CHALLENGE):
-            ct = row.get("challengeType")
-            if ct is not None:
-                challenges.add(int(ct))
-        elif head in (AiPolicyHead.KEEP_OR_REROLL, AiPolicyHead.DO_OVER_OR_DECLINE):
-            bc = row.get("binaryChoice")
-            if bc is not None:
-                binaries.add(int(bc))
-        elif head == AiPolicyHead.BLOCK_FACE_ORDER:
-            fo = row.get("faceOrderIndex")
-            if fo is not None:
-                faces.add(int(fo))
-        elif head == AiPolicyHead.PLAY_BONUS_OR_DECLINE:
-            pb = row.get("playBonusIndex")
-            if pb is not None:
-                plays.add(int(pb))
-
-    def _set_axis(axis: int, allowed: set[int]) -> None:
-        start = sum(nvec[:axis])
-        width = nvec[axis]
-        if not allowed:
-            mask[start : start + width] = False
-            mask[start] = True
-            return
-        mask[start : start + width] = False
-        for i in allowed:
-            if 0 <= i < width:
-                mask[start + i] = True
-
-    if head in (
-        AiPolicyHead.REGULAR_PLAYER_ACTION,
-        AiPolicyHead.BALL_GUARD,
-        AiPolicyHead.GEOMETRY_OR_ESCAPE,
-    ):
-        _set_axis(AXIS_ACTOR, actors)
-        _set_axis(AXIS_DEST, dests)
+        if ax is None or dl is None:
+            return None
+        return encode_h1(ax, dl)
     if head == AiPolicyHead.GEOMETRY_OR_ESCAPE:
-        _set_axis(AXIS_ESCAPE, escapes)
+        if row.get("escape") is True:
+            return encode_h1e_escape()
+        ax = _actor_axis(row.get("actorIndex"))
+        dl = _dest_linear(row.get("dest"))
+        if ax is None or dl is None:
+            return None
+        return encode_h1e_take(ax, dl)
+    if head == AiPolicyHead.BALL_GUARD:
+        dl = _dest_linear(row.get("dest"))
+        return None if dl is None else encode_in_band(head, dl)
     if head in (AiPolicyHead.CLAIM_CHALLENGE, AiPolicyHead.REPLACE_CHALLENGE):
-        _set_axis(AXIS_CHALLENGE, challenges)
+        ct = row.get("challengeType")
+        return None if ct is None else encode_in_band(head, int(ct))
     if head in (AiPolicyHead.KEEP_OR_REROLL, AiPolicyHead.DO_OVER_OR_DECLINE):
-        _set_axis(AXIS_BINARY, binaries)
+        bc = row.get("binaryChoice")
+        return None if bc is None else encode_in_band(head, int(bc))
     if head == AiPolicyHead.BLOCK_FACE_ORDER:
-        _set_axis(AXIS_FACE, faces)
+        fo = row.get("faceOrderIndex")
+        return None if fo is None else encode_in_band(head, int(fo))
     if head == AiPolicyHead.PLAY_BONUS_OR_DECLINE:
-        _set_axis(AXIS_PLAY_BONUS, plays)
+        pb = row.get("playBonusIndex")
+        return None if pb is None else encode_in_band(head, int(pb))
+    return None
+
+
+def build_head_action_mask(legal_rows: Sequence[AiLegalChoiceDict]) -> np.ndarray:
+    """Bool mask length ``GYM_CATALOG_N`` — True = that complete move is legal now."""
+    mask = np.zeros(GYM_CATALOG_N, dtype=np.bool_)
+    if not legal_rows:
+        mask[0] = True
+        return mask
+    head = menu_policy_head(legal_rows)
+    for row in legal_rows:
+        idx = catalog_index_for_row(row, head)
+        if idx is None:
+            continue
+        if 0 <= idx < GYM_CATALOG_N:
+            mask[idx] = True
+    if not mask.any():
+        mask[0] = True
     return mask
 
 
 def resolve_head_action(
-    action: np.ndarray | Sequence[int],
+    action: np.ndarray | Sequence[int] | int,
     *,
     legal_rows: Sequence[AiLegalChoiceDict],
 ) -> tuple[str, str, LegalActionDict]:
-    """Map MultiDiscrete sample → (legalActionId, kind, LegalAction dict).
+    """Map Discrete band index → (legalActionId, kind, LegalAction dict).
 
-    TODO(pick-one): when several rows match, take the first in generator order.
+    TODO(pick-one): when several rows share the same catalog index, take the first.
     """
     if not legal_rows:
         raise RuntimeError("No legal rows to resolve")
-    vec = np.asarray(action, dtype=np.int64).reshape(-1)
-    if vec.size != len(HEAD_ACTION_NVEC):
-        raise RuntimeError(f"Expected MultiDiscrete len={len(HEAD_ACTION_NVEC)}, got {vec.size}")
+    raw = np.asarray(action, dtype=np.int64).reshape(-1)
+    if raw.size != 1:
+        raise RuntimeError(f"Expected Discrete action (scalar), got shape={raw.shape}")
+    index = int(raw[0])
+    if not 0 <= index < GYM_CATALOG_N:
+        raise RuntimeError(f"catalog index {index} out of range 0..{GYM_CATALOG_N - 1}")
     head = menu_policy_head(legal_rows)
-    actor_i = int(vec[AXIS_ACTOR])
-    dest_i = int(vec[AXIS_DEST])
-    escape_i = int(vec[AXIS_ESCAPE])
-    challenge_i = int(vec[AXIS_CHALLENGE])
-    binary_i = int(vec[AXIS_BINARY])
-    face_i = int(vec[AXIS_FACE])
-    play_i = int(vec[AXIS_PLAY_BONUS])
-
     matches: list[AiLegalChoiceDict] = []
     for row in legal_rows:
-        if head in (AiPolicyHead.REGULAR_PLAYER_ACTION, AiPolicyHead.BALL_GUARD):
-            if _actor_axis(row.get("actorIndex")) != actor_i:
-                continue
-            if _dest_linear(row.get("dest")) != dest_i:
-                continue
+        row_i = catalog_index_for_row(row, head)
+        if row_i is not None and row_i == index:
             matches.append(row)
-        elif head == AiPolicyHead.GEOMETRY_OR_ESCAPE:
-            esc = bool(row.get("escape"))
-            if escape_i == 1:
-                if esc:
-                    matches.append(row)
-            else:
-                if esc:
-                    continue
-                if _actor_axis(row.get("actorIndex")) != actor_i:
-                    continue
-                if _dest_linear(row.get("dest")) != dest_i:
-                    continue
-                matches.append(row)
-        elif head in (AiPolicyHead.CLAIM_CHALLENGE, AiPolicyHead.REPLACE_CHALLENGE):
-            if int(row.get("challengeType") or -1) == challenge_i:
-                matches.append(row)
-        elif head in (AiPolicyHead.KEEP_OR_REROLL, AiPolicyHead.DO_OVER_OR_DECLINE):
-            if int(row.get("binaryChoice") or -1) == binary_i:
-                matches.append(row)
-        elif head == AiPolicyHead.BLOCK_FACE_ORDER:
-            if int(row.get("faceOrderIndex") or -1) == face_i:
-                matches.append(row)
-        elif head == AiPolicyHead.PLAY_BONUS_OR_DECLINE:
-            if int(row.get("playBonusIndex") or -1) == play_i:
-                matches.append(row)
-
     if not matches:
         raise RuntimeError(
-            f"No legal row for head={head.name} action={vec.tolist()} "
+            f"No legal row for head={head.name} catalog_index={index} "
             f"(menu size={len(legal_rows)})"
         )
     # TODO(pick-one): learned / rule-based disambiguation for H1 collisions.

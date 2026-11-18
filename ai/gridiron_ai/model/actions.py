@@ -1,7 +1,7 @@
-"""Policy action ↔ submit id (multi-head).
+"""Policy action ↔ submit id (per-menu catalogs).
 
-Owner: MultiDiscrete head sample → ``legalActionId`` via typed harness rows
-(``heads.py``). Kotlin owns head keys on ``AiLegalChoiceDto``. See
+Owner: Discrete catalog sample → ``legalActionId`` via typed harness rows
+(``heads.py``). Kotlin owns which ``AiPolicyHead`` is live. See
 ``ai/action-heads/HEADS.md`` / ``ai/OWNERSHIP.md``.
 """
 
@@ -12,6 +12,7 @@ from typing import NamedTuple
 import numpy as np
 
 from gridiron_ai.model.heads import (
+    GYM_CATALOG_N,
     HEAD_ACTION_NVEC,
     build_head_action_mask,
     head_action_mask_width,
@@ -30,7 +31,7 @@ class ResolvedAction(NamedTuple):
 
 
 def legal_row_action_n() -> int:
-    """Deprecated name — MultiDiscrete mask width (sum of axis widths)."""
+    """Deprecated name — gym Discrete catalog width."""
     return head_action_mask_width()
 
 
@@ -50,7 +51,7 @@ def resolve_legal_row_index(
 
 
 def resolve_head_sample(
-    action: np.ndarray | list[int] | tuple[int, ...],
+    action: np.ndarray | list[int] | tuple[int, ...] | int,
     *,
     legal_rows: list[AiLegalChoiceDict],
 ) -> ResolvedAction:
@@ -59,6 +60,7 @@ def resolve_head_sample(
 
 
 __all__ = [
+    "GYM_CATALOG_N",
     "HEAD_ACTION_NVEC",
     "ResolvedAction",
     "build_head_action_mask",

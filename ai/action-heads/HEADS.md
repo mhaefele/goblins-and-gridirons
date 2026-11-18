@@ -32,7 +32,7 @@ H7 = **13**, H8 ≈ **8**) instead of one giant all-factor space. The unit of ch
 
 **Do not:**
 - Add axis widths (`10+165=175`) — that was overnight MultiDiscrete-margin accounting, wrong
-- Concat every specialist into one shared `nvec` — [BACKLOG stamp](BACKLOG.md#stamp-shared-nvec-is-not-architecture)
+- Concat every specialist into one shared `nvec` — [BACKLOG Correct target](BACKLOG.md#correct-target-do-not-lose-this)
 - Sample actor and dest as separate spaces without the joint product — ≤15 failure (bad combos)
 
 Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests
@@ -48,10 +48,12 @@ Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitc
 | [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | Adjust \| decline |
 | [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | Enforcer |
 | [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover types + decline | **13** | Flat choice set (not 12×2) |
-| [H8 Ball Guard](#h8--ball-guard) | bounce dests **~8** | **~8** | Place ball — **not** 10×165; [BACKLOG P0](BACKLOG.md#p0--wrong-vs-product-design-fix-these) |
+| [H8 Ball Guard](#h8--ball-guard) | bounce dests **~8** | **~8** | Place ball — **not** 10×165; [BACKLOG S3](BACKLOG.md#s3-h8-catalog--dest-165-not-8) |
 | **Sum of per-head products** | | **~5011** | Informative only — menus never co-load all heads |
 
-Live gym today still uses one shared additive MultiDiscrete (temporary, wrong) — not this table.
+Live gym: `Discrete(1855)` **partitioned bands** (H1/H1e share geometry; H2/H3 share
+type; shared escape). Kotlin `policyHead` + mask selects the live band. See
+[`BACKLOG` S1 bands](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
 
 ---
 
@@ -127,7 +129,10 @@ From dump obs (perspective 0-based):
 - **Adjacent to dest:** them #5 at (8,5), standing, **Beneath Notice**.
 - **Run** into (9,4) legal via Beneath Notice; **Mark** into (9,4) legal because it finishes Marking that opponent.
 
-**Deferred:** learned disambig follow-up for the four cases above (would add axis width to the [scoreboard](#size-scoreboard-running)).
+**Deferred / revisit:** learned disambig follow-up **or** widening H1 with atom and/or
+bonus as free axes (products **9 900** / **16 500** / **99 000**) — sized tradeoffs in
+[`BACKLOG.md` S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one); plan pitfalls in
+[`PLAN.md` evaluation](PLAN.md#plan-evaluation--tradeoffs--pitfalls).
 
 **Analyzer:** from `ai/` (script still untracked until you review):
 
@@ -263,8 +268,9 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 
 ### H8 — Ball Guard
 
-**Status:** own head family; **not** open-RPA · live gym still wrongly uses H1’s 165 dest axis (shared `nvec`)  
-**Size:** **~8** (bounce neighbors; actor usually singleton — product ≈ dest-only)  
+**Status:** own head family; **not** open-RPA  
+**Size:** dest-linear **165** (kept; soft revisit ~8 — may never change)  
+
 **Owns menus:** [K1](inventory-by-pending.md#k1-handle_place) / [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) Ball Guard rows only (`placeLooseBall`).  
 **Obs deps:** pitch (loose ball / knock context); live `PlaceLooseBall` rows (`from` fixed → `to`).  
 **Policy:** choose among ≤8 adjacent empty/legal bounce squares → `PlaceLooseBall`. **No** escape / decline (forced place). Not a player-action budget ask — do not fold into H1.
