@@ -1,10 +1,15 @@
 # Action sampling — legal rows, factor pack, inventory
 
-Source of truth for **how the policy encodes and samples actions**. Schema 16+
-**join-scores complete legal rows** ([Policy action](#policy-action-schema-18));
-there are no independent MultiDiscrete factor heads on the live path. Older
-factor-head inventory below is **historical** (schema ≤15) for packing archaeology
-only. Backlog stub: [AI2.11](BACKLOG.md#ai211--action-sampling--factor-space-inventory).
+> **Stale for the live path (schema 26).** Join-score `Discrete(MAX_LEGAL_MOVES)` /
+> packed factor rows / `encode_legal_rows` are **deleted**. Live contract:
+> [`action-heads/PLAN.md`](action-heads/PLAN.md) · [`HEADS.md`](action-heads/HEADS.md) ·
+> [`PPO_STRATEGY.md`](PPO_STRATEGY.md). This file is packing archaeology + AI2.11
+> inventory until rewritten (BACKLOG Must · docs).
+
+Source of truth for **how the policy encodes and samples actions** was schema 16+
+**join-score**. That path is gone. Older factor-head inventory below is **historical**
+(schema ≤15) for packing archaeology only. Backlog stub:
+[AI2.11](BACKLOG.md#ai211--action-sampling--factor-space-inventory).
 **Owners:** [`OWNERSHIP.md`](OWNERSHIP.md).
 
 Mapping truth: [`AiLegalChoiceMapping.kt`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiLegalChoiceMapping.kt) (+ [`AiLegalKind`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiLegalKind.kt)).

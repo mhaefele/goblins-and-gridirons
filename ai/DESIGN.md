@@ -38,10 +38,10 @@ SB3 needs a **fixed** action shape; the engine’s legal set changes every step.
 
 | Piece | Role |
 |-------|------|
-| Observation | Fixed gym Dict from packed `obs` (Python slices) |
-| Action | `Discrete(MAX_LEGAL_MOVES)` row index; join-score over packed legal rows ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)) |
-| Mask | Server-aligned legality; soft preferred bias on `expectedScenarioMove` rows |
-| Submit | Row index → `legalActionId` sidecar |
+| Observation | Fixed gym Dict from packed `obs` (+ soft-mask / gather keys) |
+| Action | `Discrete(GYM_CATALOG_N)` complete-move catalog ([`action-heads/`](action-heads/PLAN.md)) |
+| Mask | Server `catalogIndex` legality; soft-mask logit bias on flagged cells |
+| Submit | Catalog index → typed `legalRows` → `legalActionId` |
 
 Design rules that still bind the API: coordinates-first factors; omit unused questions (no sentinel pad); each pending follow-up is its **own** env step; flatten nested domain on the server ([`AiObsDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt) / [`AiObsLayout`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiObsLayout.kt)). Field-level truth is KDoc on those types — not a parallel markdown table.
 

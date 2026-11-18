@@ -31,14 +31,6 @@ ATOMIC_ACTION_COUNT = 18  # Kotlin AtomicAction.entries (must match)
 # Emb table still has a pad row at index 0 (wire -1 → emb 0).
 ACTOR_PLAYER_INDEX_COUNT = MAX_PLAYERS_PER_TEAM + 1  # emb rows: pad + 1..MAX
 
-# Retired join-score / packed-row constants — kept as aliases so stray imports fail loudly
-# at use sites rather than silently wrong-shape. Catalog width: heads.GYM_CATALOG_N.
-MAX_LEGAL_MOVES = 0  # retired
-LEGAL_ACTION_KIND_COUNT = ATOMIC_ACTION_COUNT
-ACTION_FACTOR_WIDTHS: list[int] = []
-LEGAL_ROW_SCORE_WIDTH = 0
-FACTORS_PER_LEGAL_MOVE = 0
-
 # terrain, hasBall, pitchX/Y, distToBall, then occupant (playerIndex … canThrowTeammate)
 NUMBERS_PER_BOARD_CELL = 15
 CELL_CH_TERRAIN = 0
@@ -98,10 +90,6 @@ OBS_KEY_HAND = "hand"
 OBS_KEY_HELD_CHECK = "held_check"
 OBS_KEY_PITCH = "pitch"
 OBS_KEY_BENCHES = "benches"
-# Retired join-score obs keys (kept for import compatibility in debug/expert stubs).
-OBS_KEY_LEGAL_MOVES = "legal_moves"
-OBS_KEY_LEGAL_MOVE_COUNT = "legal_move_count"
-OBS_KEY_PASSING_LEGAL = "passing_legal"
 # Catalog soft-mask flags (int8 × GYM_CATALOG_N) — train logit bias only, not FE features.
 OBS_KEY_SOFT_MASK_LEGAL = "soft_mask_legal"
 SOFT_MASK_LOGIT_BIAS = 2.5

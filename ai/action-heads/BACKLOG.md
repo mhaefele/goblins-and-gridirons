@@ -97,22 +97,21 @@ fixed **or** accepted with one line here.
       non-geometry keep a thin non-spatial path. **Disliked** — see Deferred **D0b**.
 - [x] Implement B gather (geometry gather MLP; non-geometry `action_net`; D0b revisit).
 - [x] `share_features_extractor=True` — **keep** (R1); split = D0c revisit.
-- [ ] Delete `LegalRowActorCriticPolicy` alias.
-- [ ] Delete `legal_row_policy.py` shim module (re-export only).
+- [x] Delete `LegalRowActorCriticPolicy` alias.
+- [x] Delete `legal_row_policy.py` shim module (re-export only).
 - [ ] Rename package/docs “multi-head” → “per-menu catalog” where it misleads (assemble-a-move).
 - [x] Hyperparams join-era — **keep until first catalog overnight** (R9); re-baseline = D0c.
-- [ ] `gridiron_ai/__init__.py` still says “schema 16 legal-row join scores” + `resolve_legal_row_index` — scrub.
+- [x] `gridiron_ai/__init__.py` scrubbed (catalog Discrete + gather).
 - [ ] SB3 pickles entire obs `Dict` into zips (`obs.py` DEVIATION) — still true; don’t widen Boxes for train knobs (accept knobs-off-Box unless redesigning).
 
 ### Obs / actions stubs (carcass)
 
-- [ ] Delete retired `MAX_LEGAL_MOVES=0`, `FACTORS_PER_LEGAL_MOVE=0`, `ACTION_FACTOR_WIDTHS=[]`, `LEGAL_ROW_SCORE_WIDTH=0`.
-- [ ] Delete retired obs key string stubs when imports gone.
+- [x] Delete retired `MAX_LEGAL_MOVES=0`, `FACTORS_PER_LEGAL_MOVE=0`, `ACTION_FACTOR_WIDTHS=[]`, `LEGAL_ROW_SCORE_WIDTH=0`.
+- [x] Delete retired obs key string stubs (`legal_moves` / `legal_move_count` / `passing_legal`).
 - [x] Drop `slice_packed_step(..., legal_moves=, soft_mask_legal=)` ignored kwargs.
 - [ ] Legal menu not in gym Dict — intentional for now; revisit when sidecar needs a buffer.
-- [ ] `LEGAL_ACTION_KIND_COUNT = ATOMIC_ACTION_COUNT` alias leftover — delete or justify.
-- [ ] Delete `legal_row_action_mask` / `resolve_legal_row_index` raise-stubs.
-- [ ] Rename `legal_row_action_n` (mask width) or delete.
+- [x] `LEGAL_ACTION_KIND_COUNT` alias deleted (collision dump uses local AiLegalKind names).
+- [x] `legal_row_action_mask` / `resolve_legal_row_index` / `legal_row_action_n` — already gone (no stubs left).
 
 ### Sidecars / ONNX / expert / BC
 
@@ -134,21 +133,22 @@ named design (catalog-sparse / chosen-only / board / S4 widen) — not padded `l
 - [ ] Re-export expert JSONL under live schema (ops — after dump contract; old npz unusable).
 - [ ] Schema **26** ONNX export + Kotlin seat — **later** (not blocking train/BC).
 - [ ] Then SCHEMA15_DELETE entire `schema15/` package + factory arms.
-- [ ] Rewrite `export_onnx.py` with that 26 seat (join `encode_legal_rows` stays broken until then).
+- [x] Delete join-score `export_onnx.py` logit graph — stub raises until 26 seat.
+- [ ] Rewrite `export_onnx.py` with schema-26 catalog seat (then SCHEMA15_DELETE).
 - [ ] Invalidation: join-era zips / 16–25 ONNX must not silently load as 26.
 
 ### Debug / eval / tests / docs scrub
 
-- [ ] Opening-mispick snapshot without packed `legal_moves` matrix (`env.py` TODO).
-- [ ] `eval_opening_diag.py` — still join-score logit / soft-mask Discrete math.
-- [ ] `eval_ball_swap_probe.py` — join-score ball flags on packed rows.
-- [ ] `ppo_update_evidence.py` — soft_mask from join-shaped snapshots.
+- [x] Opening-mispick snapshot uses `legal_row_meta` only (no packed `legal_moves`).
+- [x] `eval_opening_diag.py` — catalog logits via `board_and_catalog_logits`.
+- [x] `eval_ball_swap_probe.py` — pitch-only nudge (no factor-row ball flags).
+- [x] `ppo_update_evidence.py` — drop join `row_scorer` |W| meters.
 - [ ] Keep `actor_dest_collisions.py` (still useful for pick-one) or rehome.
 - [ ] Replace deleted join-only tests with catalog mask/resolve + soft-mask-on-moves.
 - [ ] Expand `test_heads.py` for product spaces when they land.
 - [ ] Kotlin assigner / key checks for each head + co-list.
-- [ ] [`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md) — still join-score live contract.
-- [ ] [`PPO_STRATEGY.md`](../PPO_STRATEGY.md) / [`OWNERSHIP.md`](../OWNERSHIP.md) — keep aligned.
+- [ ] [`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md) — bannered stale; full rewrite still open.
+- [x] [`PPO_STRATEGY.md`](../PPO_STRATEGY.md) / [`OWNERSHIP.md`](../OWNERSHIP.md) — alias / join paths scrubbed.
 - [ ] Root [`ai/BACKLOG.md`](../BACKLOG.md) AI2.11 / AI2.29 / AI2.32 text still join-flavored.
 - [ ] HEADS / inventories — any remaining “reuses towers / size +2 / 175”.
 
@@ -485,26 +485,20 @@ Every weird/join/overnight thing found in a pass. **Bucket** = Must section or S
 | Spatial CNN finish B | PLAN / `spatial-legal-join.mdc` | **Locked** |
 | B variant = gather (interim) | BACKLOG D0b | Implement 1st · **top revisit** |
 | Soft-mask catalog bias | `heads.py` / `obs.py` / `multi_head_policy.py` | **Done** |
-| `LegalRowActorCriticPolicy` alias | `multi_head_policy.py` | Must · policy |
-| `legal_row_policy.py` shim | `model/legal_row_policy.py` | Must · policy |
-| Retired constants `= 0` / empty | `constants.py` | Must · stubs |
-| Retired obs key strings | `constants.py` | Must · stubs |
+| `LegalRowActorCriticPolicy` / `legal_row_policy.py` | deleted | **Done** |
+| Retired constants / obs key stubs | `constants.py` | **Done** |
 | Sidecar TODO | `AiLegalActorDest`, PLAN | Must · sidecars |
 | TT actor = thrown | `AiLegalActorDest` / pack | **Done** |
-| Expert BC TODO | `ExpertStepRecord`, recorder | Must · ONNX/BC |
-| `export_onnx.py` join + `encode_legal_rows` | **broken** vs live `features.py` | Must · ONNX/BC |
-| Expert pad `MAX_LEGAL_MOVES` | `expert.py` | Must · ONNX/BC |
-| Clone Discrete + old policy | `clone.py` | Must · ONNX/BC |
+| Expert BC catalog dump/clone | `ExpertStepRecord` / `expert.py` / `clone.py` | **Done** (re-export ops open) |
+| `export_onnx.py` join logits | deleted; stub until 26 seat | Must · ONNX/BC |
 | ONNX 15 only; 16–25 refuse; 26 missing | `OnnxPolicySession` | Must · ONNX/BC |
 | Entire `schema15/` package | `game/opponent/onnx/schema15/` | Must · ONNX/BC |
-| Opening snapshot empty `legal_moves` | `env.py` | Must · debug |
-| `eval_opening_diag` join math | `debug/eval_opening_diag.py` | Must · debug |
-| `eval_ball_swap_probe` join | `debug/eval_ball_swap_probe.py` | Must · debug |
-| Package docstring join-score | `gridiron_ai/__init__.py` | Must · docs |
+| Opening / eval join diag | `env` / `eval_opening_diag` / ball_swap / evidence | **Done** |
+| Package docstring join-score | `gridiron_ai/__init__.py` | **Done** |
 | `ACTION_SAMPLING.md` join live | docs | Must · docs |
 | AiPolicyHeadAxes “shared towers” KDoc | Kotlin | Must · docs / Settled S1 |
-| Empty menu → RPA fallback | `AiPolicyHeadAssigner` | Must · spaces |
-| CNN without join / spatial TODO | `multi_head_policy.py`, features | Must · policy |
+| Empty menu → RPA fallback | assigner | **Done** (hard error) |
+| CNN gather finish-B | `multi_head_policy.py`, features | **Done** (D0b revisit) |
 | SB3 pickles obs Dict | `obs.py` DEVIATION | Must · policy (knobs-off-Box) |
 | One submit / decision | `env.py` DEVIATION | Accept |
 | Pin roster | `client.py` DEVIATION | Accept (AI2.5) |

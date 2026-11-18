@@ -123,6 +123,19 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
         self._soft_mask_obs = obs
         return super().get_distribution(obs, action_masks)
 
+    def board_and_catalog_logits(self, obs: PyTorchObs) -> tuple[th.Tensor, th.Tensor]:
+        """Critic values + Discrete(GYM_CATALOG_N) logits (gather + soft-mask applied).
+
+        Eval / opening-mispick diagnostics need the same forward path as sampling without
+        drawing an action.
+        """
+        features = self.extract_features(obs, self.features_extractor)
+        latent_pi, latent_vf = self.mlp_extractor(features)
+        distribution = self._get_action_dist_from_latent(latent_pi)
+        values = self.value_net(latent_vf)
+        logits = distribution.distribution.logits
+        return values, logits
+
     def _get_action_dist_from_latent(self, latent_pi: th.Tensor) -> MaskableDistribution:
         """action_net logits, then spatial gather replace, then soft-mask bias.
 
@@ -221,7 +234,3 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
         if isinstance(value, th.Tensor):
             return value.to(device=device, dtype=th.long)
         return th.as_tensor(value, device=device, dtype=th.long)
-
-
-# Back-compat alias while train scripts / docs migrate.
-LegalRowActorCriticPolicy = MultiHeadActorCriticPolicy

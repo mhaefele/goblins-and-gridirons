@@ -120,7 +120,6 @@ class ScenarioEvalDebug:
         step_reward: float | None = None,
         rewards_after: HarnessRewardSnapshotDict | None = None,
         policy_obs: dict[str, np.ndarray] | None = None,
-        legal_moves: np.ndarray | None = None,
         passing_legal: list[bool] | None = None,
         soft_mask_legal: list[bool] | None = None,
         legal_row_meta: list[AiLegalChoiceDict] | None = None,
@@ -128,7 +127,6 @@ class ScenarioEvalDebug:
     ) -> None:
         if (
             policy_obs is not None
-            and legal_moves is not None
             and passing_legal is not None
             and soft_mask_legal is not None
             and chosen_row_index is not None
@@ -137,7 +135,6 @@ class ScenarioEvalDebug:
                 turn_number=turn_number,
                 rewards=rewards,
                 policy_obs=policy_obs,
-                legal_moves=legal_moves,
                 passing_legal=passing_legal,
                 soft_mask_legal=soft_mask_legal,
                 legal_row_meta=legal_row_meta or [],
@@ -419,7 +416,6 @@ class ScenarioEvalDebug:
         turn_number: int,
         rewards: HarnessRewardSnapshotDict,
         policy_obs: dict[str, np.ndarray],
-        legal_moves: np.ndarray,
         passing_legal: list[bool],
         soft_mask_legal: list[bool],
         legal_row_meta: list[AiLegalChoiceDict],
@@ -444,7 +440,6 @@ class ScenarioEvalDebug:
         self._opening_decision_snapshot = snapshot_opening_mispick(
             rewards=rewards,
             policy_obs=policy_obs,
-            legal_moves=legal_moves,
             passing_legal=passing_legal,
             soft_mask_legal=soft_mask_legal,
             legal_row_meta=legal_row_meta,

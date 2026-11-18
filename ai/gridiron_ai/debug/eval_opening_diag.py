@@ -1,8 +1,11 @@
-"""Opening join-score diagnostics and score-bit formatting for scenario eval.
+"""Opening catalog-logit diagnostics and score-bit formatting for scenario eval.
 
 Owner: per-game opening mispick diag + batch ``opening_*`` aggregates / ``expected_p``
 format (including prior→current deltas). Episode metrics lines live in ``metrics.py``.
 Throwaway turn1 logging stays in ``eval_debug.py``. See ``ai/OWNERSHIP.md``.
+
+Ranks / probs are over this step's legal menu (``legal_row_meta``), scored from
+``Discrete(GYM_CATALOG_N)`` logits at each row's ``catalogIndex``.
 """
 
 from __future__ import annotations
@@ -12,10 +15,9 @@ from typing import Any
 import numpy as np
 import torch as th
 
-from gridiron_ai.model.actions import FACTOR_ACTOR, FACTOR_KIND
-from gridiron_ai.model.constants import OBS_KEY_LEGAL_MOVE_COUNT, OBS_KEY_SOFT_MASK_LEGAL, SOFT_MASK_LOGIT_BIAS
+from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL, SOFT_MASK_LOGIT_BIAS
+from gridiron_ai.model.reward import player_by_id, us_ball_carrier
 from gridiron_ai.train.api.harness_wire import AiLegalChoiceDict, HarnessRewardSnapshotDict, LegalActionDict
-from gridiron_ai.model.reward import us_ball_carrier
 
 
 def _masked_softmax(logits: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -71,7 +73,6 @@ def snapshot_opening_mispick(
     *,
     rewards: HarnessRewardSnapshotDict,
     policy_obs: dict[str, np.ndarray],
-    legal_moves: np.ndarray,
     passing_legal: list[bool],
     soft_mask_legal: list[bool],
     legal_row_meta: list[AiLegalChoiceDict],
@@ -82,7 +83,6 @@ def snapshot_opening_mispick(
     return {
         "policy_obs": _snapshot_policy_obs(policy_obs),
         "rewards": rewards,
-        "legal_moves": np.asarray(legal_moves, dtype=np.int64).copy(),
         "passing_legal": np.asarray(passing_legal, dtype=np.int8).copy(),
         "soft_mask_legal": np.asarray(soft_mask_legal, dtype=np.int8).copy(),
         "legal_row_meta": list(legal_row_meta),
@@ -97,41 +97,64 @@ def diagnose_opening_mispick(
     *,
     all_rows: bool = False,
 ) -> dict[str, Any]:
-    """Score the opening legal-row menu (plain vs soft-mask-biased) at the mispick."""
+    """Score the opening legal menu (plain vs soft-mask-biased) at the mispick."""
     from gridiron_ai.debug.eval_debug import ScenarioEvalDebug
 
     policy.set_training_mode(False)
     obs_tensor, _ = policy.obs_to_tensor(snapshot["policy_obs"])
     with th.no_grad():
-        _values, logits_t = policy._board_and_row_logits(obs_tensor)
-    logits = logits_t[0].detach().cpu().numpy()
+        _values, logits_t = policy.board_and_catalog_logits(obs_tensor)
+    catalog_logits = logits_t[0].detach().cpu().numpy().astype(np.float64)
 
-    legal_moves = snapshot["legal_moves"]
-    count_arr = snapshot["policy_obs"].get(OBS_KEY_LEGAL_MOVE_COUNT)
-    legal_count = int(np.asarray(count_arr).reshape(-1)[0]) if count_arr is not None else int(legal_moves.shape[0])
-    legal_count = min(legal_count, int(legal_moves.shape[0]), logits.shape[0])
-    soft_mask = snapshot["soft_mask_legal"][:legal_count].astype(bool)
-    passing = snapshot["passing_legal"][:legal_count].astype(bool)
-    legal_row_meta = snapshot["legal_row_meta"]
+    legal_row_meta = list(snapshot["legal_row_meta"] or [])
+    legal_count = len(legal_row_meta)
+    soft_mask = np.asarray(snapshot["soft_mask_legal"][:legal_count], dtype=bool)
+    passing = np.asarray(snapshot["passing_legal"][:legal_count], dtype=bool)
     chosen_i = int(snapshot["chosen_row_index"])
     rewards = snapshot["rewards"]
 
-    mask = np.zeros(logits.shape[0], dtype=bool)
-    mask[:legal_count] = True
-    # Forward logits already include obs soft-mask bias when eval episode_mode=TRAIN.
-    # Strip whatever was in obs, then re-apply server flags for a clean plain vs biased pair.
-    acting = logits.astype(np.float64)
+    catalog_idxs = np.asarray(
+        [int(row["catalogIndex"]) for row in legal_row_meta],
+        dtype=np.int64,
+    )
+    if catalog_idxs.size and (
+        catalog_idxs.min() < 0 or catalog_idxs.max() >= catalog_logits.shape[0]
+    ):
+        raise RuntimeError(
+            f"catalogIndex out of range for logits width {catalog_logits.shape[0]}: "
+            f"min={int(catalog_idxs.min())} max={int(catalog_idxs.max())}"
+        )
+
+    mask = np.zeros(catalog_logits.shape[0], dtype=bool)
+    if legal_count:
+        mask[catalog_idxs] = True
+    # Forward logits already include obs soft-mask bias when strength>0 and flags packed.
+    # Strip whatever was in obs, then re-apply server per-row flags for plain vs biased.
+    acting_catalog = catalog_logits
     obs_soft_src = snapshot["policy_obs"].get(OBS_KEY_SOFT_MASK_LEGAL)
-    obs_soft = np.zeros(legal_count, dtype=bool)
+    obs_soft = np.zeros(catalog_logits.shape[0], dtype=bool)
     if obs_soft_src is not None:
-        obs_soft = np.asarray(obs_soft_src).reshape(-1)[:legal_count] > 0
-    plain = acting.copy()
-    plain[:legal_count][obs_soft] -= SOFT_MASK_LOGIT_BIAS
-    biased = plain.copy()
-    biased[:legal_count][soft_mask] += SOFT_MASK_LOGIT_BIAS
-    prob_plain = _masked_softmax(plain, mask)
-    prob_biased = _masked_softmax(biased, mask)
+        obs_soft = np.asarray(obs_soft_src).reshape(-1)[: catalog_logits.shape[0]] > 0
+    plain_catalog = acting_catalog.copy()
+    plain_catalog[obs_soft] -= SOFT_MASK_LOGIT_BIAS
+    biased_catalog = plain_catalog.copy()
+    if legal_count:
+        biased_catalog[catalog_idxs[soft_mask]] += SOFT_MASK_LOGIT_BIAS
+    prob_plain_cat = _masked_softmax(plain_catalog, mask)
+    prob_biased_cat = _masked_softmax(biased_catalog, mask)
     acting_biased = bool(obs_soft.any())
+
+    # Dense menu views (length = legal_count) for rank / preferred helpers.
+    acting = (
+        acting_catalog[catalog_idxs] if legal_count else np.zeros(0, dtype=np.float64)
+    )
+    plain = plain_catalog[catalog_idxs] if legal_count else np.zeros(0, dtype=np.float64)
+    prob_plain = (
+        prob_plain_cat[catalog_idxs] if legal_count else np.zeros(0, dtype=np.float64)
+    )
+    prob_biased = (
+        prob_biased_cat[catalog_idxs] if legal_count else np.zeros(0, dtype=np.float64)
+    )
 
     def _row_action(index: int) -> LegalActionDict:
         if 0 <= index < len(legal_row_meta):
@@ -139,15 +162,20 @@ def diagnose_opening_mispick(
             action = row["action"] if isinstance(row.get("action"), dict) else row
             if isinstance(action, dict):
                 return action  # type: ignore[return-value]
-        return {"id": "", "kind": f"k{int(legal_moves[index, FACTOR_KIND])}"}
+        return {"id": "", "kind": "?"}
 
     def _row_kind(index: int) -> str:
         return str(_row_action(index).get("kind") or "?")
 
     def _row_actor(index: int) -> int:
-        if 0 <= index < legal_count:
-            return int(legal_moves[index, FACTOR_ACTOR])
-        return 0
+        action = _row_action(index)
+        player_id = action.get("playerId")
+        if not isinstance(player_id, str):
+            return 0
+        player = player_by_id(rewards, player_id)
+        if player is None:
+            return 0
+        return int(player["playerIndex"])
 
     rows: list[dict[str, Any]] = []
     for index in range(legal_count):
@@ -155,6 +183,7 @@ def diagnose_opening_mispick(
         rows.append(
             {
                 "index": index,
+                "catalog_index": int(catalog_idxs[index]),
                 "actor": _row_actor(index),
                 "kind": _row_kind(index),
                 "label": ScenarioEvalDebug.format_action(
@@ -187,7 +216,7 @@ def diagnose_opening_mispick(
 
     chosen_ok = 0 <= chosen_i < legal_count
     # Ranks / gap use acting logits (what deterministic predict actually ranked).
-    order = np.argsort(-acting[:legal_count]) if legal_count else np.zeros(0, dtype=np.int64)
+    order = np.argsort(-acting) if legal_count else np.zeros(0, dtype=np.int64)
     ranks = np.empty(legal_count, dtype=np.int32)
     if legal_count:
         ranks[order] = np.arange(1, legal_count + 1)

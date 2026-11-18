@@ -100,8 +100,8 @@ Full overnight inventory: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
 | Obs | Gym `Dict` board/hand only — sliced from Kotlin packed float vector (`schemaVersion` **26**; board layout still schema-25-shaped) |
 | Legal menu | Typed harness `legalRows` + step `policyHead` — **not** in the Dict |
 | Action | `Discrete(1870)` = catalog index of a **complete move** in the live band → resolve |
-| Policy class | `MultiHeadActorCriticPolicy` (`LegalRowActorCriticPolicy` = alias) |
-| Features | `GridironFeaturesExtractor` (CNN + GAP; no `encode_legal_rows`) |
+| Policy class | `MultiHeadActorCriticPolicy` |
+| Features | `GridironFeaturesExtractor` (CNN + GAP; gather on policy path) |
 | Head catalog | [`action-heads/HEADS.md`](action-heads/HEADS.md) · mental model [`PLAN`](action-heads/PLAN.md#gym-space-in-one-breath) |
 | Product play | ONNX: schema **15** still seatable; join-score **16–25 refused**; multi-head **26 export TODO** |
 

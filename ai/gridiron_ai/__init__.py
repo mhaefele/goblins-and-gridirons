@@ -1,18 +1,17 @@
-"""Goblins & Gridirons AI training harness (schema 26 — typed legalRows + head catalogs).
+"""Goblins & Gridirons AI training harness (schema 26 — catalog Discrete + gather).
 
 Thin Gymnasium / Stable-Baselines3 glue over the Kotlin `/api/ai/...` contract.
 
 Package layout:
 
-  model/   — action encoding + policy + reward + expert clone + ONNX
+  model/   — catalog mask/resolve + policy + reward + expert clone + ONNX stub
   debug/   — eval probes / opening diag / verbose PPO evidence
   train/   — gym/HTTP, curriculum, phases, checkpoints, metrics, persistence
 
 Call flow (who calls what):
 
   scripts/clone_expert.main
-      → model.expert_clone: copy packed lookahead moves into the checkpoint zip
-         (still join-shaped — see action-heads/BACKLOG.md)
+      → model.expert_clone: catalog gather npz → seed zip
   scripts/train_self_play.main
       → MaskablePPO.learn / model.predict   (stock + MultiHeadActorCriticPolicy)
           → GridironFeaturesExtractor                        (model/features.py)

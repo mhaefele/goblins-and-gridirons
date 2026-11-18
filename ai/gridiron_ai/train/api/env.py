@@ -283,11 +283,9 @@ class GridironEnv(gym.Env):
                 from gridiron_ai.debug.eval_opening_diag import snapshot_opening_mispick
 
                 opening_rewards = self._harness_rewards(self._current_step_dto)
-                # TODO(multi-head debug): snapshot without packed legal_moves matrix.
                 self._episode_opening_snapshot = snapshot_opening_mispick(
                     rewards=opening_rewards,
                     policy_obs=policy_obs,
-                    legal_moves=np.empty((0, 0), dtype=np.int64),
                     passing_legal=self._passing_legal,
                     soft_mask_legal=self._server_soft_mask_legal,
                     legal_row_meta=self._legal_row_meta,
@@ -609,7 +607,6 @@ class GridironEnv(gym.Env):
                 step_reward=reward,
                 rewards_after=after_obs,
                 policy_obs=policy_obs,
-                legal_moves=np.empty((0, 0), dtype=np.int64),
                 passing_legal=passing,
                 soft_mask_legal=self._server_soft_mask_legal,
                 legal_row_meta=self._legal_row_meta,

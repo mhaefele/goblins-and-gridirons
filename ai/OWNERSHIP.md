@@ -98,13 +98,14 @@ Follow-up split: [AI2.14](BACKLOG.md#ai214--split-train_self_play).
 | `train/api/harness_wire.py` | TypedDicts / StrEnums for Kotlin harness DTOs |
 | `train/api/env.py` | Gymnasium API over client |
 | `train/api/scenarios.py` | Fetch/cache catalog (family + proxy); no hard-coded name lists |
-| `model/obs.py` | Packed float → gym Dict |
-| `model/actions.py` | Pad / match / resolve legal-row index |
-| `model/features.py` | Embeddings → pitch Conv2d map; stash map+non-pitch for cross-attn join; GAP+proj for value |
-| `model/legal_row_policy.py` | `row_scorer(cross_attn(map,row) ‖ non_pitch ‖ row_emb)` + soft-mask bias |
+| `model/obs.py` | Packed float → gym Dict (+ soft-mask / gather keys) |
+| `model/actions.py` | Discrete catalog sample → submit id via typed `legalRows` |
+| `model/heads.py` | Catalog mask / soft-mask / resolve from `catalogIndex` |
+| `model/features.py` | Embeddings → pitch Conv2d map; GAP+proj for value; stash map for gather |
+| `model/multi_head_policy.py` | MaskablePPO Discrete(GYM_CATALOG_N) + gather + soft-mask bias |
 | `model/reward.py` | `RewardConfig` / `RewardShaping` + `step_reward` + profile presets |
-| `model/export_onnx.py` | Product ONNX export of the join-score path |
-| `model/expert_clone/` | Dump → npz (+ kind stats) → seed zip |
+| `model/export_onnx.py` | Schema-26 catalog seat stub (join export deleted; 15 stays) |
+| `model/expert_clone/` | Dump → catalog gather npz → seed zip |
 | `train/train_mix.py` | `TrainMix` — CLI train/eval amounts + cadence (`from_args`) |
 | `train/persistence/` | JSON load/save — one module per on-disk file |
 | `train/scenario_curriculum.py` | Per-stem difficulty + cycle filters (I/O via `persistence/`) |
@@ -114,7 +115,7 @@ Follow-up split: [AI2.14](BACKLOG.md#ai214--split-train_self_play).
 | `train/metrics.py` / `train/tb_callback.py` | Episode aggregates / TensorBoard / metrics·success·learn lines |
 | `debug/ppo_update_evidence.py` | `--verbose` Passed/Failed drill blocks + PASS-edge buffer |
 | `debug/eval_ball_swap_probe.py` | Removable ball-opp opening probe |
-| `debug/eval_opening_diag.py` | Opening join-score aggregates + ``expected_p``/rank format |
+| `debug/eval_opening_diag.py` | Opening catalog-logit aggregates + ``expected_p``/rank format |
 | `debug/eval_debug.py` | Throwaway per-episode turn1 / expected-move logging |
 | `debug/eval_outcome.py` | Eval outcome line formatting |
 | `train/paths.py` | `output/` roots |
