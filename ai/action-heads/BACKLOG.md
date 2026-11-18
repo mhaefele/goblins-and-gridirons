@@ -113,20 +113,11 @@ fixed **or** accepted with one line here.
 
 ### Sidecars / ONNX / expert / BC
 
-Full decision table (coverage, pad N, interesting-only, vs atom/bonus in gym):
-[`PLAN` § Open decisions](PLAN.md#open-decisions-answer-before-implementing).
-Related Discrete width choice: [Settled S4](#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one).
+Sidecar track **shelved** — [`PLAN` § Sidecar — shelved](PLAN.md#sidecar--shelved-do-not-implement).
+Gym product still S4b (pick-one; atom/bonus off Discrete). Reopen sidecar only with a
+named design (catalog-sparse / chosen-only / board / S4 widen) — not padded `legalRows`.
 
-- [ ] Answer PLAN sidecar decisions **1–10** (or accept defaults with a one-line note).
-- [ ] **Coverage:** every legal vs interesting-only vs hybrid skinny+rich (PLAN #4–5) — lean hybrid if unsure.
-- [ ] **Pad N** from measured max legal rows (not `GYM_CATALOG_N`); length/mask channel.
-- [ ] **Indexing:** `legalRows` order vs `legalActionId` / catalog index (PLAN #3).
-- [ ] Move sidecar columns (bonus, throw%, block dice, ball encounter, TD bit, claim certainty, …) — skinny vs rich set (PLAN #6).
-- [ ] Value/policy: attend all candidates vs chosen-only (PLAN #7).
-- [ ] Confirm interaction with **atom/bonus in gym** (S4) **or** low-priority disambig head:
-  choice identity in Discrete **or** sidecar/pick-one/disambig — not a silent third path.
-  PLAN sidecar decisions #8–9.
-- [ ] ONNX binds same sidecar without reintroducing join-score (PLAN #9).
+- [x] Shelve padded legal-row sidecar (PLAN #1–7 parked; #8–9 stay S4b).
 - [ ] Multi-head / per-catalog ONNX export + seat (schema 26).
 - [ ] SCHEMA15_DELETE entire `schema15/` package + factory arms.
 - [ ] Update `Schema15Delete` text (still says “re-export at schema 16+” — wrong post-26).

@@ -223,10 +223,8 @@ bag. Multi-head **deleted** that as the action; the *idea* of per-row annotation
 (bonus twin, throw%, block dice, ball encounter, …) remains as a **sidecar** —
 prefer obs tables aligned with `legalRows`, not new Discrete axes.
 
-Open decisions (pad N ≠ catalog width; every legal vs interesting-only; vs putting
-atom/bonus in the gym product): [`PLAN` § Open decisions](action-heads/PLAN.md#open-decisions-answer-before-implementing)
-· [`BACKLOG` Must · sidecars](action-heads/BACKLOG.md#sidecars--onnx--expert--bc)
-· Discrete width nose [`BACKLOG` S4](action-heads/BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one).
+Sidecar **shelved** (padded `legalRows` smell): [`PLAN` § Sidecar — shelved](action-heads/PLAN.md#sidecar--shelved-do-not-implement).
+Gym product still S4b: [`BACKLOG` S4](action-heads/BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one).
 
 | Signal | Today | Candidate? |
 |--------|-------|:----------:|
@@ -369,7 +367,7 @@ not re-litigate them. Incident detail for stuck openings:
 
 ## Next
 
-1. Stabilize named pick-one (S4b default); sidecars; TT actor.
+1. Stabilize named pick-one (S4b default); TT actor; ONNX/BC (sidecar shelved).
 2. True per-head spaces / neural towers (bands are interim); H8 stays dest/coordinate 165.
 3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 

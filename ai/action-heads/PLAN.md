@@ -386,23 +386,22 @@ Today’s join-score **legal-row int matrix** already packs several of these col
 
 Open checklist + tradeoffs: [`BACKLOG` Must · sidecars](BACKLOG.md#sidecars--onnx--expert--bc). Decided answers land there and here.
 
-### Open decisions (answer before implementing)
+### Sidecar — **shelved** (do not implement)
 
-Gym `Dict` Boxes are **fixed shape** → if the sidecar is in obs, pick a pad. That pad is **not** `GYM_CATALOG_N` (1870). Catalog = choice space; sidecar = annotation budget.
+Padded per-`legalRows` tables (anonymous slot 2 vs 502 / variable-length starvation) and a
+fat all-legal pad (expert dump: mean ~124, max ~835) both smell like reintroducing
+join-era menu packing. Catalog-aligned `GYM_CATALOG_N×F` or Discrete widen (atom/bonus)
+are better *shapes* when we reopen; not building either now.
 
-| # | Decision | Options / lean | Notes |
-|---|----------|----------------|-------|
-| 1 | **Where does sidecar live?** | Gym Dict Box vs train-only / debug vs value-after-chosen only | Dict ⇒ fixed pad (row 2). Off-Dict can stay ragged but ONNX/product seat still needs a shape. |
-| 2 | **Pad N** | Measure max legal rows/step; candidate 64 / 128 / 256 (join ceiling was 1024) | Size by “how fat are menus?”, not catalog width. Unused slots zero + length/mask. |
-| 3 | **Indexing** | Same order as `legalRows` vs key by `legalActionId` / catalog index | Must stay alignable with resolve. Sparse id→features still needs a fixed Box if in obs. |
-| 4 | **Coverage: every legal vs interesting-only** | **A** all live legal · **B** interesting only (bonus attached, collision key, …) · **C** hybrid: skinny always-on per legal + short rich pad | **Lean C** if cost matters. Interesting-only alone under-serves bare Run-to-ball if throw%/TD/ball live only on the rich pad. |
-| 5 | **What counts as interesting?** | Kotlin rule: bonus attached, multi-row same `(actor,dest)`, claim certainty, … | Define in one place; omitted ⇒ invisible. |
-| 6 | **Feature width F / channels** | bonus id, ball encounter, TD bit, throw%, block dice, claim certainty, … | Skinny F on all-legal; optional extra on interesting pad. Soft-mask ≠ a channel. |
-| 7 | **Who reads it?** | Policy+value before sample · value on chosen only · both | “Attend all options” needs pad over candidates (4A/C). Chosen-only cannot break ties *before* pick. |
-| 8 | **Atom / bonus in gym vs sidecar** | Keep Discrete = actor×dest (+escape); twins via pick-one / disambig + sidecar **or** widen product ([S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) | Widening moves choice identity into the catalog; sidecar still carries outcome affordances. |
-| 9 | **Disambig / tie-break head** | After primary catalog pick, small Discrete only on colliding keys | **Default = no** (pick-one / S4b). Revisit **low priority** if ~2.6% silent loses hurt. Alternative to widening S4. |
-| 10 | **ONNX / BC seat** | Same pad + columns as train; no join-score revival | Export must not reintroduce `Discrete(1024)` row scoring to “carry” meta. |
-| 11 | **Schema bump** | Bundle sidecar Boxes with the ready-to-test catalog cut | Stay on 26 until that cut — [`PLAN` schema versioning](#schema-versioning). |
+| # | Was leaning | Status |
+|---|-------------|--------|
+| 1 | Gym Dict (in obs) | Shelved with the rest — not a build commit |
+| 2–7 | Pad / index / coverage / F / who reads | **Shelved** — reopen only with a named design (catalog-sparse features, chosen-only, board affordances, or S4 widen) |
+| 8–9 | Atom/bonus off Discrete; no disambig (S4b) | **Still settled** for the gym product — independent of sidecar |
+| 10–11 | ONNX same shape; schema bump when ready | ONNX/BC still Must without sidecar; schema bump still parked until you say so |
+
+Historical options table (for reopen): pad ≠ `GYM_CATALOG_N`; expert menu sizes from
+`output/expert/lookahead.npz` (schema 23): p50≈113, p95≈326, max≈835.
 
 ---
 
