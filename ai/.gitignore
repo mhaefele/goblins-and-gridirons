@@ -20,3 +20,8 @@ output/expert/*
 output/scenario_catalog.json
 output/exported/
 *.zip
+
+# Scratch actor↔dest collision analyzer (likely delete later)
+gridiron_ai/debug/actor_dest_collisions.py
+scripts/analyze_actor_dest_collisions.py
+tests/test_actor_dest_collisions.py

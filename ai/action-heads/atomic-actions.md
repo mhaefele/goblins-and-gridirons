@@ -24,8 +24,8 @@ Heads sample among legal actions; inventories group by pending/shape; **this fil
 | **standUp** | `standUp` | Open RPA, Rally, Undying, … |
 | **reserves** | `reserves` | Open RPA, initial placement, ER, … |
 | **declareRun** | `declareRun` | Open Random-D6 declare (path later) |
-| **throwTeammateSelect** | `throwTeammateSelect` | Pick teammate to throw (open RPA) |
-| **throwTeammate** | `throwTeammate` | Landing square after select |
+| **throwTeammateSelect** | `throwTeammateSelect` | Pick teammate (human two-step). **Target:** own `ActionType.THROW_TEAMMATE_SELECT` — [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus). |
+| **throwTeammate** | `throwTeammate` | Landing (human) or **one-shot** thrower+teammate+dest on open RPA (**non-human**). Today shares `THROW_TEAMMATE` with select. |
 | **foul** | `foul` | Open RPA |
 | **placeLooseBall** | `placeLooseBall` | Ball Guard bounce square (not a player action) |
 
@@ -48,20 +48,22 @@ Wire kinds stay distinct for submit / nesting / coach-vs-player scope; that diff
 
 | Wire kind | Why excluded |
 |-----------|----------------|
-| `cancelThrowTeammate` | UI mind-change only (unwind TT select). The model already committed at select — **never** offer cancel in AI legals. Schema 9 omitted it; schema 16 put it back for join-score rows — multi-head should **omit again**. |
+| `cancelThrowTeammate` | Human mind-change until **undo** exists — then delete ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)). Non-human: never offer; prefer one-shot TT on open RPA ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)). |
 
-Landing (J1) for the policy is therefore **dest-only** `throwTeammate` rows (must land), not geometry-or-decline.
+**Policy / non-human:** prefer one-shot `throwTeammate` on open RPA (no select, no cancel). **Human J1** until then: landing dests (+ cancel until undo).
 
 ### Prior art (you’ve been here)
 
 [`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md): schema **9** merged these into a coarse AI kind **`declineOffer`**; schema **16** **undid** it (distinct wire kinds again) because join-score rows didn’t need the MultiDiscrete merge. Multi-head is a reason to **revisit the mental model** without necessarily resurrecting one wire kind — atomic **decline** + resolve-by-pending may be enough.
 
-### `continueBlock` (why the name hurts)
+### `continueBlock` (wrong name — shoe-in for Decline)
 
-During a **Block** that already named attacker + victim, if the **target** has Quick Release and holds the ball, the engine pauses: free short throw/hand-off **or** let the block proceed.
+During a **Block**, if the **target** has Quick Release and holds the ball, **that player** (not the active blocker) may take a free short throw/hand-off **or decline**.
 
 - **`quickReleaseThrow`** → atomic **throw** (QR context).
-- **`continueBlock`** → atomic **decline** (QR context): resume deferred Block. Not a new Block; destination on the row is sugar.
+- **`continueBlock`** → should just be **decline** — “I decline the free throw.” The deferred block resumes because the interrupt ended; the target is not “continuing” anything. Today’s wire even puts the **blocker** on `ContinueBlock.playerId`, which makes the lie worse.
+
+Tracked under [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt): delete `CONTINUE_BLOCK`; QR don’t = shared Decline.
 
 ---
 
@@ -72,17 +74,37 @@ These offers are **Play\* / DeclineBonus** on the wire, but the conceptual ask i
 | Card / offer | Pending | Wire today | Target (basic game) | TODO |
 |--------------|---------|------------|---------------------|------|
 | **Dance Step** | C4 | already `sidestep` + `skip` | exemplar | done |
-| **Cut Off** | E3 → E4 | `PlayCutOff` / `DeclineBonus` then `mark` + `skip` | **`mark` + `skip`** (spend Cut Off on take) | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
-| **Slip Away** | F1 → F2 | `PlaySlipAway` / `DeclineBonus` then `sidestep` + `skip` | **`sidestep` + `skip`** | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
-| **Momentum / All-In Tackle** | F4 → F5 | `Play*` / `DeclineBonus` then `block` + `skip` | **`block` + `skip`** (dual-card hand = context on Block row) | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| **Cut Off** | E3 → E4 | Play/Decline then `mark` + `skip` | **`mark` + `skip`** | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) per-case |
+| **Slip Away** | F1 → F2 | Play/Decline then `sidestep` + `skip` | **`sidestep` + `skip`** | AI2.33 per-case |
+| **Momentum** alone | F4 → F5 | Play/Decline then `block` + `skip` | **`block` + `skip`** | AI2.33 per-case |
+| **All-In Tackle** alone | F4 → F5 | Play/Decline then `block` + `skip` | **`block` + `skip`** | AI2.33 per-case |
+| **Momentum + All-In both** | F4 → F5 | multi Play* / Decline then `block` + `skip` | **`block` + `skip`** + card context | AI2.33 per-case (harder) |
 
-**AI2.33 contract:** change the **basic game** legal menu (shared API) — not an AI-only route. GUI may keep “play this card?” as a **client facade**: No → submit `skip`; Yes → show geometry from the same list.
+**AI2.33 contract:** basic game legal menu — not an AI-only route. GUI keeps “play this card?” **facade**: No → `skip`; Yes → show geometry from the **same** list.
+
+**TODO:** Explicit offer cue for the GUI (e.g. fill `playerActionRequired.bonusPlay`, multi-card when needed) — not “infer from the legal list.” No legal-actions response wrap for now. See [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game).
+
+### Action structure TODOs (basic game)
+
+**[AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)**
+
+- [ ] Reroll — no boolean; keep → shared don’t-atom
+- [ ] One ActionType for all don’ts (skip / decline / continueBlock / …)
+- [ ] Remove `cancelThrowTeammate` **once undo exists**
+
+**[AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)**
+
+- [ ] ActionTypes: `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE` (+ shared Decline/Skip)
+- [ ] Non-human: one-shot TT on open RPA (teammate + dest on the row); human keeps select→land for now
+- [ ] Dedupe `(actor, dest)` when one-shot TT shares a square with other RPA verbs
+
+See AI2.34 / AI2.35 for caveats.
 
 **Not in this bucket** (not “geometry atom or don’t”):
 
 | Offer | Why |
 |-------|-----|
-| Extra Effort | Play/Decline → full open RPA (many atoms) |
+| Extra Effort | **Shelved** — Play/Decline → full open RPA; tagging whole menu with required Extra Effort is awkward (see AI2.33) |
 | Stick Close | Play/Decline; engine auto-moves a marker — no dest menu |
 | Back on Your Feet / Fresh Legs | Convert already-chosen StandUp/Reserves to free vs keep the slot |
 | Sprint, Dead Eye, Hail Mary, Brace, Underdog, Spiked Gauntlets, Gang Up, Hold the Line | Modifiers / turn rules |
@@ -96,6 +118,6 @@ These offers are **Play\* / DeclineBonus** on the wire, but the conceptual ask i
 
 1. Keep wire `quickReleaseThrow` forever, or eventually submit as `throw` + QR sugar? (Large engine/API churn — not started.)
 2. Atomic **decline** only in docs/heads, or resurrect something like schema-9 `declineOffer` on the AI pack?
-3. **Tracked:** collapse Cut Off / Slip Away / Momentum·All-In to action/skip in the basic game + GUI facade — [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game).
-4. **Decided:** omit `cancelThrowTeammate` from AI legals again (human-only).
+3. **Tracked:** grant→action/skip per case — [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game); ActionType structure — [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt).
+4. **Decided (direction):** split TT ActionTypes; non-human one-shot on open RPA (AI2.35); remove cancel **after undo** (AI2.34).
 5. **Preference (standing):** action-shape changes belong in the normal match/`LegalAction` path everyone uses — not special AI-only pending or legal routes.
