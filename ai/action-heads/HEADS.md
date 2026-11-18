@@ -1,10 +1,15 @@
-# Policy heads
+# Menu families (H1–H8)
 
-Catalog of **head families** for multi-head action sampling. Each head owns one or more live menus (same menu ⇒ same head — see rule below). Inventories map *asks* → heads as we assign them.
+Catalog of **menu families** — the coach-menu variations we still organize as **H1…H8**
+(+ **H1e**). Each family owns one or more live menus (same menu ⇒ same family). Inventories
+map *asks* → families.
+
+**Not** multi-head policy architecture (deferred): one gym `Discrete` + mask unions these
+families into catalog regions. See [`PLAN.md`](PLAN.md) § Term: menu families.
 
 | Doc | Role |
 |-----|------|
-| This file | Head list + contracts + sizes |
+| This file | Menu-family list + contracts + sizes (filename `HEADS.md` is historical) |
 | [`action-type-menu.md`](action-type-menu.md) | ActionType / menu definitely doing + later |
 | [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
@@ -14,20 +19,20 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 
 ## Rules
 
-1. **Same live menu ⇒ same head family** (optionally a short conditioned chain: primary → follow-up → …). Do not split kinds that co-appear in one legal list across unrelated top-level heads.
+1. **Same live menu ⇒ same menu family** (optionally a short conditioned chain: primary → follow-up → …). Do not split kinds that co-appear in one legal list across unrelated top-level heads.
 2. **Policy board key is always dest**, never full path. Resolve picks a legal row for `(actor, dest[, …])`.
 3. **Follow-ups** only when the earlier choice does not uniquely identify the legal action; conditioned on that choice.
-4. Disjoint menus (never co-appear with a head’s menu) may use other heads — assign them here as we add them.
-5. **Obs deps** (per head below) = board / hand / held facts the trunk must already expose so the net can decide. They are **inputs**, not extra Discrete axes — do not turn roll kind or current dice into free choices.
+4. Disjoint menus (never co-appear with a family’s menu) may use other families — assign them here as we add them.
+5. **Obs deps** (per family below) = board / hand / held facts the trunk must already expose so the net can decide. They are **inputs**, not extra Discrete axes — do not turn roll kind or current dice into free choices.
 
 ## Size scoreboard (running)
 
-**Product** = cross product of that head’s free axes — ideal `Discrete(n)` if only that
-menu were live (then mask to legal). **Live band Δ** = how many cells that head **adds**
+**Product** = cross product of that **menu family’s** free axes — ideal width if only that
+menu were live (then mask to legal). **Live band Δ** = how many cells that family **adds**
 to the shared gym `Discrete(GYM_CATALOG_N)` under partitioned bands (shares → **+0** or a
 tiny escape slot). Masking does not shrink either width.
 
-**Why inventory the heads:** so each product stays reasonable (H1 = 10×165 = **1650**,
+**Why inventory menu families:** so each product stays reasonable (H1 = 10×165 = **1650**,
 H7 = **13**, H8 dest **165**) instead of one giant all-factor space. The unit of choice is a
 **whole move**, not independent factor samples.
 
@@ -39,26 +44,27 @@ H7 = **13**, H8 dest **165**) instead of one giant all-factor space. The unit of
 Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests
 `PITCH_SQUARE_COUNT` = **165** (11×15). Challenge types: `ChallengeClaimCondition` = **15**.
 
-| Head | Free axes | Product | Live band Δ | Notes |
+| Family | Free axes | Product | Live band Δ | Notes |
 |------|-----------|-------:|------------:|-------|
 | [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | **+1650** | Geometry band; shared with H1e takes. Pick-one on collisions. |
 | [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | **+1** | Escape slot only; takes reuse H1’s **1650** (not +3300). |
-| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | **+15** | Challenge-type band; shared with H3. |
-| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | **+0** | Same band as H2. |
-| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** (ideal) | **2** | **+3** | Live co-list width **3** (keep \| reroll \| Do-Over); see BACKLOG. |
+| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | **+15** | Own band (decided; live still shares H3 until Must lands). |
+| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | **+15** | Own band (decided; live **+0** share until split → gym **1870**). |
+| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** (ideal) | **2** | **+3** | Live co-list width **3** — [PLAN #6](PLAN.md#open-6--why-h4-is-width-3-plain-english) open. |
 | [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | **+2** | Own band. |
 | [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | **+6** | |
 | [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover + decline | **13** | **+13** | |
 | [H8 Ball Guard](#h8--ball-guard) | dest **165** | **165** | **+165** | By **coordinate**, not direction ([S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction)). |
 | **Sum of products** (if every head had its own full Discrete) | | **~5011** | — | Informative only — menus never co-load all heads. |
-| **Live gym `GYM_CATALOG_N`** | partitioned bands | — | **1855** | 1650+1+15+3+2+6+13+165. [BACKLOG S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855). |
+| **Live gym `GYM_CATALOG_N`** | partitioned bands | — | **1855** | Today: 1650+1+15+3+2+6+13+165 (H2/H3 still share). |
+| **Target after H2/H3 split** | | — | **1870** | +15 for Replace’s own band. [PLAN #2](PLAN.md#decisions--single-discrete--mask). |
 
-Sharing saved **~5011 − 1855 ≈ 3156** catalog cells vs naively summing every head’s product
-(mostly H1e’s second 1650 + H3’s 15). Kotlin `policyHead` + hard mask selects the live band.
+Sharing vs full private products is mostly H1e’s second 1650. Kotlin `policyHead` + hard
+mask selects the live menu family.
 
 ---
 
-## Heads
+## Menu families
 
 ### H1 — Regular player action
 

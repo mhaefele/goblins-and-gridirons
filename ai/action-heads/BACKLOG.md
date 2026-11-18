@@ -1,20 +1,25 @@
-# Multi-head backlog (single home)
+# Action-catalog backlog (single home)
 
-**This file is the open queue for schema-26 / action-catalog work** — every deviation,
-leftover, overnight smell, and join-era hangover. If it only lives in a `# DEVIATION` /
-`TODO` comment, it was sneaky — **mirror it here**.
+**This file is the open queue for schema-26 / complete-move catalog work** — every
+deviation, leftover, overnight smell, and join-era hangover. If it only lives in a
+`# DEVIATION` / `TODO` comment, it was sneaky — **mirror it here**.
 
-Two revisit buckets (do not mix them):
+Three buckets (do not mix them):
 
 | Bucket | Meaning |
 |--------|---------|
 | **Must revisit** | We intend to change or finish this — open work, not optional forever. |
-| **Settled for now** | A current decision that is **good enough to ship against**. Keep the tradeoffs written so a non-PPO reader can reopen later without rediscovering why. |
+| **Settled for now** | Good enough to ship against; tradeoffs written so reopen is cheap. |
+| **Deferred / won’t do for now** | Explicitly parked — esp. **multi-head policy**. Keep the write-up. |
+
+**Organizing term:** **menu families** **H1…H8** (+ H1e) — still how we carve coach menus
+and catalog regions. That is **not** multi-head architecture. [`HEADS.md`](HEADS.md) ·
+[`PLAN` § Term](PLAN.md#term-menu-families-still-h1h8).
 
 | Not this file | Goes here instead |
 |---------------|-------------------|
 | Product goals / shape | [`PLAN.md`](PLAN.md) |
-| Head catalog + cross-product sizes | [`HEADS.md`](HEADS.md) |
+| Menu-family catalog + sizes | [`HEADS.md`](HEADS.md) |
 | ActionType / human-GUI | [`action-type-menu.md`](action-type-menu.md) + [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35 |
 | Live policy narrative | [`PPO_STRATEGY.md`](../PPO_STRATEGY.md) |
 | Broader AI tickets | [`ai/BACKLOG.md`](../BACKLOG.md) |
@@ -23,12 +28,13 @@ Two revisit buckets (do not mix them):
 
 ## Correct target (do not lose this)
 
-At decision time the model selects from **one maskable set of complete moves** — familiar
-Discrete + hard mask — **not** a multi-step factor / head pipeline.
+At decision time the model selects from **one maskable Discrete of complete moves** —
+familiar hard mask — **not** a multi-step factor pipeline and **not** (for now) a
+multi-head policy.
 
-Each menu’s set = **cross product** of that head’s free axes (H1 = 10×165 = **1650**),
-masked to legal. Inventory kept products tractable. “Heads” = **which catalog is live**,
-not sequential decode. [`PLAN.md` Goals](PLAN.md#goals) · [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running).
+Each **menu family’s** set = **cross product** of free axes (H1 = 10×165 = **1650**),
+unioned into one gym via partitioned bands, masked to legal. H1–H8 stay the inventory
+IDs. [`PLAN.md`](PLAN.md) · [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running).
 
 **Failed before — do not revive:** independent factor MultiDiscrete (actor space + dest
 space without a joint move set) → illegal combos + assemble-a-move fuzziness (≤15).
@@ -49,17 +55,15 @@ fixed **or** accepted with one line here.
 
 ### Action space / routing
 
-- [ ] **True per-head gym spaces** — live menu → that head’s own `Discrete(product)`
-  (H1=`1650`, H7=`13`, …). Preferred long-term vs one forever-width gym. Tradeoffs under
-  [Settled — partitioned bands](#s1-partitioned-bands-one-gym-discrete1855).
-- [ ] Separate **neural towers** / consult-only-live-head (`ModuleDict`) — pairs with true
-  spaces; do not ship towers alone on overloaded one-space logits without a written why.
-- [ ] H4+H5: keep width-3 **or** restore 2+2; update HEADS.
-- [ ] Route vs assigner-only (Kotlin stamps `policyHead`; Python trusts `legalRows[0]`).
+- [ ] **Land H2/H3 split** — separate Claim vs Replace bands (+15 each);
+  `GYM_CATALOG_N` **1855 → 1870**; sync Kotlin `AiPolicyHeadAxes` + Python `heads.py` +
+  HEADS scoreboard. Decided: [PLAN decisions #2](PLAN.md#decisions--single-discrete--mask).
+- H4≠H5 kept; H4 width-3 co-list hack **accepted for now** — [PLAN #6](PLAN.md#decisions--single-discrete--mask). Reopen only with explicit ask.
+- **Decline per menu family** (not one global Decline index) — [PLAN #7](PLAN.md#decisions--single-discrete--mask).
+- [ ] Route vs assigner-only (Kotlin stamps `policyHead` / menu family; Python trusts `legalRows[0]`).
 - [ ] Empty-menu assigner → `REGULAR_PLAYER_ACTION` fallback — make hard error if it fires.
 - [ ] Assigner priority order documented + tested for new co-lists.
-- [ ] Accept one-gym-space forever **only** if true per-head spaces are rejected with a
-  written reason (do not silently keep bands forever).
+- Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
 
 ### Resolve / collisions / TT
 
@@ -160,35 +164,49 @@ Related Discrete width choice: [Settled S4](#s4-h1--h1e--actordest--escape-atom-
 
 ---
 
+
+## Deferred / won’t do for now — multi-head
+
+**Not deleting menu families.** We still say **H1–H8** / H1e and keep [`HEADS.md`](HEADS.md).
+What is parked is **multi-head as policy architecture**.
+
+| Parked idea | Why it looked good | Why not now |
+|-------------|-------------------|-------------|
+| True per-family `Discrete(n)` swap (H7=`13`, H1=`1650`, …) | Pure index meaning; no idle bands | Vec-env wants one fixed space; **one Discrete(1855)+mask already works** |
+| Separate neural towers / `ModuleDict` | No shared Linear cross-talk across families | Wiring, ONNX seats, checkpoint versioning; hard mask already blocks sampling pollution |
+| Treating “heads” as the product | Matched H1–H8 inventory | Conflates **menu families** with ≤15 assemble-a-move “heads” |
+| Bundling catalog + multi-head as one initiative | Bands fell out of the inventory | Catalog alone was the win; specialization is optional |
+
+**Reopen only if** eval shows one Linear + hard mask is not enough isolation, or space-swap
+becomes cheap. Explicit ask — do not quietly revive.
+
+PLAN twin: [`PLAN` Deferred](PLAN.md#deferred--wont-do-for-now--multi-head) · suggestions for
+the single Discrete: [`PLAN` suggestions](PLAN.md#suggestions--single-discrete--mask).
+
+---
+
 ## Settled for now (could reopen)
 
 Current decisions. **Not** “must change.” Each block keeps tradeoffs so reopening is cheap.
 Move an item into **Must revisit** only when we decide the compromise failed.
 
-### S0. Complete-move catalogs vs multi-head routing — two initiatives combined
+### S0. Complete-move catalog yes; multi-head policy deferred
 
-**Decision today:** ship **both** (1) per-menu complete-move catalogs (jettison free kind;
-maskable Discrete of full moves) **and** (2) multi-head / `AiPolicyHead` routing (which
-catalog or band is live).
+**Decision today:** ship **(1)** one maskable complete-move Discrete (jettison free kind;
+partitioned bands). **(2)** Multi-head *policy* (per-family gym spaces / towers) is
+**deferred** — see [Deferred](#deferred--wont-do-for-now--multi-head).
 
-| Initiative | Job |
-|------------|-----|
-| Complete-move catalog | Make the space enumerable; kill join-score / ≤15 factor products |
-| Multi-head / per-menu routing | Separate catalogs (or bands / towers) by live menu |
+Keep **menu families H1–H8** as the organizing inventory (`policyHead`, [`HEADS.md`](HEADS.md));
+that stamp is mask/resolve metadata, not a multi-head net.
 
-They are **separable**. Catalog-without-multi-head = one (or few) complete-move Discrete
-for whatever menu is up. Multi-head without the catalog idea = back toward factor /
-join smells.
+Accepted single-Discrete knobs: [PLAN decisions #1–5](PLAN.md#decisions--single-discrete--mask).
 
-| Keep combining | Split / simplify later |
-|----------------|------------------------|
-| Inventory already carved by head; bands fall out naturally | Fewer moving parts if one catalog + mask is enough |
-| Specialists never pollute H1 logits (even under bands) | True “one set of complete moves” mental model is simpler |
-| Sets up true per-head spaces + towers | Multi-head wiring (assigner, mirrors, ONNX seats) is its own project |
-| Matches PLAN “disjoint menus get own catalogs” | If sharing bands (H1/H1e, H2/H3) keeps winning, “heads” may be over-split |
-
-**Reopen when:** assigner / mirrors / ONNX cost outweighs specialization — or when true
-per-head spaces land and some heads should merge.
+| Initiative | Status |
+|------------|--------|
+| Complete-move catalog | **Live** — the win |
+| Menu families H1–H8 | **Live** — how we name regions / menus |
+| Multi-head policy (spaces / towers) | **Deferred** |
+| Split H2/H3 catalog bands | **Decided** — Must land (1855 → 1870) |
 
 ### S1. Partitioned bands — one gym `Discrete(1855)`
 
@@ -199,8 +217,8 @@ per-head spaces land and some heads should merge.
 |------|-------:|------:|-------|
 | Geometry actor×dest | 0 | **1650** | H1 + H1e takes (**shared**) |
 | Escape slot | 1650 | **1** | Any escape user (H1e today) (**shared**) |
-| Challenge type | 1651 | **15** | H2 + H3 (**shared**) |
-| H4 binary | 1666 | **3** | H4 |
+| Challenge type (live) | 1651 | **15** | H2 + H3 **shared** — split decided → two ×15, gym **1870** |
+| H4 binary | 1666 | **3** | H4 (co-list width — PLAN #6 open) |
 | H5 binary | 1669 | **2** | H5 |
 | H6 faces | 1671 | **6** | H6 |
 | H7 play/decline | 1677 | **13** | H7 |
@@ -220,7 +238,7 @@ per-head spaces land and some heads should merge.
 | One `action_net` Linear → 1855 | Shared trunk→logit map can still cross-talk across bands |
 | Stable index **within** a band (unlike overlapped pad) | Not the product goal’s ideal “when H7 live, space is Discrete(13)” |
 
-**True per-head spaces (Must revisit preferred long-term):**
+**True per-family spaces (deferred — was preferred long-term):**
 
 | Pro | Con |
 |-----|-----|
@@ -229,23 +247,22 @@ per-head spaces land and some heads should merge.
 | Matches product goal + SE instinct | Resume/checkpoints must version per-head towers if towers land |
 | Natural fit for separate neural towers | Slightly more code paths to test |
 
-**Do not** accept bands forever without writing why true per-head spaces failed (Must list).
+True per-family spaces / towers are **deferred** (not a Must). Reopen only with an
+explicit ask — [Deferred](#deferred--wont-do-for-now--multi-head).
 
-### S2. Intentional band shares (H1/H1e geometry, escape, H2/H3 type)
+### S2. Band shares — geometry/escape kept; H2/H3 split decided
 
-**Decision today:** H1 and H1e **share** the 1650 geometry band; one shared escape slot;
-H2 and H3 **share** the 15-wide challenge-type band.
+**Still shared:** H1 and H1e **geometry** (+1650); one **escape** slot (+1).
 
-| Keep shares | Split bands / heads further |
-|-------------|----------------------------|
-| Smaller `GYM_CATALOG_N`; same cell = same geometry meaning | Escape-vs-take semantics differ; shared escape is a compromise |
-| H2/H3 same axis (challenge type) — natural share | If claim vs replace need different logits, sharing fights specialization |
-| Matches “complete move = board key” for geometry | H1e often fixed actor — shared 1650 wastes capacity either way |
+**Decided — land next:** H2 Claim and H3 Replace get **separate** +15 bands (no shared
+type band). Target gym **1870**. Must: [Action space](#action-space--routing).
 
-**Reopen when:** true per-head spaces land (shares may dissolve), or training shows H1e /
-H2/H3 interference.
+| Keep (geometry / escape) | H2/H3 split (decided) |
+|--------------------------|------------------------|
+| Same board-key meaning for actor×dest | Claim type-4 ≠ Replace type-4 in the Discrete |
+| Smaller than duplicating 1650 for H1e | +15 idle when the other window is live |
 
-Also listed as soft product nose: [merge H1+H1e?](#s5-h1-vs-h1e--separate-heads-shared-geometry).
+Also: [merge H1+H1e?](#s5-h1-vs-h1e--separate-heads-shared-geometry) still soft.
 
 ### S3. H8 Ball Guard = **coordinate (dest)**, not direction
 
@@ -363,6 +380,8 @@ Listed so they are not “fixed” by accident.
 - [x] **Pick-one on catalog collisions** — model sees no collisions (~2.6% hide a twin);
   disambig / widen only if eval hurts ([S4b](#s4b-pick-one--model-sees-no-collisions))
 - [x] **H8 Ball Guard by coordinate (dest 165)**, not direction ([S3](#s3-h8-ball-guard--coordinate-dest-not-direction))
+- [x] **Decline per menu family** — not one shared Decline cell across H5/H7/H1e/… ([PLAN #7](PLAN.md#decisions--single-discrete--mask))
+- [x] H4≠H5 as separate families; H4 width-3 co-list hack OK for now ([PLAN #6](PLAN.md#decisions--single-discrete--mask))
 - [x] Soft-mask ≠ reward; `passingLegal` curriculum grade
 - [x] One HTTP submit per decision (reward frame) — `env.py` DEVIATION
 - [x] Dest = board key; challenge axis = type not slot

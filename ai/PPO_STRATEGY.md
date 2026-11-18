@@ -6,10 +6,11 @@ gates, drill mix amounts, and per-cycle cadence live in
 architecture* and the *learning-signal contract*, not the scenario ladder.
 
 **Merge path:** [`action-heads/PLAN.md`](action-heads/PLAN.md) is the product
-direction for complete-move catalogs and is intended to **become** this doc’s
-narrative home. Until then: PLAN = where we are going; this file = live contract;
-[`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) = must-revisit vs settled
-tradeoffs. Keep the three aligned.
+direction (**one Discrete + mask**; **menu families H1–H8**) and is intended to
+**become** this doc’s narrative home. Multi-head *policy* is deferred. Until merge:
+PLAN = where we are going; this file = live contract;
+[`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) = must / settled / deferred.
+Keep the three aligned.
 
 Related: [`DESIGN.md`](DESIGN.md) (wire locks) ·
 [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) (soft-mask + older sampling inventory —
@@ -69,7 +70,7 @@ remapped onto catalog logits yet.
 |-----------|-----|:--------:|
 | Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock would Flatten each Box; we embed cells + Conv2d pitch | keep |
 | Empty `net_arch` `{pi: [], vf: []}` | Keep 512-d extractor features for the action net / critic (stock `[64,64]` would crush) | maybe restore MLPs |
-| `Discrete(1855)` partitioned bands | One fixed vec-env width; each band = real complete-move catalog (not factor junk) | true per-head `Discrete(n)` still open — [BACKLOG S1](action-heads/BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855) |
+| `Discrete(1855)` partitioned bands | One fixed vec-env width; menu-family regions (H1–H8); not factor junk | multi-head spaces/towers **deferred** — [BACKLOG](action-heads/BACKLOG.md#deferred--wont-do-for-now--multi-head) |
 | Soft-mask strength retained; **bias not applied** | Flags on `legalRows` | **yes** |
 | Python `AiPolicyHead` enum mirror | Mask/resolve by name | **yes** — [no-mirrored-enums](../.cursor/rules/no-mirrored-enums.mdc) |
 | H1e separate from H1 | Escape sibling menu | revisit merge — [BACKLOG S5](action-heads/BACKLOG.md#s5-h1-vs-h1e--separate-heads-shared-geometry) |

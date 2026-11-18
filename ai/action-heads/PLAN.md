@@ -1,102 +1,165 @@
-# Multi-head action sampling — plan
+# Complete-move action sampling — plan
 
 **Doc role:** product direction for schema-26+ action sampling. This is the
 **future home of the PPO strategy narrative** — [`PPO_STRATEGY.md`](../PPO_STRATEGY.md)
 stays the live policy/learning contract until we merge; keep them aligned. Open
-queue / tradeoffs to reopen: [`BACKLOG.md`](BACKLOG.md).
+queue / tradeoffs: [`BACKLOG.md`](BACKLOG.md).
+
+## Plan now: one gym Discrete + mask
+
+**Ship one maskable catalog of complete moves** — stock MaskablePPO `Discrete(n)` +
+hard mask. Kotlin still stamps which **menu family** is live so mask/resolve know
+which rows apply; that stamp is **routing metadata**, not a multi-head policy product.
+
+### Term: menu families (still H1–H8)
+
+We keep organizing the **variations** we carved for multi-head as **menu families**,
+IDs **H1…H8** and **H1e** — same scoreboard, same inventories, same `policyHead` names.
+
+| Say | Mean |
+|-----|------|
+| **Menu family** (H1, H7, …) | Which complete-move *shape* / live coach menu this step is |
+| **Catalog region / band** | Slice of the one Discrete those moves occupy |
+| **Multi-head (deferred)** | Separate gym spaces or neural towers *per* family — not how we talk about H1–H8 day-to-day |
+
+[`HEADS.md`](HEADS.md) remains the menu-family catalog (filename historical). Keep talking
+**H1–H8**; just don’t imply a multi-head *policy* architecture.
+
+Live width today: **`Discrete(1855)`** partitioned into non-overlapping **regions**
+(geometry, escape, challenge type, binaries, faces, play/decline, ball-guard dest).
+See [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running) (Product vs Live band Δ)
+and [`BACKLOG` S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
+
+**Multi-head** (true per-menu `Discrete(n)` swap, separate neural towers, “heads” as
+the architecture) is **deferred / won’t do for now** — parked with tradeoffs in
+[Deferred](#deferred--wont-do-for-now--multi-head) and [`BACKLOG`](BACKLOG.md#deferred--wont-do-for-now--multi-head).
 
 ## Gym space in one breath
 
-The gym `Discrete` is a **catalog of real complete moves** for the live menu —
-e.g. “player 3 → square 41”, “play Hail Mary”, “keep this roll” — not a factor
-soup, not a pad of anonymous legal-row slots, not “kind × everything.”
+The gym `Discrete` is a **catalog of real complete moves** —
+e.g. “player 3 → square 41”, “play Hail Mary”, “keep this roll”, “claim type 4” —
+not a factor soup, not a pad of anonymous legal-row slots, not “kind × everything.”
 
-Dropping free **kind** (and challenge **slot**) from the primary encoding is what
-made those catalogs enumerable (H1 geometry **1650**; specialists tiny). The hard
-**mask** leaves the cells that are actually legal this step (usually tens–hundreds).
-Old “hundreds of thousands / millions” figures were MultiDiscrete factor-products or
-dump archaeology — not “how many real moves the gym encodes.”
+Dropping free **kind** (and challenge **slot**) made the union enumerable (~1855 with
+shares). The hard **mask** leaves cells that are legal **this** step (usually
+tens–hundreds); off-menu regions stay False. Old “hundreds of thousands / millions”
+figures were MultiDiscrete factor-products or dump archaeology — not this gym width.
 
-Policy job = stock MaskablePPO: look at that set, pick one index, resolve → submit id.
+Policy job = stock MaskablePPO: look at the masked set, pick one index, resolve → id.
 
 ## Glossary
 
 | Term | Meaning |
 |------|---------|
 | **Gym / Gymnasium** | The Python RL env wrapper (`GridironEnv`). Speaks the Stable-Baselines3 API: each step has an observation and an **action**. |
-| **Gym action** | The number (or vector) the **policy outputs** and the env consumes on `step(action)`. Not a Blood Bowl rules “action” by itself — it is an index (or indices) we **resolve** into a submit id. |
-| **Action space** | The Gym declaration of what actions are allowed in principle — e.g. `Discrete(1650)` means “integer 0..1649.” MaskablePPO needs this fixed for the env (and usually identical across parallel envs). |
-| **`Discrete(n)`** | One integer action in `0 .. n-1`. Familiar MaskablePPO shape: one softmax over `n` logits + a hard mask. |
-| **`MultiDiscrete(nvec)`** | Several integers at once (one per axis). Easy to misuse as “assemble a move from factors.” We are **not** aiming at that for the live path. |
-| **`nvec`** | The axis widths of a `MultiDiscrete` (e.g. `(10,165,2,…)`). **Sum** of widths ≠ a complete-move catalog size; **product** of a head’s free axes does. |
-| **Head (H1…H8, H1e)** | Which **menu family** is live this step (Kotlin `policyHead`). Chooses **which catalog** applies — not “run several nets in sequence to build one move.” |
-| **Catalog** | That head’s set of **complete moves**, sized as a **cross product** of free axes (H1 = actor×dest = **1650**). Ideal gym space for that step: `Discrete(catalog size)`. Think “enumerate the real moves,” not “bucket of junk factors.” |
-| **Complete move** | One selectable cell in the catalog (e.g. “player 3 → square 41”), not a partial factor. |
-| **Mask** | Per-step bool vector over the action space: legal catalog cells `True`, rest `False`. Policy may only sample `True` indices. |
-| **Resolve** | Map the gym action (catalog index) + live `legalRows` → engine `legalActionId` to POST submit. |
-| **`legalRows` / `legalActionId`** | Harness rows from Kotlin (typed action + head keys). Submit uses the row’s id. |
-| **Partitioned bands** | Compromise: one gym `Discrete(1855)` with **non-overlapping** bands (H1/H1e share geometry; H2/H3 share challenge type; one escape slot). Index meaning is stable per band. Still not true per-head `Discrete(n)`. See [`BACKLOG` S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855). |
-| **True per-head spaces** | Long-term preferred: when H7 is live, action space is `Discrete(13)`; when H1 is live, `Discrete(1650)`. |
-| **Join-score (retired)** | Old path: `Discrete(1024)` = index into a padded legal-row menu + score every row. Deleted in schema 26. |
+| **Gym action** | The integer the **policy outputs** on `step(action)` — a catalog index we **resolve** into a submit id. |
+| **Action space** | Gym declaration of allowed actions — here fixed `Discrete(GYM_CATALOG_N)` for the vec-env. |
+| **`Discrete(n)`** | One integer in `0 .. n-1`. Familiar MaskablePPO: softmax over `n` logits + hard mask. |
+| **`MultiDiscrete(nvec)`** | Several integers at once. Easy to misuse as assemble-a-move. **Not** the live path. |
+| **Menu family (H1…H8, H1e)** | **Organizing term** for the coach-menu variations (open RPA, claim, play/decline, …). IDs stay H1–H8. Kotlin `policyHead` stamps the live family. Not multi-head policy; not sequential decode. Catalog: [`HEADS.md`](HEADS.md). |
+| **Catalog / region** | Complete-move cells for a menu shape (H1 geometry = actor×dest = **1650**). Live gym **unions** regions into one Discrete (shared bands where noted). |
+| **Complete move** | One selectable catalog cell (e.g. “player 3 → square 41”), not a partial factor. |
+| **Mask** | Per-step bool over the full Discrete: legal cells `True`, rest `False` (zeros off-menu regions for sampling). |
+| **Resolve** | Catalog index + live `legalRows` → `legalActionId`. |
+| **`legalRows` / `legalActionId`** | Harness rows from Kotlin (typed action + resolve keys). |
+| **Partitioned bands** | Live layout of the one Discrete: non-overlapping regions; some intentional shares (H1/H1e geometry, H2/H3 type, escape). |
+| **Multi-head (deferred)** | True per-menu action spaces and/or separate policy towers — see [Deferred](#deferred--wont-do-for-now--multi-head). |
+| **Join-score (retired)** | Old `Discrete(1024)` padded legal-row index + score every row. Deleted in schema 26. |
 
 ## Goals
 
 ### The big goal
 
-**At decision time the model picks from one maskable set of complete moves** — same shape
-as a familiar Discrete + hard mask (“which of these legal moves?”), not a multi-step
-factor process (sample actor, then dest, then kind, …).
+**At decision time the model picks from one maskable Discrete of complete moves** —
+“which of these legal moves?” — not a multi-step factor pipeline and **not** a
+multi-head policy architecture (for now).
 
-The gym space should read as **enumerating the real possible moves** for that menu
-(catalog cells), then masking to what the engine says is legal — not a bucket of
-factor junk, not a pad of anonymous row slots.
+Hope: stay on the rails MaskablePPO already handles (one masked catalog → one index).
+Schema ≤15 factor MultiDiscrete and overnight’s shared additive `nvec` failed that —
+they made the model *assemble* a move instead of *select* one.
 
-Hope: put the net back in an environment it already handles (one masked catalog → one
-index) so we stop paying the fuzziness we saw whenever choosing a move was a *pipeline*
-of heads. Schema ≤15 factor MultiDiscrete and overnight’s shared additive `nvec` both
-failed that test — they made the model assemble a move instead of select one.
+### Supporting goals
 
-“Heads” in this directory are **which catalog is live for this menu** (H1 vs H7 vs …),
-not “run several heads in sequence to build one action.” Within a step: **one set →
-mask → pick.** Catalog work and multi-head routing are **two initiatives combined** —
-separable; see [`BACKLOG` S0](BACKLOG.md#s0-complete-move-catalogs-vs-multi-head-routing--two-initiatives-combined).
+1. **Shrink what counts as a move** — drop free KIND; challenge **type** not slot.
+2. **Enumerate complete moves** as cross products of free axes; inventory keeps sizes
+   honest — [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running).
+3. **One fixed gym width** — union menu regions into partitioned bands; hard mask
+   selects the live set. Do not concat factor `nvec`s.
+4. **Board key is always dest**, never full path.
+5. **Collisions are resolve-side** — Kotlin pick-one (S4b); model sees one cell → one id.
 
-### Supporting goals (how we get a tractable set)
+### Working shape — one Discrete
 
-1. **Shrink what counts as a move** — mostly drop KIND from the primary choice; kill
-   **challenge slot** as a model-facing parameter (use challenge **type**). That is what
-   made catalogs small enough to enumerate in one Discrete.
-2. **Size each catalog as a cross product** of that menu’s free axes (H1 = actor × dest =
-   **1650**), then mask to legal — inventory exists so those products stay reasonable.
-   See [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running).
-3. **Disjoint menus get their own catalogs** (play-or-decline, keep/reroll, face order, …)
-   — they never share H1’s move space. Route or swap to the live head; do not concat every
-   specialist into one forever-`nvec`.
-4. **Board key is always dest**, never full path. Engine owns legality; policy resolves to
-   a unique `legalActionId`.
-5. **Collisions are resolve-side, not model-visible** — default **pick-one**: each catalog
-   cell → one submit id (~2.6% of steps hide a twin). Disambig head / widen atom·bonus
-   only if that floor hurts — **low priority**. Not a default multi-step decode.
+| Menu family | Complete-move encoding | Ideal product | Live band Δ |
+|-------------|------------------------|--------------:|------------:|
+| Open RPA / placement (H1) | actor × dest | **1650** | **+1650** (shared w/ H1e takes) |
+| Geometry or escape (H1e) | actor × dest × escape | **3300** | **+1** escape only |
+| Claim (H2) | challenge type | **15** | **+15** (own band — decided; land split) |
+| Replace (H3) | challenge type | **15** | **+15** (own band — decided; land split) |
+| Keep/reroll (H4) | binary | **2** | **+3** (live co-list width — see #6 open) |
+| Do-Over/decline (H5) | binary | **2** | **+2** |
+| Face order (H6) | 3! perms | **6** | **+6** |
+| Play bonus/decline (H7) | 12 types + decline | **13** | **+13** |
+| Ball Guard (H8) | dest (coordinate) | **165** | **+165** |
+| **Live gym (today)** | shared H2/H3 | | **`Discrete(1855)`** |
+| **Target gym (after H2/H3 split)** | | | **`Discrete(1870)`** |
 
-### Working shape (C)
+**Open queue:** [`BACKLOG.md`](BACKLOG.md).
 
-| Live menu | Catalog (product) | Size |
-|-----------|-------------------|-----:|
-| Open RPA / placement (H1) | actor × dest | **1650** |
-| Geometry or escape (H1e) | actor × dest × escape | **3300** |
-| Claim / replace (H2 / H3) | challenge type | **15** |
-| Keep/reroll / Do-Over (H4 / H5) | binary | **2** |
-| Face order (H6) | 3! perms | **6** |
-| Play bonus or decline (H7) | 12 types + decline | **13** |
-| Ball Guard (H8) | dest (coordinate) | **165** |
+### Decisions — single Discrete + mask
 
-**Every deviation / leftover / join-era hangover to revisit:** [`BACKLOG.md`](BACKLOG.md)
-(master checklist — do not leave smells only in `# DEVIATION` comments).
+Accepted (**yes**). Backlog mirrors under Settled / Must as noted.
+
+| # | Decision | Status |
+|---|----------|--------|
+| 1 | Keep partitioned one Discrete + catalog **regions** (menu families H1–H8); not multi-head architecture | **Settled** — live `1855` until #2 lands |
+| 2 | **Split Claim vs Replace** into separate catalog bands (+15 each → gym **1870**) | **Decided** — Must implement ([BACKLOG](BACKLOG.md#action-space--routing)) |
+| 3 | `policyHead` / menu family = harness **metadata** for mask/resolve/debug — not a second policy | **Settled** |
+| 4 | Hard **mask** zeros off-region logits (anti-pollution for sampling) | **Settled** |
+| 5 | Do **not** chase per-family `Discrete(n)` swap / `ModuleDict` towers in this cut | **Settled** → [Deferred](#deferred--wont-do-for-now--multi-head) |
+| 6 | H4 live band width **3** vs ideal **2** (co-list hack); keep separate H4 vs H5 families | **Settled enough** — keep H4≠H5; width-3 stays until a co-list redesign asks |
+| 7 | **Decline is per menu family**, not one shared “Decline” cell reused across regions | **Settled** — H5 decline, H7 decline, H1e escape, … each own catalog slot |
+
+#### #6 — why H4 is width 3 (plain English; accepted for now)
+
+Ideal H4 = **keep | reroll** (2 choices). Ideal H5 = **Do-Over | decline** (2 choices).
+
+Sometimes the engine puts **both** asks on one legal list (e.g. Pinpoint keep/reroll
+**and** a Do-Over row together). Live gym gave H4 a band of **3** slots
+(`0=keep, 1=reroll, 2=Do-Over`) so that co-listed menu could be encoded in one
+family’s band without swapping to H5 mid-mask. H5 still has its own **+2** band for
+Do-Over-only windows.
+
+So: not “H4 has three meanings forever” as product design — it’s a **co-list encoding
+compromise**. **Accepted for now** (keep H4≠H5 families + width-3 hack). Revisit 2+2
+only with an explicit ask.
+
+#### #7 — Decline per space
+
+Do **not** unify every Decline/skip/escape into one Discrete cell. Each menu family that
+needs a “don’t” keeps its own slot (H5 decline, H7 decline index 12, H1e escape, …).
+Same wire atom is fine; catalog identity stays family-local.
+
+
+### Deferred / won’t do for now — multi-head
+
+Parked on purpose. Full tradeoffs also in [`BACKLOG`](BACKLOG.md#deferred--wont-do-for-now--multi-head).
+
+| Idea | Why it was attractive | Why deferred |
+|------|----------------------|--------------|
+| True per-menu `Discrete(n)` (H7=`13`, H1=`1650`, …) | Index meaning = only that menu; no idle bands | SB3 vec-env wants one fixed space; swap/wrapper cost; **one Discrete+mask already works** |
+| Separate neural towers / `ModuleDict` | No shared Linear cross-talk across menus | More wiring, ONNX seats, checkpoint versioning; mask already blocks sampling pollution |
+| “Multi-head” as the product name | Matched inventory carving (H1…H8) | Conflates **catalog regions** with **assemble-a-move heads** (≤15 failure mode) |
+| Combining catalog + multi-head as one initiative | Bands fell out of the inventory | Catalog alone was the win; routing specialization is optional packaging ([old S0](BACKLOG.md#s0-complete-move-catalogs-vs-multi-head-routing--deferred)) |
+
+**Reopen multi-head only if** eval shows hard-mask + one Linear is not enough isolation
+(e.g. systematic cross-band logit interference) **or** vec-env/ONNX story for space
+swap becomes cheap. Explicit ask — do not quietly revive.
 
 ### Schema versioning
 
-**Do not bump `schemaVersion` again until this implementation is ready to test** — per-menu
-complete-move catalogs (partitioned bands / true per-head spaces), not concat-`nvec`.
+**Do not bump `schemaVersion` again until this implementation is ready to test** — one
+complete-move Discrete + mask (partitioned bands), not concat-`nvec` / multi-head swap.
 Schema **26** already landed typed `legalRows` / join-score delete; treat further contract
 churn as **same-line iteration** until a train/eval path you trust, then bump once.
 
@@ -108,8 +171,8 @@ churn as **same-line iteration** until a train/eval path you trust, then bump on
 
 | Doc | Organizes by |
 |-----|----------------|
-| **[`BACKLOG.md`](BACKLOG.md)** | **Must revisit** vs **settled for now** (tradeoffs to reopen) + leftover inventory |
-| This file | Product direction (future PPO strategy home) + progress + [per-move metadata](#per-move-metadata-without-growing-head-width) + [evaluation](#plan-evaluation--tradeoffs--pitfalls) + delete addendum |
+| **[`BACKLOG.md`](BACKLOG.md)** | Must / settled / **deferred multi-head** + leftover inventory |
+| This file | Product direction (**one Discrete + mask**; future PPO strategy home) + progress + metadata + evaluation |
 | [`../PPO_STRATEGY.md`](../PPO_STRATEGY.md) | Live policy + learning contract — merge into this plan when ready |
 | [`HEADS.md`](HEADS.md) | Head catalog + natural size scoreboard |
 | [`action-type-menu.md`](action-type-menu.md) | **ActionType / menu** landed vs leftover todos |
@@ -125,8 +188,8 @@ Engine / wire checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35; heads vs
 
 Settled head families — **schema 26 typed path landed** (Kotlin `AiPolicyHead` +
 resolve keys on `legalRows`). Join-score Discrete(1024) / packed `legalMoves` deleted.
-**Gym:** `Discrete(1855)` with **partitioned bands** — Kotlin picks the live head; mask
-exposes that head’s band only. H1/H1e share geometry; H2/H3 share challenge type; one
+**Gym:** one `Discrete(1855)` with **partitioned regions** — Kotlin stamps menu family; mask
+exposes that region only. Multi-head architecture deferred. H1/H1e share geometry; H2/H3 share challenge type; one
 shared escape slot. Open leftovers: [`BACKLOG.md`](BACKLOG.md).
 
 **H1e:** sibling head; **shares** H1’s geometry band for takes + shared escape slot.
