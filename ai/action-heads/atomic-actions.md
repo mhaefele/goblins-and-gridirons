@@ -5,7 +5,7 @@ Policy-facing catalog: many wire kinds → one **atomic application**. Kotlin so
 | Layer | What it is | Example |
 |-------|------------|---------|
 | **Atomic application** | Real verb / don’t | **throw**, **mark**, **decline** |
-| **Wire kind** | `AiLegalKind` / `LegalAction` subtype | `throw`, `quickReleaseThrow`, `skip`, `continueBlock` |
+| **Wire kind** | `AiLegalKind` / `LegalAction` subtype | `throw`, `skip`, `declineBonus` |
 | **Legal action** | Wire kind **+ context** | `throw` by #3 to (5,8) |
 
 ---
@@ -18,7 +18,7 @@ Policy-facing catalog: many wire kinds → one **atomic application**. Kotlin so
 | **mark** | `mark` | Open RPA, Cut Off free Mark, shove, … |
 | **sidestep** | `sidestep` | Open RPA, Slip Away, Dance Step, … |
 | **block** | `block` | Open RPA, Relentless/Charge/Momentum free Block, … |
-| **throw** | `throw`, `quickReleaseThrow` | Same application; QR = context. **Target:** one wire kind `throw` ([action-type-menu.md](action-type-menu.md)) |
+| **throw** | `throw` | Open RPA, Pass on the Run, Quick Release (QR = pending/context only) |
 | **standUp** | `standUp` | Open RPA, Rally, Undying, … |
 | **reserves** | `reserves` | Open RPA, placement, ER |
 | **declareRun** | `declareRun` | Same `ActionType.RUN` today; dest meaning ≠ path run |
@@ -31,12 +31,12 @@ Policy-facing catalog: many wire kinds → one **atomic application**. Kotlin so
 
 ## Don’t-atom: **decline**
 
-| Wire kind (today) | Context |
-|-------------------|---------|
-| `skip` | Free-grant / continue-path |
-| `declineBonus` | Card / Do-Over |
-| `continueBlock` | QR — misnamed; target declines free throw → shared Decline ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)) |
-| `keepOffer` | Held keep; after AI2.34 → Decline (no boolean) |
+| Wire kind (live) | Context |
+|------------------|---------|
+| `skip` | Free-grant / continue-path / QR take-the-block / ability keep |
+| `declineBonus` | Card / Do-Over decline |
+
+Both use `ActionType.DECLINE` → `AtomicAction.DECLINE`. Former `continueBlock` / keep-boolean / `keepOffer` are gone from the live wire ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
 
 `cancelThrowTeammate`: human until undo, then delete ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)). Non-human: never ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)).
 

@@ -6,20 +6,27 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 
 ---
 
-## Definitely doing
+## Landed (feeds H1 / H1e)
 
 | Item | Notes |
 |------|--------|
-| **`AtomicAction`** | Shared Kotlin many→1 from `ActionType` (PlayBonus → one atom, Throw incl. QR, Decline, …). Docs: [`atomic-actions.md`](atomic-actions.md) |
-| **One don’t ActionType** | `skip` / `declineBonus` / `continueBlock` / keep-offer → shared **Decline** |
-| **`ContinueBlock` → Decline** | QR chooser is the **block target** declining a free throw |
-| **Reroll — no boolean** | Spend-reroll vs Decline (keep) as distinct rows/types |
-| **TT ActionTypes** | Split: `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE` (landing / one-shot) |
-| **Grant → Dance-Step menus** | Cut Off → `mark`+`skip`; Slip Away → `sidestep`+`skip`; Momentum alone / All-In alone → `block`+`skip`; both offered → card context on Block rows |
-| **GUI facade** | No → skip; Yes → show geometry from the same list |
-| **Merge wire `quickReleaseThrow` into `throw`** | One LegalAction / wire kind; QR only as pending/context (who may throw, HANDLE_QUICK_RELEASE). Atomic **throw** already unifies |
+| **`AtomicAction`** | Shared Kotlin many→1 from `ActionType`. Docs: [`atomic-actions.md`](atomic-actions.md) |
+| **One don’t ActionType** | `skip` / `declineBonus` / former continueBlock+keep → **`DECLINE`** |
+| **QR → Decline + `throw`** | Target declines free throw with Decline; wire kind is `throw` (no `quickReleaseThrow` / `continueBlock`) |
+| **Reroll — no boolean** | Spend = `choose*Reroll`; keep = Decline row |
+| **TT ActionTypes** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE` (landing / future one-shot) |
+| **Grant → Dance-Step menus** | Cut Off / Slip Away / Momentum / All-In → geometry + Decline; GUI still sniffs for facade copy |
+| **GUI copy restore** | Menu-aware “Take the block” / “Keep …” until [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) cue lands |
 
-BACKLOG (not duplicated above): [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) cancel TT once undo exists; [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) explicit GUI offer cue; [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) consumer menus. One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) H1 pick-one.
+## Leftover todos (same track — not head implementation)
+
+| Todo | BACKLOG |
+|------|---------|
+| Explicit menu / offer cue; stop kind-sniff / prefer ActionType | [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| Remove `cancelThrowTeammate` once undo exists | [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) |
+| Non-human one-shot TT on open RPA | [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) |
+
+One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) H1 pick-one. Head **masks/resolve** → [`PLAN.md`](PLAN.md) / [`HEADS.md`](HEADS.md).
 
 ---
 

@@ -22,8 +22,8 @@ Engine still owns legality; policy outputs resolve to a unique `legalActionId` f
 
 | Doc | Organizes by |
 |-----|----------------|
-| This file | Product direction + heads / multi-head **committed vs later** |
-| [`action-type-menu.md`](action-type-menu.md) | **ActionType / menu** definitely doing + later (AtomicAction, Decline, TT, grants) |
+| This file | Product direction + heads / multi-head **committed vs later** + progress + [per-move metadata](#per-move-metadata-without-growing-head-width) |
+| [`action-type-menu.md`](action-type-menu.md) | **ActionType / menu** landed vs leftover todos |
 | [`HEADS.md`](HEADS.md) | Head catalog + size scoreboard |
 | [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
@@ -33,24 +33,40 @@ Engine checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35 (same work as [`
 
 ---
 
+## Progress (settled heads)
+
+We have settled on **two** head families so far: **H1** (open RPA / placement) and **H1e** (geometry + escape). Neither is implemented in the policy yet — the ActionType/menu work below is **engine + wire prep** so those heads can mask/resolve against an honest live menu.
+
+| Settled head | Handled (engine/wire) | Still open for that head |
+|--------------|----------------------|---------------------------|
+| **H1** | Live open-RPA kinds already actor→dest; TT ActionTypes split (`THROW_TEAMMATE_SELECT` / `THROW_TEAMMATE`); collision inventory for pick-one | Implement H1 masks + resolve; pick-one rule for the four collision signatures; [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) non-human one-shot TT on open RPA (then extend pick-one); learned disambig later |
+| **H1e** | `AtomicAction`; shared **Decline**; QR wire = `throw` + Decline (no `quickReleaseThrow` / `continueBlock`); grants Dance-Step (`mark`/`sidestep`/`block` + Decline); reroll spend vs Decline keep | Implement H1e masks + escape axis; [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) explicit GUI/menu cue (stop sniffing kinds); [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) cancel-TT → undo |
+
+**Not settled yet** (still “later / open”): Ball Guard, challenge type, keep-reroll / Do-Over / face-order specialists, route-vs-pending.
+
+---
+
 ## Definitely doing
 
 ### Heads (docs landed; implement with multi-head)
 
-| Item | Where |
-|------|--------|
-| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1; Ball Guard out | [`HEADS.md`](HEADS.md) |
-| **H1e** sibling: geometry + escape; reuses H1 towers; size +2 | [`HEADS.md`](HEADS.md) |
+| Item | Where | Status |
+|------|--------|--------|
+| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1; Ball Guard out | [`HEADS.md`](HEADS.md) | Sketched — **implement next** with multi-head rewrite |
+| **H1e** sibling: geometry + escape; reuses H1 towers; size +2 | [`HEADS.md`](HEADS.md) | Sketched — wire prep **landed**; implement with H1 |
 
 ### ActionType / menu
 
-Full list: [`action-type-menu.md`](action-type-menu.md) — `AtomicAction`, Decline unify, reroll split, TT ActionTypes, QR wire→`throw`, grant→Dance-Step + GUI facade. Todos only: cancel TT (AI2.34), GUI offer cue (AI2.33), consumer menus (AI2.35). TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md).
+| Status | Work |
+|--------|------|
+| **Landed** | `AtomicAction`; Decline unify; reroll no boolean; TT ActionTypes; QR→`throw`; grant→Dance-Step + GUI facade sniff — [`action-type-menu.md`](action-type-menu.md) |
+| **Leftover todos** | Cancel TT once undo (AI2.34); explicit menu cue + drop kind-sniff (AI2.33); non-human one-shot TT menus (AI2.35). TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) |
 
 ### Multi-head rewrite (after / with the above)
 
 | Item | Notes |
 |------|--------|
-| Implement H1 / H1e masks + resolve | |
+| Implement H1 / H1e masks + resolve | Primary remaining product work for settled heads |
 | Delete join-score / Discrete-1024 path | [Addendum](#addendum-branch-salvage--delete-after-this-lands) |
 
 ---
@@ -71,8 +87,44 @@ Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#lat
 
 - **Dest is always the board key** — never full path. Engine `LegalAction` may carry a path; heads choose dest and resolve to a legal row.
 - Card windows use **card type**, never hand slot; challenge wire slot is not the natural decision.
-- Atomic **decline** unifies skip / declineBonus / continueBlock ([`action-type-menu.md`](action-type-menu.md)); wire may still differ until that lands.
+- Atomic **decline** unifies skip / declineBonus / former continueBlock+keep — live wire is `skip` / `declineBonus` with `ActionType.DECLINE` ([`action-type-menu.md`](action-type-menu.md)).
 - Shape inventories describe the **whole menu** (e.g. geometry dests + don’t together).
+
+---
+
+## Per-move metadata (without growing head width)
+
+H1 / H1e choose **where / whether** (`actor` → `dest` [→ escape]). A lot of what the coach “sees” on a legal row is not another free choice axis — it’s **annotation** on that row: spends Sprint, picks up the ball, may claim a challenge, throw check band, block dice count, soft-mask, …
+
+**Do not** turn those into extra Discrete heads by default (e.g. a “bonus play” head of width ~20). That multiplies logits and invites the policy to *emit* card identity instead of *reading* it. Prefer **reference tables on the obs** that stay aligned with the live legal set.
+
+### Preferred shape
+
+| Piece | Role |
+|-------|------|
+| **Head axes** | Only free decisions: actor, dest, escape, later disambig / specialists |
+| **Legal-row (or legal-id) sidecar** | Dense / small categorical features **per live legal row**, same order (or keyed by `legalActionId`) as resolve uses |
+| **Board / hand / tableau obs** | Facts already true of the world (ball cells, hand emb) — don’t duplicate blindly; row meta carries what the **choice** implies |
+
+Examples that belong on the **sidecar**, not as new head width:
+
+- `requiredBonusCard` / attached bonus (geometry twin or grant spend)
+- `ballEncounter` / pickup vs bounce (beyond “dest has ball”)
+- Potential challenge claims / certainty
+- Throw check needed / success chance; block dice count
+- Soft-mask bit (exposure — still ≠ reward)
+
+The net can **attend or gather** row meta for the masked `(actor, dest[, …])` candidates (or for the resolved row at train time). Head size stays ~177 until we deliberately add a disambig / specialist.
+
+### When metadata is not enough
+
+If two live rows share `(actor, dest)` but differ only by annotation (Weave vs Sprint Run; bare Mark vs Mark+Press), pick-one / a later **disambig** head is the product fix — the sidecar still feeds that head so it isn’t guessing from board alone. See [`HEADS.md`](HEADS.md) H1 collisions.
+
+### Relation to older packs / backlog
+
+Today’s join-score **legal-row int matrix** already packs several of these columns ([`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md)). Multi-head rewrite should **keep the idea** (per-move facts next to the menu) while dropping row-index-as-action. Prefer typed / named fields at the harness boundary ([AI2.32](../BACKLOG.md#ai232--reinvestigate-kotlinpython-legal-row-pack)); board-only affordance stuffing stays an [AI2.8](../BACKLOG.md#ai28--evaluate-obs-enrichment-vs-truncated-legals) evaluation, not a substitute for row meta.
+
+**Open design knobs (not decided):** pad-N table vs sparse id→feature map; whether value sees all rows or only the chosen one; how ONNX seats bind the same sidecar without reintroducing join-score.
 
 ---
 

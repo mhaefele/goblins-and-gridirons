@@ -38,7 +38,7 @@ When adding a head: append a row, update **Running total**. If it reuses H1’s 
 
 ### H1 — Regular player action
 
-**Status:** sketched · not implemented  
+**Status:** sketched · **not implemented** (engine menus already actor→dest; ActionType/TT split landed)  
 **Size:** **175** (actor 10 + dest 165) — **final for now** (no learned disambig head)
 
 **Owns menus:**
@@ -72,7 +72,7 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 | **Run + Weave** vs **Run + Sprint** | Same verb; Weave vs Sprint geometry modifiers | 17 320 |
 | **Run + Sprint** vs **Mark + Press** | Sprint-tagged Run vs Press-tagged Mark on same dest | 10 |
 
-A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later.
+A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s 175 — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
 
 **When [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) lands:** non-human one-shot `THROW_TEAMMATE` on open RPA can share `(actor, dest)` with run/mark/…. Extend pick-one (or a later disambig) to those groups — not an ActionType/menu-plan item.
 
@@ -119,18 +119,18 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 
 ### H1e — Geometry or escape
 
-**Status:** sketched · not implemented  
+**Status:** sketched · **not implemented** — wire prep **landed** (Decline, Dance-Step grants, QR→`throw`; see [`PLAN.md`](PLAN.md) progress)  
 **Size:** **2** (escape only) · **reuses H1** actor **10** + dest **165** (add **0** to scoreboard)  
 **Relation:** **Sibling of H1** — same actor/dest towers; **not** the open-RPA menu. H1 is off in these windows.
 
 **Framing:** see [`atomic-actions.md`](atomic-actions.md).
 
-- **Atomic application** — real verb / don’t (**throw**, **mark**, **decline**, …). Several wire kinds can share one application (`throw`+`quickReleaseThrow` → **throw**; `skip`+`declineBonus`+`continueBlock`+… → **decline**).
-- **Wire kind** — engine subtype (`quickReleaseThrow`, `continueBlock`, …) = application + context for submit.
+- **Atomic application** — real verb / don’t (**throw**, **mark**, **decline**, …). Several wire kinds can share one application (`skip`+`declineBonus` → **decline**; QR throw is plain **`throw`**).
+- **Wire kind** — engine subtype (`throw`, `skip`, …) = application + context for submit.
 - **Legal action** — wire kind **+** richer context (actor, dest/path, bonus, …).
 - A live menu strings applications as contextualized rows. H1e samples that string; policy `take` | `escape` is resolve glue for geometry vs **decline**, not an application of its own.
 
-**Owns menus:** free-grant / interrupt / continue-path geometry+`skip`; Quick Release; optional Undying. **Not** TT landing cancel — see below.
+**Owns menus:** free-grant / interrupt / continue-path geometry+Decline (`skip` / `declineBonus`); Quick Release (`throw` + Decline); optional Undying. **Not** TT landing cancel — see below.
 
 **Pending / shape refs:** [B3](inventory-by-pending.md#b3-offerundying-pre_turn--player_abilities), [C4](inventory-by-pending.md#c-turn-start--pre-turn--after-third-card-offers), [E1](inventory-by-pending.md#e-runcontinuation-input-stages) / E4 / E5*, [F2](inventory-by-pending.md#f-markcontinuation-input-stages) / F3* / F5, [I1](inventory-by-pending.md#i-blockcontinuation-input-stages) / I7 / I8*; [shape §4](inventory-by-shape.md#4-geometry-or-skip-free-grant--interrupt--continue-path), [§11](inventory-by-shape.md#11-quick-release-short-throw--hand-off-dests-or-continue-block). TT landing [J1](inventory-by-pending.md#j1-awaiting_landing) / [§12](inventory-by-shape.md#12-throw-teammate-landing-ai-dest-only) reuses dest towers but is **take-only** for AI (no cancel).
 
@@ -142,16 +142,16 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 | **mark** | `mark` | Cut Off free Mark (E4); shove follow-up (I7) |
 | **sidestep** | `sidestep` | Slip Away (F2); Dance Step (C4) |
 | **block** | `block` | Relentless / Charge (F3a/b, I8a); mark-bonus free Block (F5) |
-| **throw** | `throw`, `quickReleaseThrow` | Pass on the Run (E5a); Quick Release (I1) — same application, QR = context. Wire merge → one `throw`: [`action-type-menu.md`](action-type-menu.md) |
+| **throw** | `throw` | Pass on the Run (E5a); Quick Release (I1) — same wire kind; QR = pending/context only |
 | **standUp** | `standUp` | Rally (E5c, F3c, I8c); Undying (B3) |
 | **throwTeammate** | `throwTeammate` | Interim: J1 landing dests only for AI. **Target ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** non-human one-shot on open RPA (H1), not a select→land chain |
 
-**Don’t on the wire** — all atomic **decline** (see [atomic-actions.md](atomic-actions.md#dont-atom-decline)):
+**Don’t on the wire** — atomic **decline** (`ActionType.DECLINE`; see [atomic-actions.md](atomic-actions.md#dont-atom-decline)):
 
 | Wire kind | Pending flavor |
 |-----------|----------------|
-| `skip` | §4-style grants / continue + optional Undying |
-| `continueBlock` | I1 QR — target declines free throw ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) → shared Decline) |
+| `skip` | §4-style grants / continue + optional Undying; QR take-the-block; ability keep |
+| `declineBonus` | Card / Do-Over decline (same atom) |
 
 **`cancelThrowTeammate`:** omit for non-human; remove after undo ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
 

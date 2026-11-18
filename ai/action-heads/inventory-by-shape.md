@@ -173,20 +173,20 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 11. Quick Release: short throw / hand-off dests or decline
 
-**Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (escape → don’t-atom; today `continueBlock`)
+**Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (escape → don’t-atom **decline**)
 
 **Ask:** as the **block target**, take a free Quick Release pass, or **decline** (block resumes). Not the blocker “continuing” anything.
 
-**Kinds in the menu:**
+**Kinds in the menu** (landed wire):
 
 | Wire kind | Atomic application | What it is |
 |-----------|-------------------|------------|
-| `quickReleaseThrow` | **throw** | Free Short Throw **or** Hand-off in range (QR context). |
-| `continueBlock` | **decline** | Misnamed don’t — [atomic-actions.md](atomic-actions.md#dont-atom-decline); [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) → shared Decline |
+| `throw` | **throw** | Free Short Throw **or** Hand-off in range (QR = pending/context). |
+| `skip` | **decline** | Take the block — `ActionType.DECLINE` |
 
 **Pending:** I1.
 
-**Natural params:** receiver dest among `quickReleaseThrow` rows, **or** decline.
+**Natural params:** receiver dest among QR `throw` rows, **or** decline.
 
 ---
 
@@ -214,5 +214,5 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | 8 Do-Over or decline | **Specialist** binary (or share “spend card / decline” with §5 if grouped later) |
 | 9 Face order | **Specialist** permutation |
 | 10 Challenge | **Specialist** challenge type |
-| 11 Dest + unary escape (QR) | **H1e** (don’t = **decline**; drop `continueBlock` name per AI2.34) |
+| 11 Dest + unary escape (QR) | **H1e** (don’t = **decline**; live `throw` + `skip`) |
 | 12 TT landing | Interim dest-only for AI; **AI2.35** → non-human one-shot on H1 |
