@@ -63,7 +63,7 @@ export interface paths {
         put?: never;
         /**
          * Create and start a match
-         * @description No body. Defaults: random distinct teams, agent seat HOME = TRAINER, AWAY = LOOKAHEAD computer. Returns when it is your seat's turn.
+         * @description No body. Defaults: random distinct teams, agent seat HOME = HARNESS, AWAY = LOOKAHEAD computer. Returns when it is your seat's turn.
          */
         post: operations["createMatch"];
         delete?: never;
@@ -427,9 +427,9 @@ export interface components {
             awayTeamId?: components["schemas"]["TeamCatalogId"];
             pitchDefinitionId?: components["schemas"]["PitchDefinitionId"];
             /** @enum {string} */
-            homeControlledBy?: "HUMAN" | "COMPUTER" | "TRAINER";
+            homeControlledBy?: "HUMAN" | "COMPUTER" | "HARNESS";
             /** @enum {string} */
-            awayControlledBy?: "HUMAN" | "COMPUTER" | "TRAINER";
+            awayControlledBy?: "HUMAN" | "COMPUTER" | "HARNESS";
             /** @enum {string} */
             computerOpponent?: "LOOKAHEAD" | "HEURISTIC" | "ONNX";
             onnxProfile?: string | null;
@@ -520,12 +520,12 @@ export interface components {
              * @description Who submits actions for HOME — human client or in-process computer.
              * @enum {string}
              */
-            homeControlledBy?: "HUMAN" | "COMPUTER" | "TRAINER";
+            homeControlledBy?: "HUMAN" | "COMPUTER" | "HARNESS";
             /**
              * @description Who submits actions for AWAY — human client or in-process computer.
              * @enum {string}
              */
-            awayControlledBy?: "HUMAN" | "COMPUTER" | "TRAINER";
+            awayControlledBy?: "HUMAN" | "COMPUTER" | "HARNESS";
             result?: components["schemas"]["MatchResultDto"] | null;
             /** @description Public active challenge slots and deck/discard counts. */
             challenges?: components["schemas"]["ChallengeTableauDto"];
@@ -594,7 +594,7 @@ export interface components {
             playerId?: components["schemas"]["PlayerId"];
             playerAt?: components["schemas"]["Coordinate"] | null;
             /** @enum {string} */
-            actionType?: "RUN" | "MARK" | "THROW" | "THROW_TEAMMATE" | "BLOCK" | "FOUL" | "SIDESTEP" | "STAND_UP" | "RESERVES" | "SKIP" | "CANCEL_THROW_TEAMMATE" | "CHOOSE_BLOCK_REROLL" | "CHOOSE_BLOCK_FACE_ORDER" | "CHOOSE_THROW_REROLL" | "ADJUST_THROW_BY_DO_OVER" | "ADJUST_BLOCK_BY_DO_OVER" | "ADJUST_ARMOUR_BY_DO_OVER" | "PLACE_LOOSE_BALL" | "CONTINUE_BLOCK" | "QUICK_RELEASE_THROW" | "PLAY_GANG_UP" | "PLAY_HOLD_THE_LINE" | "PLAY_EXTRA_EFFORT" | "PLAY_MOMENTUM" | "PLAY_ALL_IN_TACKLE" | "PLAY_SLIP_AWAY" | "PLAY_CUT_OFF" | "PLAY_STICK_CLOSE" | "PLAY_BACK_ON_YOUR_FEET" | "PLAY_FRESH_LEGS" | "PLAY_BRACE" | "PLAY_UNDERDOG" | "PLAY_SPIKED_GAUNTLETS" | "PLAY_DEAD_EYE" | "PLAY_HAIL_MARY" | "PLAY_SPRINT" | "CLAIM_CHALLENGE" | "REPLACE_CHALLENGE";
+            actionType?: "RUN" | "MARK" | "THROW" | "THROW_TEAMMATE_SELECT" | "THROW_TEAMMATE" | "BLOCK" | "FOUL" | "SIDESTEP" | "STAND_UP" | "RESERVES" | "DECLINE" | "CANCEL_THROW_TEAMMATE" | "CHOOSE_BLOCK_REROLL" | "CHOOSE_BLOCK_FACE_ORDER" | "CHOOSE_THROW_REROLL" | "ADJUST_THROW_BY_DO_OVER" | "ADJUST_BLOCK_BY_DO_OVER" | "ADJUST_ARMOUR_BY_DO_OVER" | "PLACE_LOOSE_BALL" | "PLAY_GANG_UP" | "PLAY_HOLD_THE_LINE" | "PLAY_EXTRA_EFFORT" | "PLAY_STICK_CLOSE" | "PLAY_BACK_ON_YOUR_FEET" | "PLAY_FRESH_LEGS" | "PLAY_BRACE" | "PLAY_UNDERDOG" | "PLAY_SPIKED_GAUNTLETS" | "PLAY_DEAD_EYE" | "PLAY_HAIL_MARY" | "PLAY_SPRINT" | "CLAIM_CHALLENGE" | "REPLACE_CHALLENGE";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -608,7 +608,7 @@ export interface components {
             playerId?: components["schemas"]["PlayerId"];
             playerAt?: components["schemas"]["Coordinate"] | null;
             /** @enum {string} */
-            actionType?: "RUN" | "MARK" | "THROW" | "THROW_TEAMMATE" | "BLOCK" | "FOUL" | "SIDESTEP" | "STAND_UP" | "RESERVES" | "SKIP" | "CANCEL_THROW_TEAMMATE" | "CHOOSE_BLOCK_REROLL" | "CHOOSE_BLOCK_FACE_ORDER" | "CHOOSE_THROW_REROLL" | "ADJUST_THROW_BY_DO_OVER" | "ADJUST_BLOCK_BY_DO_OVER" | "ADJUST_ARMOUR_BY_DO_OVER" | "PLACE_LOOSE_BALL" | "CONTINUE_BLOCK" | "QUICK_RELEASE_THROW" | "PLAY_GANG_UP" | "PLAY_HOLD_THE_LINE" | "PLAY_EXTRA_EFFORT" | "PLAY_MOMENTUM" | "PLAY_ALL_IN_TACKLE" | "PLAY_SLIP_AWAY" | "PLAY_CUT_OFF" | "PLAY_STICK_CLOSE" | "PLAY_BACK_ON_YOUR_FEET" | "PLAY_FRESH_LEGS" | "PLAY_BRACE" | "PLAY_UNDERDOG" | "PLAY_SPIKED_GAUNTLETS" | "PLAY_DEAD_EYE" | "PLAY_HAIL_MARY" | "PLAY_SPRINT" | "CLAIM_CHALLENGE" | "REPLACE_CHALLENGE";
+            actionType?: "RUN" | "MARK" | "THROW" | "THROW_TEAMMATE_SELECT" | "THROW_TEAMMATE" | "BLOCK" | "FOUL" | "SIDESTEP" | "STAND_UP" | "RESERVES" | "DECLINE" | "CANCEL_THROW_TEAMMATE" | "CHOOSE_BLOCK_REROLL" | "CHOOSE_BLOCK_FACE_ORDER" | "CHOOSE_THROW_REROLL" | "ADJUST_THROW_BY_DO_OVER" | "ADJUST_BLOCK_BY_DO_OVER" | "ADJUST_ARMOUR_BY_DO_OVER" | "PLACE_LOOSE_BALL" | "PLAY_GANG_UP" | "PLAY_HOLD_THE_LINE" | "PLAY_EXTRA_EFFORT" | "PLAY_STICK_CLOSE" | "PLAY_BACK_ON_YOUR_FEET" | "PLAY_FRESH_LEGS" | "PLAY_BRACE" | "PLAY_UNDERDOG" | "PLAY_SPIKED_GAUNTLETS" | "PLAY_DEAD_EYE" | "PLAY_HAIL_MARY" | "PLAY_SPRINT" | "CLAIM_CHALLENGE" | "REPLACE_CHALLENGE";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1079,8 +1079,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1094,8 +1097,11 @@ export interface components {
             assisted?: boolean;
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1113,8 +1119,11 @@ export interface components {
             obstructed?: boolean;
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1125,6 +1134,8 @@ export interface components {
         Block: {
             playerId?: components["schemas"]["PlayerId"];
             destination?: components["schemas"]["Coordinate"];
+            /** Format: int32 */
+            blockDiceCount?: number;
             /** @enum {string|null} */
             requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
             targetCoordinate?: components["schemas"]["Coordinate"];
@@ -1183,7 +1194,6 @@ export interface components {
             destination?: components["schemas"]["Coordinate"];
             faces?: ("SMASH" | "FLATTEN" | "SHOVE" | "TACKLE" | "MISS")[];
             assisted?: boolean;
-            reroll?: boolean;
             /** @enum {string|null} */
             requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
             /**
@@ -1200,7 +1210,6 @@ export interface components {
             /** @enum {string} */
             range?: "HAND_OFF" | "SHORT" | "LONG";
             obstructed?: boolean;
-            reroll?: boolean;
             /** @enum {string|null} */
             requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
             /**
@@ -1224,18 +1233,6 @@ export interface components {
              * @enum {string}
              */
             kind: "claimChallenge";
-        };
-        ContinueBlock: {
-            playerId?: components["schemas"]["PlayerId"];
-            destination?: components["schemas"]["Coordinate"];
-            targetCoordinate?: components["schemas"]["Coordinate"];
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "continueBlock";
         };
         DeclareRun: {
             playerId?: components["schemas"]["PlayerId"];
@@ -1300,7 +1297,7 @@ export interface components {
             /** @description Board, scores, turn clock, and your hidden bonus hand (`agentSeat`). Player positions are in `pieces`; event cursor is `lastEventId`. */
             snapshot?: components["schemas"]["IntegrationMatchSnapshotDto"];
             /** @description Legal moves for whoever must act now. Each row includes an `id` — POST that string to `…/play`. */
-            legalActions?: (components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["Block"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["ContinueBlock"] | components["schemas"]["DeclareRun"] | components["schemas"]["DeclineBonus"] | components["schemas"]["Foul"] | components["schemas"]["Mark"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["PlayAllInTackle"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayCutOff"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlayMomentum"] | components["schemas"]["PlaySlipAway"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlaySprint"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["QuickReleaseThrow"] | components["schemas"]["ReplaceChallenge"] | components["schemas"]["Reserves"] | components["schemas"]["Run"] | components["schemas"]["Sidestep"] | components["schemas"]["Skip"] | components["schemas"]["StandUp"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["ThrowTeammateSelect"])[];
+            legalActions?: (components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["Block"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["DeclareRun"] | components["schemas"]["DeclineBonus"] | components["schemas"]["Foul"] | components["schemas"]["Mark"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlaySprint"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["ReplaceChallenge"] | components["schemas"]["Reserves"] | components["schemas"]["Run"] | components["schemas"]["Sidestep"] | components["schemas"]["Skip"] | components["schemas"]["StandUp"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["ThrowTeammateSelect"])[];
             /**
              * @description Seat that must submit next (`HOME` or `AWAY`). Null when the match is over.
              * @enum {string|null}
@@ -1310,7 +1307,7 @@ export interface components {
             /** @description Resolution log from `play` only — domain events appended since before your pick. Empty on `GET …/state`. */
             events?: components["schemas"]["StoredDomainEvent"][];
         };
-        LegalAction: components["schemas"]["Run"] | components["schemas"]["Mark"] | components["schemas"]["Sidestep"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammateSelect"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["Block"] | components["schemas"]["Foul"] | components["schemas"]["StandUp"] | components["schemas"]["Reserves"] | components["schemas"]["Skip"] | components["schemas"]["DeclineBonus"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["ContinueBlock"] | components["schemas"]["QuickReleaseThrow"] | components["schemas"]["DeclareRun"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayMomentum"] | components["schemas"]["PlayAllInTackle"] | components["schemas"]["PlaySlipAway"] | components["schemas"]["PlayCutOff"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlaySprint"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["ReplaceChallenge"];
+        LegalAction: components["schemas"]["Run"] | components["schemas"]["Mark"] | components["schemas"]["Sidestep"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammateSelect"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["Block"] | components["schemas"]["Foul"] | components["schemas"]["StandUp"] | components["schemas"]["Reserves"] | components["schemas"]["Skip"] | components["schemas"]["DeclineBonus"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["DeclareRun"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlaySprint"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["ReplaceChallenge"];
         Mark: {
             playerId?: components["schemas"]["PlayerId"];
             path?: components["schemas"]["Coordinate"][];
@@ -1341,24 +1338,15 @@ export interface components {
              */
             kind: "placeLooseBall";
         };
-        PlayAllInTackle: {
-            /** @enum {string} */
-            bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "playAllInTackle";
-        };
         PlayBackOnYourFeet: {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1369,32 +1357,26 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "playBrace";
         };
-        PlayCutOff: {
-            /** @enum {string} */
-            bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "playCutOff";
-        };
         PlayDeadEye: {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1405,8 +1387,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1417,8 +1402,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1429,8 +1417,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1441,8 +1432,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1453,44 +1447,26 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "playHoldTheLine";
         };
-        PlayMomentum: {
-            /** @enum {string} */
-            bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "playMomentum";
-        };
-        PlaySlipAway: {
-            /** @enum {string} */
-            bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
-            description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "playSlipAway";
-        };
         PlaySpikedGauntlets: {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1501,8 +1477,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1513,8 +1492,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1525,8 +1507,11 @@ export interface components {
             /** @enum {string} */
             bonusPlay?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             description?: string;
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
+            /**
+             * @description Same card as bonusPlay — shared LegalAction spend column.
+             * @enum {string}
+             */
+            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1552,18 +1537,6 @@ export interface components {
              * @enum {string}
              */
             certainty?: "CERTAIN" | "POTENTIAL";
-        };
-        QuickReleaseThrow: {
-            playerId?: components["schemas"]["PlayerId"];
-            target?: components["schemas"]["ThrowTarget"];
-            targetCoordinate?: components["schemas"]["Coordinate"];
-            /** @enum {string|null} */
-            requiredBonusCard?: "Stick Close" | "Slip Away" | "Fresh Legs" | "Weave" | "Do-Over" | "Hail Mary Pass" | "Extra Effort" | "Ice Cold" | "Momentum" | "Cut Off" | "Sprint" | "Press" | "Back on Your Feet" | "Dead Eye" | "Brace" | "Spiked Gauntlets" | "Underdog" | "All-In Tackle" | "Hold the Line" | "Gang Up" | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "quickReleaseThrow";
         };
         ReplaceChallenge: {
             /** Format: int32 */
@@ -1669,6 +1642,8 @@ export interface components {
             /** @enum {string} */
             range?: "HAND_OFF" | "SHORT" | "LONG";
             obstructed?: boolean;
+            /** Format: int32 */
+            throwCheckNeeded?: number;
         };
         ThrowTeammate: {
             playerId?: components["schemas"]["PlayerId"];
@@ -1703,7 +1678,7 @@ export interface components {
             /** @enum {string} */
             episodeMode: "TRAIN" | "EVAL";
             /** @enum {string} */
-            awayControlledBy: "HUMAN" | "COMPUTER" | "TRAINER";
+            awayControlledBy: "HUMAN" | "COMPUTER" | "HARNESS";
             /** @enum {string} */
             computerOpponent: "LOOKAHEAD" | "HEURISTIC" | "ONNX";
         };
@@ -1713,20 +1688,17 @@ export interface components {
             scenario?: "TD_RUN" | "MARKED_RUN" | "THROW_TO_ENDZONE" | "THROW_CLOSER_RANGE" | "THROW_OPEN_RECEIVER" | "LOOSE_BALL_RUN" | "LOOSE_BALL_BOUNCE" | "STRIP_AND_SCORE" | "DENY_TD" | "DENY_LOCK_THEM_DOWN" | "DENY_PICKUP" | "DENY_STRIP_IT" | "DENY_DROP_THEM" | "CHALLENGE_REPLACE" | "ASSISTED_BLOCK" | "HELD_SS_REROLL" | "HELD_PP_REROLL" | "HELD_DO_OVER" | "CLAIM_GRAB_IT" | "CLAIM_HUDDLE_UP" | "CLAIM_PUSH_FORWARD" | "CLAIM_FAN_OUT" | "CLAIM_PLAY_TO_THE_STANDS" | "CLAIM_CONNECT" | "CLAIM_STRIP_IT" | "CLAIM_KEEP_RUNNING" | "CLAIM_HOLD_THE_PIT" | "CLAIM_THREAD_THE_NEEDLE" | "CLAIM_ALL_HANDS" | "CLAIM_STAR_TURN" | "CLAIM_DROP_THEM" | "CLAIM_LOCK_THEM_DOWN" | "CLAIM_SEND_THEM_OFF" | "CLAIM_SEND_THEM_OFF_FOUL" | "CLAIM_CLEAN_SWEEP";
             snapshot?: components["schemas"]["MatchSnapshotDto"];
         };
-        Actor: {
-            /** Format: int32 */
-            playerIndex?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "actor";
-        };
         AiCellObs: {
             /** @enum {string} */
             terrain?: "FIELD" | "END_ZONE_HOME" | "END_ZONE_AWAY" | "TRAPDOOR" | "BLOCKED" | "BENCH";
             hasBall?: boolean;
             player?: components["schemas"]["AiCellPlayerObs"] | null;
+            /** Format: int32 */
+            pitchX?: number;
+            /** Format: int32 */
+            pitchY?: number;
+            /** Format: int32 */
+            distToBall?: number;
         };
         AiCellPlayerObs: {
             /** Format: int32 */
@@ -1755,7 +1727,6 @@ export interface components {
             /** Format: int32 */
             points?: number;
         };
-        AiFactor: components["schemas"]["Actor"] | components["schemas"]["BoardTarget"] | components["schemas"]["ChallengeSlot"] | components["schemas"]["AttachedBonus"];
         AiHeldCheckObs: {
             /** @enum {string|null} */
             kind?: "BLOCK_FACES" | "THROW_D6" | "ARMOUR_D6" | null;
@@ -1764,14 +1735,7 @@ export interface components {
             blockFaces?: ("SMASH" | "FLATTEN" | "SHOVE" | "TACKLE" | "MISS")[];
         };
         AiLegalChoiceDto: {
-            /** @enum {string} */
-            kind?: "run" | "mark" | "sidestep" | "throw" | "throwTeammateSelect" | "throwTeammate" | "block" | "foul" | "standUp" | "reserves" | "declineOffer" | "placeLooseBall" | "reroll" | "adjustByDoOver" | "quickReleaseThrow" | "declareRun" | "playGangUp" | "playHoldTheLine" | "playExtraEffort" | "playMomentum" | "playAllInTackle" | "playSlipAway" | "playCutOff" | "playStickClose" | "playBackOnYourFeet" | "playFreshLegs" | "playBrace" | "playUnderdog" | "playSpikedGauntlets" | "playDeadEye" | "playHailMary" | "playSprint" | "claimChallenge" | "replaceChallenge";
-            /** Format: int32 */
-            kindIndex?: number;
-            factors?: (components["schemas"]["Actor"] | components["schemas"]["AttachedBonus"] | components["schemas"]["BoardTarget"] | components["schemas"]["ChallengeSlot"])[];
-            sugarFactors?: (components["schemas"]["Actor"] | components["schemas"]["AttachedBonus"] | components["schemas"]["BoardTarget"] | components["schemas"]["ChallengeSlot"])[];
-            legalActionId?: components["schemas"]["LegalActionId"];
-            potentialChallengeClaims?: components["schemas"]["PotentialChallengeClaim"][];
+            action?: components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["Block"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["DeclareRun"] | components["schemas"]["DeclineBonus"] | components["schemas"]["Foul"] | components["schemas"]["Mark"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlaySprint"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["ReplaceChallenge"] | components["schemas"]["Reserves"] | components["schemas"]["Run"] | components["schemas"]["Sidestep"] | components["schemas"]["Skip"] | components["schemas"]["StandUp"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["ThrowTeammateSelect"];
             passingLegal?: boolean;
             softMaskLegal?: boolean;
         };
@@ -1876,42 +1840,15 @@ export interface components {
             next?: components["schemas"]["AiStepDtoAiNestedObsDto"];
             episodeEnded?: boolean;
         };
-        AttachedBonus: {
-            /** Format: int32 */
-            index?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "attachedBonus";
-        };
-        BoardTarget: {
-            /** Format: int32 */
-            boardIndex?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "boardTarget";
-        };
-        ChallengeSlot: {
-            /** Format: int32 */
-            slot?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "challengeSlot";
-        };
-        HarnessRewardCellDto: {
-            hasBall?: boolean;
-            player?: components["schemas"]["HarnessRewardPlayerDto"] | null;
-        };
-        HarnessRewardPlayerDto: {
+        HarnessPlayerDto: {
+            playerId?: string;
             /** Format: int32 */
             playerIndex?: number;
             /** @enum {string} */
             teamRel?: "US" | "THEM";
+            coordinate?: components["schemas"]["Coordinate"] | null;
+            /** @enum {string} */
+            status?: "STANDING" | "PRONE" | "RESERVES";
         };
         HarnessRewardSnapshotDto: {
             /** Format: int32 */
@@ -1928,7 +1865,8 @@ export interface components {
             challengeCardsUs?: number;
             /** Format: int32 */
             challengeCardsThem?: number;
-            cells?: components["schemas"]["HarnessRewardCellDto"][];
+            players?: components["schemas"]["HarnessPlayerDto"][];
+            ballCoordinate?: components["schemas"]["Coordinate"] | null;
         };
         AiStepDtoAiPackedObsDto: {
             /** Format: int32 */
@@ -2047,6 +1985,7 @@ export interface components {
         };
         ComputerOpponentCatalogDto: {
             opponents?: components["schemas"]["ComputerOpponentOptionDto"][];
+            unavailable?: components["schemas"]["ComputerOpponentUnavailableDto"][];
             /** @enum {string} */
             defaultKind?: "LOOKAHEAD" | "HEURISTIC" | "ONNX";
             defaultOnnxProfile?: string | null;
@@ -2057,6 +1996,12 @@ export interface components {
             onnxProfile?: string | null;
             title?: string;
             description?: string;
+        };
+        ComputerOpponentUnavailableDto: {
+            /** @enum {string} */
+            kind?: "LOOKAHEAD" | "HEURISTIC" | "ONNX";
+            onnxProfile?: string | null;
+            reason?: string;
         };
         TeamCatalogDto: {
             teams?: components["schemas"]["TeamCatalogEntry"][];
@@ -2422,7 +2367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": (components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["Block"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["ContinueBlock"] | components["schemas"]["DeclareRun"] | components["schemas"]["DeclineBonus"] | components["schemas"]["Foul"] | components["schemas"]["Mark"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["PlayAllInTackle"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayCutOff"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlayMomentum"] | components["schemas"]["PlaySlipAway"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlaySprint"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["QuickReleaseThrow"] | components["schemas"]["ReplaceChallenge"] | components["schemas"]["Reserves"] | components["schemas"]["Run"] | components["schemas"]["Sidestep"] | components["schemas"]["Skip"] | components["schemas"]["StandUp"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["ThrowTeammateSelect"])[];
+                    "*/*": (components["schemas"]["AdjustArmourByDoOver"] | components["schemas"]["AdjustBlockByDoOver"] | components["schemas"]["AdjustThrowByDoOver"] | components["schemas"]["Block"] | components["schemas"]["CancelThrowTeammate"] | components["schemas"]["ChooseBlockFaceOrder"] | components["schemas"]["ChooseBlockReroll"] | components["schemas"]["ChooseThrowReroll"] | components["schemas"]["ClaimChallenge"] | components["schemas"]["DeclareRun"] | components["schemas"]["DeclineBonus"] | components["schemas"]["Foul"] | components["schemas"]["Mark"] | components["schemas"]["PlaceLooseBall"] | components["schemas"]["PlayBackOnYourFeet"] | components["schemas"]["PlayBrace"] | components["schemas"]["PlayDeadEye"] | components["schemas"]["PlayExtraEffort"] | components["schemas"]["PlayFreshLegs"] | components["schemas"]["PlayGangUp"] | components["schemas"]["PlayHailMary"] | components["schemas"]["PlayHoldTheLine"] | components["schemas"]["PlaySpikedGauntlets"] | components["schemas"]["PlaySprint"] | components["schemas"]["PlayStickClose"] | components["schemas"]["PlayUnderdog"] | components["schemas"]["ReplaceChallenge"] | components["schemas"]["Reserves"] | components["schemas"]["Run"] | components["schemas"]["Sidestep"] | components["schemas"]["Skip"] | components["schemas"]["StandUp"] | components["schemas"]["Throw"] | components["schemas"]["ThrowTeammate"] | components["schemas"]["ThrowTeammateSelect"])[];
                 };
             };
         };

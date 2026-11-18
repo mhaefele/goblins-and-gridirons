@@ -49,9 +49,9 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation
 - [ ] [AI2.18](#ai218--one-bonus-play-action-kind-retrain) — One bonus-play action kind *(bundle with next layout bump)*
 - [ ] [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) — Shared wire kind on `LegalAction` *(investigate)*
-- [ ] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(basic game; GUI facade)*
-- [ ] [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) — ActionType structure: decline unify, reroll no boolean, cancel TT after undo
-- [ ] [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) — TT ActionTypes + non-human one-shot menu
+- [x] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(menus done; explicit GUI cue still open)*
+- [x] [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) — ActionType structure: decline unify + reroll no boolean *(cancel TT still gated on undo)*
+- [x] [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) — TT ActionTypes split *(non-human one-shot menu still open)*
 - [x] [AI2.31](#ai231--legal-action-success-chance-in-packed-rows) — Throw check needed on packed legal rows *(throws done; block/foul follow)*
 
 ### Open — hygiene
@@ -557,7 +557,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — product / domain; plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | Mostly done — Dance-Step menus shipped; explicit GUI offer cue still open. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Problem** | Several cards use a **two-beat** wire: “play card?” / `DeclineBonus`, then a separate geometry + `skip` menu. Dance Step already uses one beat: geometry + `skip` (card spend on take). |
 | **Goal** | Basic game: one legal list = geometry rows (`requiredBonusCard` / spend-on-take) **+** `skip`. No AI-only routes. |
 | **GUI** | Keep “play this card?” yes/no **facade**: **No** → `skip`; **Yes** → show geometry from the same list. |
@@ -566,15 +566,17 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 | **Acceptance** | Per-case checkboxes below green; explicit offer cue for GUI; tests spend-on-take + skip. |
 | **Rulebook** | Card effects unchanged — only when/how the coach chooses. |
 
-**TODO — don’t make the GUI infer the offer:** Explicit cue (populate `playerActionRequired.bonusPlay` / multi-card for Momentum+All-In, or a later menu-level field). Not “sniff the legal list.” Not wrapping `GET …/legal-actions` for now.
+**TODO — don’t make the GUI infer the offer / menu:** Explicit cue (populate `playerActionRequired.bonusPlay` / multi-card for Momentum+All-In, or a later menu-level field). Not “sniff the legal list.” Not wrapping `GET …/legal-actions` for now.
+
+With that indicator in place, also **retire GUI reverse-engineering that branches on Jackson `kind`:** prefer **`ActionType`** (or `AtomicAction`) for copy / chooser / banner menus — or drive menuing **entirely from the cue** so the client doesn’t case on subtype or reconstruct QR / Keep / grant context from who else is on the list. Today’s smell: `describeAction*` + `isQuickReleaseDumpOffMenu` / keep-menu sniffers in [`actionVisuals.ts`](../frontend/src/render/actionVisuals.ts).
 
 **Per-case TODOs** (each = Dance-Step-shaped menu + GUI facade):
 
-- [ ] **Cut Off** (E3→E4) → `mark` + `skip` (spend Cut Off on take)
-- [ ] **Slip Away** (F1→F2) → `sidestep` + `skip`
-- [ ] **Momentum** alone (F4→F5) → `block` + `skip`
-- [ ] **All-In Tackle** alone (F4→F5) → `block` + `skip`
-- [ ] **Momentum and All-In both offered** — one `block`+`skip` menu; which card is context on the Block row (or two tagged twin sets). Harder than the singles.
+- [x] **Cut Off** → `mark` + `DeclineBonus` (spend Cut Off on take)
+- [x] **Slip Away** → `sidestep` + `DeclineBonus`
+- [x] **Momentum** alone → `block` + `DeclineBonus`
+- [x] **All-In Tackle** alone → `block` + `DeclineBonus`
+- [x] **Momentum and All-In both offered** — tagged twin Block sets + `DeclineBonus`
 
 **Exemplar (done):** Dance Step (C4) — already `sidestep` + `skip`.
 
@@ -586,14 +588,14 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — basic game `ActionType` / `LegalAction` (propagate AI pack only as needed). Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | Mostly done — `DECLINE` + reroll spend rows shipped; cancel-TT still gated on undo. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Preference** | Change the normal match wire — not AI-only paths. |
 | **Rulebook** | n/a (choice representation). |
 
 **TODOs:**
 
-- [ ] **Reroll — no boolean.** Split keep vs spend: spend stays a reroll action; keep becomes the shared don’t-atom (`skip` / unified decline). Drop `reroll: Boolean` on `Choose*Reroll`.
-- [ ] **One ActionType for all don’ts.** Merge `SKIP` / continue-block / decline-bonus into one ActionType (name TBD). Prefer one LegalAction shape if pending can disambiguate resolve. TT mind-change is **not** a special don’t — see cancel TODO below and [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus).
+- [x] **Reroll — no boolean.** Spend = `Choose*Reroll`; keep = shared `DECLINE` (`Skip` / `DeclineBonus`).
+- [x] **One ActionType for all don’ts.** `SKIP` / continue-block / decline-bonus → `ActionType.DECLINE` (`Skip` + `DeclineBonus` wire kinds).
 - [ ] **Remove `cancelThrowTeammate` once undo exists.** Gated on undo landing elsewhere — this track does **not** build undo. Until then humans may keep cancel (or equivalent). After undo: delete ActionType / LegalAction / generators / resolvers / GUI; landing mind-change = undo, not a TT-specific decline.
 
 **Caveats (don’t skip when designing):**
@@ -608,13 +610,13 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — basic game (propagate AI as needed). Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
-| **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline/Skip** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
-| **Today** | Select and land both use `ActionType.THROW_TEAMMATE`; cancel is its own type. |
+| **Status** | ActionTypes split done; non-human one-shot menu still open. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
+| **Today** | Select = `THROW_TEAMMATE_SELECT`; land / one-shot = `THROW_TEAMMATE`; cancel still its own type until undo. |
 
 **TODOs:**
 
-- [ ] **Split ActionTypes:** `ThrowTeammateSelect` → `THROW_TEAMMATE_SELECT`; `ThrowTeammate` → `THROW_TEAMMATE`. Map to separate `AtomicAction`s. Update availability / generators / claims / GUI visuals by intent.
+- [x] **Split ActionTypes:** `ThrowTeammateSelect` → `THROW_TEAMMATE_SELECT`; `ThrowTeammate` → `THROW_TEAMMATE`. Separate `AtomicAction`s; availability / generators / GUI by intent.
 - [ ] **Consumer-specific menus:**
   - **Human:** keep select-then-landing (cancel until undo lands per AI2.34).
   - **Non-human** (AI / computer / integration bots): **no select step** — offer one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu**, carrying thrower + teammate + landing dest (teammate choice folded into the row). Same beat as other RPA geometry.

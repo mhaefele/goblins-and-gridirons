@@ -67,7 +67,7 @@ class PlayerAbilityApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play(legal.onlyAction(ActionType.BLOCK))
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -91,8 +91,8 @@ class PlayerAbilityApiTest : BaseApiTest() {
             ),
         )
 
-        val rerolls = match.legalActions<LegalAction.ChooseBlockReroll>()
-        assertThat(rerolls.map { it.reroll }).containsExactlyInAnyOrder(true, false)
+        assertThat(match.legalActions<LegalAction.ChooseBlockReroll>()).hasSize(1)
+        assertThat(match.legalActions<LegalAction.Skip>()).hasSize(1)
     }
 
     @Test

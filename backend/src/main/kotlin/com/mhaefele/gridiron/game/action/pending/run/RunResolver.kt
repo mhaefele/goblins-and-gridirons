@@ -110,39 +110,17 @@ class RunResolver(
             OngoingRun.RunStage.HANDLE_CUT_OFF -> {
                 val opposition = checkNotNull(ongoing.respondingCoach) { "HANDLE_CUT_OFF missing respondingCoach" }
                 when (action) {
-                    is LegalAction.DeclineBonus  -> {
+                    is LegalAction.DeclineBonus -> {
                         ongoing.respondingCoach = null
                         ongoing.stage = OngoingRun.RunStage.OFFER_ABILITY_FOLLOW_UPS
                     }
-                    is LegalAction.PlayBonusCard -> {
-                        check(action.bonusPlay == BonusPlay.`Cut Off`) { "HANDLE_CUT_OFF expects CUT_OFF, was ${action.bonusPlay}" }
-                        val cardId = session.playBonusCard(opposition, action.bonusPlay)
-                        val runnerAt = session.board.playerCoordinate(ongoing.playerId)
-                        val open = cutOffReachableOpenAlly(session.board.board, opposition, runnerAt) ?: error("Cut Off Play with no reachable Open ally")
-                        ongoing.interruptRefundCardId = cardId
-                        ongoing.interruptMarkPlayerId = open.id
-                        ongoing.stage = OngoingRun.RunStage.CHOOSE_INTERRUPT_MARK
-                    }
-                    else                         -> error("HANDLE_CUT_OFF expects PlayBonusCard or DeclineBonus, was ${action::class.simpleName}")
-                }
-            }
-
-            OngoingRun.RunStage.CHOOSE_INTERRUPT_MARK -> {
-                val playerId = checkNotNull(ongoing.interruptMarkPlayerId) { "CHOOSE_INTERRUPT_MARK missing player" }
-                when (action) {
-                    is LegalAction.Skip -> {
-                        ongoing.interruptRefundCardId?.let { session.returnBonusCard(ongoing.respondingCoach!!, it) }
-                        ongoing.interruptRefundCardId = null
-                        ongoing.interruptMarkPlayerId = null
-                        ongoing.respondingCoach = null
-                        ongoing.stage = OngoingRun.RunStage.OFFER_ABILITY_FOLLOW_UPS
-                    }
-                    is LegalAction.Mark -> {
-                        check(action.playerId == playerId) { "Cut Off Mark for $playerId, was ${action.playerId}" }
+                    is LegalAction.Mark         -> {
+                        check(action.requiredBonusCard == BonusPlay.`Cut Off`) { "HANDLE_CUT_OFF Mark expects requiredBonusCard Cut Off, was ${action.requiredBonusCard}" }
+                        session.playBonusCard(opposition, BonusPlay.`Cut Off`)
                         ongoing.nestedMark = markResolver.beginNested(session, action)
                         ongoing.stage = OngoingRun.RunStage.DELEGATE_INTERRUPT_MARK
                     }
-                    else                -> error("CHOOSE_INTERRUPT_MARK expects Mark or Skip, was ${action::class.simpleName}")
+                    else                        -> error("HANDLE_CUT_OFF expects Mark or DeclineBonus, was ${action::class.simpleName}")
                 }
             }
 
@@ -200,8 +178,6 @@ class RunResolver(
                     if (nested.isFinished()) {
                         session.recordTurnAction(nested.ongoingMark.playerId, ActionType.MARK, isFree = true)
                         ongoing.nestedMark = null
-                        ongoing.interruptRefundCardId = null
-                        ongoing.interruptMarkPlayerId = null
                         ongoing.respondingCoach = null
                         ongoing.stage = OngoingRun.RunStage.OFFER_ABILITY_FOLLOW_UPS
                     }

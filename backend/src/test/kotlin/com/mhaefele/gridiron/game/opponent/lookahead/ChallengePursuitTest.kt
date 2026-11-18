@@ -156,10 +156,9 @@ class ChallengePursuitTest {
     @Test
     fun `pickPlayBonus prefers GANG_UP over interrupt-only`() {
         val legal = listOf(
-            playBonus(BonusPlay.`Slip Away`),
             playBonus(BonusPlay.`Stick Close`),
             playBonus(BonusPlay.`Gang Up`),
-            playBonus(BonusPlay.`Cut Off`),
+            playBonus(BonusPlay.Brace),
         )
 
         val picked = ChallengePursuit.pickPlayBonus(legal)
@@ -171,9 +170,7 @@ class ChallengePursuitTest {
     @Test
     fun `pickPlayBonus returns null when only interrupt bonuses`() {
         val legal = listOf(
-            playBonus(BonusPlay.`Slip Away`),
             playBonus(BonusPlay.`Stick Close`),
-            playBonus(BonusPlay.`Cut Off`),
             playBonus(BonusPlay.Brace),
         )
 

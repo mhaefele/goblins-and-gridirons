@@ -70,20 +70,16 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == runner.player.id && it.path.squares.last() == Coordinate(6, 6) }
         match.play(run)
 
-        val plays = match.legalActions<LegalAction.PlayBonusCard>()
-        assertThat(plays.single().bonusPlay).isEqualTo(BonusPlay.`Cut Off`)
-
-        match.play(plays.single())
-        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(cutOff)
-
         val marks = match.legalActions<LegalAction.Mark>()
         assertThat(marks).isNotEmpty
-        assertThat(marks).allMatch { it.playerId == intervenor.player.id && adjacent(it.path.squares.last(), Coordinate(6, 6)) }
+        assertThat(marks).allMatch { it.playerId == intervenor.player.id && it.requiredBonusCard == BonusPlay.`Cut Off` && adjacent(it.path.squares.last(), Coordinate(6, 6)) }
+        assertThat(match.legalActions<LegalAction.DeclineBonus>()).isNotEmpty()
         // Decoy-only landing (8,7) marks (8,8) but is not adjacent to the runner.
         assertThat(marks.map { it.path.squares.last() }).doesNotContain(Coordinate(8, 7))
 
         val pick = marks.first { it.path.squares.last() == Coordinate(7, 6) }
         match.play(pick)
+        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(cutOff)
         assertPiece(match.pieces(), intervenor.player.id, x = 7, y = 6)
     }
 
@@ -103,12 +99,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == runner.player.id && it.path.squares.last() == Coordinate(6, 6) }
         match.play(run)
 
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
+        assertThat(match.legalActions<LegalAction.Mark>().filter { it.requiredBonusCard == BonusPlay.`Cut Off` }).isEmpty()
         assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).contains(card(BonusPlay.`Cut Off`))
     }
 
     @Test
-    fun `Skipping Cut Off free Mark returns card to hand`() {
+    fun `Declining Cut Off keeps card and does not spend`() {
         val cutOff = card(BonusPlay.`Cut Off`)
         lateinit var runner: PlacedPlayer
         val match = match {
@@ -122,18 +118,10 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == runner.player.id && it.path.squares.last() == Coordinate(6, 6) }
         match.play(run)
 
-        val play = match.legalActions<LegalAction.PlayBonusCard>().single()
-        val response = match.play(play)
-        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(cutOff)
-        assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).contains(BonusPlay.`Cut Off`)
-
-        val skip = match.legalActions<LegalAction.Skip>().single()
-        val skipResponse = match.play(skip)
+        assertThat(match.legalActions<LegalAction.Mark>().filter { it.requiredBonusCard == BonusPlay.`Cut Off` }).isNotEmpty()
+        match.play(match.legalActions<LegalAction.DeclineBonus>().single())
         assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).contains(cutOff)
         assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).doesNotContain(BonusPlay.`Cut Off`)
-        assertThat(skipResponse.events.map { it.event }.filterIsInstance<DomainEvent.BonusReturned>())
-            .anyMatch { it.bonusPlay == BonusPlay.`Cut Off` }
-        assertThat(response.events.map { it.event }.filterIsInstance<DomainEvent.BonusPlayed>()).isNotEmpty
     }
 
     @Test
@@ -207,7 +195,8 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.Throw>().first { it.target.range != ThrowRange.HAND_OFF })
 
         assertThat(match.legalActions<LegalAction.AdjustThrowByDoOver>()).hasSize(1)
-        assertThat(match.legalActions<LegalAction.ChooseThrowReroll>().map { it.reroll }).containsExactlyInAnyOrder(true, false)
+        assertThat(match.legalActions<LegalAction.ChooseThrowReroll>()).hasSize(1)
+        assertThat(match.legalActions().any { it is LegalAction.DeclineBonus || it is LegalAction.Skip }).isTrue()
 
         dice.queueD6(1)
         dice.queueD8(1)
@@ -298,18 +287,15 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == marker.player.id && it.path.squares.last() == Coordinate(6, 8) }
         match.play(mark)
 
-        val plays = match.legalActions<LegalAction.PlayBonusCard>()
-        assertThat(plays.single().bonusPlay).isEqualTo(BonusPlay.`Slip Away`)
-
-        match.play(plays.single())
-        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(slipAway)
-
         val sidesteps = match.legalActions<LegalAction.Sidestep>()
+            .filter { it.requiredBonusCard == BonusPlay.`Slip Away` }
         assertThat(sidesteps).isNotEmpty
         assertThat(sidesteps).allMatch { it.playerId == marked.player.id }
+        assertThat(match.legalActions<LegalAction.DeclineBonus>()).isNotEmpty()
         // Must end Open — (8,8) is clear of the Marker at (6,8); (7,7) would stay Marked.
         val step = sidesteps.first { it.path.squares.last() == Coordinate(8, 8) }
         match.play(step)
+        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(slipAway)
         assertPiece(match.pieces(), marked.player.id, x = 8, y = 8)
     }
 
@@ -330,10 +316,9 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.playerId == marker.player.id && it.path.squares.last() == Coordinate(6, 8) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
         match.play(
             match.legalActions<LegalAction.Sidestep>()
-                .first { it.playerId == marked.player.id && it.path.squares.last() == Coordinate(8, 8) },
+                .first { it.playerId == marked.player.id && it.requiredBonusCard == BonusPlay.`Slip Away` && it.path.squares.last() == Coordinate(8, 8) },
         )
 
         val plays = match.legalActions<LegalAction.PlayBonusCard>()
@@ -387,16 +372,14 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == marker.player.id && it.path.squares.last() == Coordinate(6, 8) }
         match.play(mark)
 
-        val plays = match.legalActions<LegalAction.PlayBonusCard>()
-        assertThat(plays.single().bonusPlay).isEqualTo(BonusPlay.`All-In Tackle`)
-        match.play(plays.single())
-        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(diving)
-
-        val block = match.singleLegalAction<LegalAction.Block>(marker)
+        val block = match.legalActions<LegalAction.Block>()
+            .single { it.playerId == marker.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` }
+        assertThat(match.legalActions<LegalAction.DeclineBonus>()).isNotEmpty()
         dice.queueBlockDice(BlockDieFace.SMASH)
         dice.queueD6(6)
         match.play(block)
 
+        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(diving)
         assertPiece(match.pieces(), target.player.id, status = PlayerStatus.PRONE, x = 7, y = 8)
         assertPiece(match.pieces(), marker.player.id, status = PlayerStatus.PRONE, x = 6, y = 8)
     }
@@ -414,12 +397,14 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
         val mark = match.legalActions<LegalAction.Mark>()
             .first { it.playerId == marker.player.id && it.path.squares.last() == Coordinate(6, 8) }
         match.play(mark)
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
 
         dice.queueBlockDice(BlockDieFace.SMASH)
         dice.queueD6(6) // target armour holds
         dice.queueD8(1) // bounce north from blocker square after All-In Tackle prone
-        match.play(match.singleLegalAction<LegalAction.Block>(marker))
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == marker.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` },
+        )
 
         val pieces = match.pieces()
         assertPiece(pieces, marker.player.id, status = PlayerStatus.PRONE, x = 6, y = 8)
@@ -442,10 +427,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
         }
 
         match.play<LegalAction.Mark>(marker, 6, 8)
-        match.play<LegalAction.PlayBonusCard>()
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        val response = match.play<LegalAction.Block>(marker)
+        val response = match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == marker.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` },
+        )
 
         assertThat(response.events.bareEvents()).contains(
             DomainEvent.InputRequired.PlayerAction(
@@ -503,13 +490,11 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             .first { it.playerId == runner.player.id && it.path.squares.last() == Coordinate(6, 6) }
         match.play(run)
 
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>().single().bonusPlay)
-            .isEqualTo(BonusPlay.`Cut Off`)
+        assertThat(match.legalActions<LegalAction.Mark>().any { it.requiredBonusCard == BonusPlay.`Cut Off` }).isTrue()
         match.play(match.legalActions<LegalAction.DeclineBonus>().first())
 
         assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).contains(cutOff)
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
-        assertThat(match.legalActions<LegalAction.Skip>()).isEmpty()
+        assertThat(match.legalActions<LegalAction.Mark>().filter { it.requiredBonusCard == BonusPlay.`Cut Off` }).isEmpty()
         assertPiece(match.pieces(), intervenor.player.id, x = 8, y = 6)
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
     }
@@ -589,7 +574,7 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `Skipping Slip Away free Sidestep leaves card not discarded`() {
+    fun `Declining Slip Away keeps card and does not spend`() {
         val slipAway = card(BonusPlay.`Slip Away`)
         lateinit var marked: PlacedPlayer
         val match = match {
@@ -603,14 +588,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.path.squares.last() == Coordinate(6, 8) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
-        assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).doesNotContain(slipAway)
-
-        val skip = match.play(match.legalActions<LegalAction.Skip>().single())
+        assertThat(match.legalActions<LegalAction.Sidestep>().any { it.requiredBonusCard == BonusPlay.`Slip Away` }).isTrue()
+        val decline = match.play(match.legalActions<LegalAction.DeclineBonus>().single())
         assertThat(loadMatch(match).cards.handCards(TeamSide.AWAY)).contains(slipAway)
         assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).doesNotContain(BonusPlay.`Slip Away`)
         assertPiece(match.pieces(), marked.player.id, x = 7, y = 8)
-        assertThat(skip.events.bareEvents().filterIsInstance<DomainEvent.ActionComplete>())
+        assertThat(decline.events.bareEvents().filterIsInstance<DomainEvent.ActionComplete>())
             .anyMatch { it.actionType == ActionType.MARK }
     }
 
@@ -632,31 +615,8 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.DeclineBonus>().first())
 
         assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).contains(diving)
-        assertThat(match.legalActions<LegalAction.Skip>()).isEmpty()
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
+        assertThat(match.legalActions<LegalAction.Block>().filter { it.requiredBonusCard == BonusPlay.`All-In Tackle` }).isEmpty()
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-    }
-
-    @Test
-    fun `Skipping All-In Tackle free Block leaves card discarded and blocker standing`() {
-        val diving = card(BonusPlay.`All-In Tackle`)
-        lateinit var marker: PlacedPlayer
-        val match = match {
-            homeBonus(BonusPlay.`All-In Tackle`)
-            actionsRemaining(2)
-            marker = addPlayer(5, 8, profile = TestProfiles.withMove(2))
-            addPlayer(7, 8, team = TeamSide.AWAY, profile = TestProfiles.dwarfLineman())
-        }
-
-        match.play(
-            match.legalActions<LegalAction.Mark>()
-                .first { it.playerId == marker.player.id && it.path.squares.last() == Coordinate(6, 8) },
-        )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
-        match.play(match.legalActions<LegalAction.Skip>().single())
-
-        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(diving)
-        assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).contains(BonusPlay.`All-In Tackle`)
         assertPiece(match.pieces(), marker.player.id, status = PlayerStatus.STANDING, x = 6, y = 8)
     }
 
@@ -702,31 +662,28 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
 
-        val firstWindow = match.legalActions<LegalAction.PlayBonusCard>()
-        assertThat(firstWindow.map { it.bonusPlay }).contains(BonusPlay.Momentum, BonusPlay.`All-In Tackle`)
-        match.play(firstWindow.first { it.bonusPlay == BonusPlay.Momentum })
-
-        // Only Momentum grant — free Block, no stacked second window.
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
-        assertThat(match.legalActions<LegalAction.Block>().filter { it.playerId == blitzer.player.id }).isNotEmpty()
+        val firstWindow = match.legalActions<LegalAction.Block>()
+            .filter { it.playerId == blitzer.player.id && it.requiredBonusCard != null }
+        assertThat(firstWindow.map { it.requiredBonusCard }).contains(BonusPlay.Momentum, BonusPlay.`All-In Tackle`)
+        assertThat(match.legalActions<LegalAction.DeclineBonus>()).isNotEmpty()
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.legalActions<LegalAction.Block>().first { it.playerId == blitzer.player.id })
+        match.play(firstWindow.first { it.requiredBonusCard == BonusPlay.Momentum })
 
-        val secondWindow = match.legalActions<LegalAction.PlayBonusCard>()
-        assertThat(secondWindow.map { it.bonusPlay }).containsExactly(BonusPlay.`All-In Tackle`)
-        match.play(secondWindow.single())
+        // Momentum spent — All-In still offered as tagged Block (not stacked mid-block).
+        val secondWindow = match.legalActions<LegalAction.Block>()
+            .filter { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` }
+        assertThat(secondWindow).isNotEmpty()
+        assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).contains(BonusPlay.Momentum)
+
+        dice.queueBlockDice(BlockDieFace.MISS)
+        match.play(secondWindow.first())
 
         assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).isEmpty()
         assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).contains(BonusPlay.Momentum, BonusPlay.`All-In Tackle`)
-        assertThat(match.legalActions<LegalAction.Block>().filter { it.playerId == blitzer.player.id }).isNotEmpty()
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
-
-        dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.legalActions<LegalAction.Block>().first { it.playerId == blitzer.player.id })
-        // Open Mark finished — back to budgeted picks; no mid-action Skip / bonus window.
-        match.legalActions().assertNone(ActionType.SKIP)
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
+        // Open Mark finished — back to budgeted picks; no mid-action Decline / bonus window.
+        match.legalActions().assertNone(ActionType.DECLINE)
+        assertThat(match.legalActions<LegalAction.Block>().filter { it.requiredBonusCard != null }).isEmpty()
         assertThat(match.legalActions<LegalAction.DeclineBonus>()).isEmpty()
     }
 
@@ -749,10 +706,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.singleLegalAction<LegalAction.Block>(blitzer, 7, 6))
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.Momentum && it.destination == Coordinate(7, 6) },
+        )
 
         val strikeAndFade = match.legalActions<LegalAction.Run>()
             .first { it.playerId == blitzer.player.id && it.path.steps <= 2 }
@@ -760,7 +719,7 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
 
         assertPiece(match.pieces(), blitzer.player.id, x = strikeAndFade.targetCoordinate.x, y = strikeAndFade.targetCoordinate.y)
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -782,10 +741,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.singleLegalAction<LegalAction.Block>(blitzer, 7, 6))
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.Momentum && it.destination == Coordinate(7, 6) },
+        )
 
         assertThat(match.legalActions<LegalAction.Run>()).isNotEmpty
         assertThat(match.legalActions<LegalAction.Run>()).allMatch { it.path.steps <= 2 }
@@ -793,7 +754,7 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
 
         assertPiece(match.pieces(), blitzer.player.id, x = 6, y = 6)
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -821,21 +782,23 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.singleLegalAction<LegalAction.Block>(blitzer, 7, 6))
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.Momentum && it.destination == Coordinate(7, 6) },
+        )
 
         val firstRelentless = match.legalActions<LegalAction.Block>().first { it.playerId == blitzer.player.id }
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play(firstRelentless)
 
         assertThat(match.legalActions<LegalAction.Block>()).isNotEmpty
-        match.legalActions().assertAny(ActionType.SKIP)
+        match.legalActions().assertAny(ActionType.DECLINE)
         match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -861,16 +824,18 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Mark>()
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.singleLegalAction<LegalAction.Block>(blitzer, 7, 6))
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.Momentum && it.destination == Coordinate(7, 6) },
+        )
 
-        assertThat(match.legalActions<LegalAction.Block>()).isNotEmpty
+        assertThat(match.legalActions<LegalAction.Block>().filter { it.requiredBonusCard == null }).isNotEmpty
         match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -893,14 +858,12 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
                 .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
         )
 
-        val play = match.legalActions<LegalAction.PlayBonusCard>().single()
-        assertThat(play.bonusPlay).isEqualTo(BonusPlay.Momentum)
-        match.play(play)
-        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(momentum)
-
-        val block = match.singleLegalAction<LegalAction.Block>(blitzer, 7, 6)
+        val block = match.legalActions<LegalAction.Block>()
+            .single { it.playerId == blitzer.player.id && it.requiredBonusCard == BonusPlay.Momentum && it.destination == Coordinate(7, 6) }
+        assertThat(match.legalActions<LegalAction.DeclineBonus>()).isNotEmpty()
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play(block)
+        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(momentum)
         // Free Block — budget still has one RegularPlayerAction left after Run+Mark.
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
     }
@@ -927,35 +890,7 @@ class BonusPlayEffectsApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.DeclineBonus>().first())
 
         assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).contains(momentum)
-        assertThat(match.legalActions<LegalAction.Skip>()).isEmpty()
-        assertThat(match.legalActions<LegalAction.PlayBonusCard>()).isEmpty()
-        assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-    }
-
-    @Test
-    fun `Skipping Momentum free Block leaves card discarded`() {
-        val momentum = card(BonusPlay.Momentum)
-        lateinit var blitzer: PlacedPlayer
-        val match = match {
-            homeBonus(BonusPlay.Momentum)
-            actionsRemaining(3)
-            blitzer = addPlayer(4, 6, profile = TestProfiles.withMove(4))
-            addPlayer(7, 6, team = TeamSide.AWAY)
-        }
-
-        match.play(
-            match.legalActions<LegalAction.Run>()
-                .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(5, 6) },
-        )
-        match.play(
-            match.legalActions<LegalAction.Mark>()
-                .first { it.playerId == blitzer.player.id && it.targetCoordinate == Coordinate(6, 6) },
-        )
-        match.play(match.legalActions<LegalAction.PlayBonusCard>().single())
-        match.play(match.legalActions<LegalAction.Skip>().single())
-
-        assertThat(loadMatch(match).cards.handCards(TeamSide.HOME)).doesNotContain(momentum)
-        assertThat(loadMatch(match).currentTurnState.bonusPlaysUsedThisTurn).contains(BonusPlay.Momentum)
+        assertThat(match.legalActions<LegalAction.Block>().filter { it.requiredBonusCard == BonusPlay.Momentum }).isEmpty()
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
     }
 

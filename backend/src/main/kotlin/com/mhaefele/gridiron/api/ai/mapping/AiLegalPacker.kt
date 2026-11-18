@@ -83,10 +83,9 @@ class AiLegalPacker(
     /** From [ThrowTarget.throwCheckNeeded] — Kotlin owns P(success); Python only `/100`. `0` = non-throw. */
     private fun throwSuccessChancePercent(action: LegalAction): Int =
         when (action) {
-            is LegalAction.Throw             -> throwSuccessChancePercentFromNeeded(action.target.throwCheckNeeded)
-            is LegalAction.ThrowTeammate     -> throwSuccessChancePercentFromNeeded(action.target.throwCheckNeeded)
-            is LegalAction.QuickReleaseThrow -> throwSuccessChancePercentFromNeeded(action.target.throwCheckNeeded)
-            else                             -> 0
+            is LegalAction.Throw         -> throwSuccessChancePercentFromNeeded(action.target.throwCheckNeeded)
+            is LegalAction.ThrowTeammate -> throwSuccessChancePercentFromNeeded(action.target.throwCheckNeeded)
+            else                         -> 0
         }
 
     private fun blockDiceCount(action: LegalAction): Int? =
@@ -125,14 +124,13 @@ class AiLegalPacker(
                 is LegalAction.ThrowTeammate,
                 is LegalAction.CancelThrowTeammate,
                 is LegalAction.Skip,
-                is LegalAction.ContinueBlock,
                 is LegalAction.PlaceLooseBall,
                 is LegalAction.ChooseBlockReroll,
                 is LegalAction.ChooseThrowReroll,
                 is LegalAction.ChooseBlockFaceOrder,
                 is LegalAction.AdjustThrowByDoOver,
                 is LegalAction.AdjustBlockByDoOver,
-                is LegalAction.QuickReleaseThrow    -> (action as LegalAction.PlayerLegalAction).playerId
+                                                    -> (action as LegalAction.PlayerLegalAction).playerId
                 is LegalAction.AdjustArmourByDoOver -> action.targetId
                 else                                -> null
             }
@@ -146,7 +144,9 @@ class AiLegalPacker(
             }
 
         /**
-         * Pack-kind vocabulary — keepOffer/reroll split Choose*Reroll; not 1:1 with Jackson `kind`.
+         * Pack-kind vocabulary — not 1:1 with Jackson `kind`.
+         * Legacy ordinals [AiLegalKind.continueBlock] / [AiLegalKind.keepOffer] / [AiLegalKind.quickReleaseThrow]
+         * stay in the enum for checkpoint width; engine no longer emits them (Skip / Throw / spend-reroll).
          * TODO(AI2.19): shared wire kinds so this collapses.
          */
         fun packKind(action: LegalAction): AiLegalKind =
@@ -164,23 +164,17 @@ class AiLegalPacker(
                 is LegalAction.Reserves             -> AiLegalKind.reserves
                 is LegalAction.Skip                 -> AiLegalKind.skip
                 is LegalAction.DeclineBonus         -> AiLegalKind.declineBonus
-                is LegalAction.ContinueBlock        -> AiLegalKind.continueBlock
                 is LegalAction.PlaceLooseBall       -> AiLegalKind.placeLooseBall
-                is LegalAction.ChooseBlockReroll    -> if (action.reroll) AiLegalKind.`reroll` else AiLegalKind.keepOffer
-                is LegalAction.ChooseThrowReroll    -> if (action.reroll) AiLegalKind.`reroll` else AiLegalKind.keepOffer
+                is LegalAction.ChooseBlockReroll    -> AiLegalKind.`reroll`
+                is LegalAction.ChooseThrowReroll    -> AiLegalKind.`reroll`
                 is LegalAction.ChooseBlockFaceOrder -> AiLegalKind.chooseBlockFaceOrder
                 is LegalAction.AdjustThrowByDoOver  -> AiLegalKind.adjustThrowByDoOver
                 is LegalAction.AdjustBlockByDoOver  -> AiLegalKind.adjustBlockByDoOver
                 is LegalAction.AdjustArmourByDoOver -> AiLegalKind.adjustArmourByDoOver
-                is LegalAction.QuickReleaseThrow    -> AiLegalKind.quickReleaseThrow
                 is LegalAction.DeclareRun           -> AiLegalKind.declareRun
                 is LegalAction.PlayGangUp           -> AiLegalKind.playGangUp
                 is LegalAction.PlayHoldTheLine      -> AiLegalKind.playHoldTheLine
                 is LegalAction.PlayExtraEffort      -> AiLegalKind.playExtraEffort
-                is LegalAction.PlayMomentum         -> AiLegalKind.playMomentum
-                is LegalAction.PlayAllInTackle      -> AiLegalKind.playAllInTackle
-                is LegalAction.PlaySlipAway         -> AiLegalKind.playSlipAway
-                is LegalAction.PlayCutOff           -> AiLegalKind.playCutOff
                 is LegalAction.PlayStickClose       -> AiLegalKind.playStickClose
                 is LegalAction.PlayBackOnYourFeet   -> AiLegalKind.playBackOnYourFeet
                 is LegalAction.PlayFreshLegs        -> AiLegalKind.playFreshLegs

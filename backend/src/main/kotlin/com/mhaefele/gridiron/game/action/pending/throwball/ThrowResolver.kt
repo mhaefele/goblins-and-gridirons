@@ -243,9 +243,10 @@ class ThrowResolver(
     //  returns true if we need to check abilities again, false if not
     private fun handleHeldThrowCheck(session: MatchMutator, ongoingThrow: OngoingThrowMutator, command: LegalAction): Boolean {
         when (command) {
-            //  Decline everything offered
-            is LegalAction.DeclineBonus -> {
+            // Decline Do-Over and/or keep held roll (no Pinpoint spend).
+            is LegalAction.DeclineBonus, is LegalAction.Skip -> {
                 ongoingThrow.doOverThrowDeclined = true
+                ongoingThrow.pinpointPasserUsed = true
                 return false
             }
             // One reroll per check (reference/rulebook-digest.md#checks: cannot re-roll a re-roll). Take this result.
@@ -258,10 +259,8 @@ class ThrowResolver(
             // fumble, and using it is the one reroll — the card is the other choice, not a follow-up.
             is LegalAction.ChooseThrowReroll -> {
                 ongoingThrow.doOverThrowDeclined = true
-                if (command.reroll) {
-                    rollAndRecordOutcome(session, ongoingThrow, playerAbility = PlayerAbility.`Pinpoint Passer`)
-                    ongoingThrow.pinpointPasserUsed = true
-                }
+                rollAndRecordOutcome(session, ongoingThrow, playerAbility = PlayerAbility.`Pinpoint Passer`)
+                ongoingThrow.pinpointPasserUsed = true
                 return false
             }
             else                             -> error("ThrowDiceReroll unexpected command ${command::class.simpleName}")
@@ -284,7 +283,7 @@ class ThrowResolver(
     }
 
     /** One-shot Quick Release from Block — applies catch/bounce immediately; no continuation parked. */
-    fun beginQuickReleaseThrow(session: MatchMutator, action: LegalAction.QuickReleaseThrow) {
+    fun beginQuickReleaseThrow(session: MatchMutator, action: LegalAction.Throw) {
         val mutator = session.board
         val throwerId = action.playerId
         val destination = action.target.destination

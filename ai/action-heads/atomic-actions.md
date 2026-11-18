@@ -1,6 +1,6 @@
 # Atomic applications vs wire kinds
 
-Policy-facing catalog: many wire kinds → one **atomic application**. Engine task lists: [`action-type-menu.md`](action-type-menu.md); checklists in [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35.
+Policy-facing catalog: many wire kinds → one **atomic application**. Kotlin source of truth: [`AtomicAction`](../../backend/src/main/kotlin/com/mhaefele/gridiron/shared/AtomicAction.kt) (`ActionType.atomicAction`). Engine task lists: [`action-type-menu.md`](action-type-menu.md); checklists in [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35.
 
 | Layer | What it is | Example |
 |-------|------------|---------|

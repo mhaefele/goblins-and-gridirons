@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.game.action.pending.run
 
-import com.mhaefele.gridiron.model.catalog.ChallengeCardDefinition
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.model.pending.MarkContinuation
 import com.mhaefele.gridiron.model.pending.ThrowContinuation
@@ -14,8 +13,6 @@ data class OngoingRun(
     val respondingCoach: TeamSide? = null,
     val nestedMark: MarkContinuation? = null,
     val nestedThrow: ThrowContinuation? = null,
-    val interruptRefundCardId: ChallengeCardDefinition? = null,
-    val interruptMarkPlayerId: PlayerId? = null,
     val offeredAbility: PlayerAbility? = null,
     val offeredAbilityPlayerId: PlayerId? = null,
     /** Granted or declined follow-ups — (ability, target player) so Rally can offer each ally once. */
@@ -36,7 +33,6 @@ data class OngoingRun(
         HANDLE_SPRINT,
         OFFER_CUT_OFF,
         HANDLE_CUT_OFF,
-        CHOOSE_INTERRUPT_MARK,
         DELEGATE_INTERRUPT_MARK,
         OFFER_ABILITY_FOLLOW_UPS,
         HANDLE_ABILITY_FOLLOW_UP,
@@ -47,10 +43,8 @@ data class OngoingRun(
         /** Coach must answer before the auto-crank continues. DELEGATE uses [OngoingRun.awaitsInput]. */
         val awaitsInput: Boolean
             get() = when (this) {
-                AWAITING_PATH, HANDLE_SPRINT, HANDLE_CUT_OFF,
-                CHOOSE_INTERRUPT_MARK, HANDLE_ABILITY_FOLLOW_UP,
-                     -> true
-                else -> false
+                AWAITING_PATH, HANDLE_SPRINT, HANDLE_CUT_OFF, HANDLE_ABILITY_FOLLOW_UP -> true
+                else                                                                   -> false
             }
     }
 }
@@ -62,23 +56,20 @@ class OngoingRunMutator(
     var respondingCoach: TeamSide? = null,
     var nestedMark: MarkContinuation? = null,
     var nestedThrow: ThrowContinuation? = null,
-    var interruptRefundCardId: ChallengeCardDefinition? = null,
-    var interruptMarkPlayerId: PlayerId? = null,
     var offeredAbility: PlayerAbility? = null,
     var offeredAbilityPlayerId: PlayerId? = null,
     var resolvedFollowUpOffers: Set<Pair<PlayerAbility, PlayerId>> = emptySet(),
 ) {
     constructor(ongoing: OngoingRun) : this(
         ongoing.playerId, ongoing.stage, ongoing.squaresRemaining, ongoing.respondingCoach,
-        ongoing.nestedMark, ongoing.nestedThrow, ongoing.interruptRefundCardId, ongoing.interruptMarkPlayerId,
+        ongoing.nestedMark, ongoing.nestedThrow,
         ongoing.offeredAbility, ongoing.offeredAbilityPlayerId, ongoing.resolvedFollowUpOffers,
     )
 
     val ongoingRun: OngoingRun
         get() = OngoingRun(
             playerId, stage, squaresRemaining, respondingCoach, nestedMark, nestedThrow,
-            interruptRefundCardId, interruptMarkPlayerId, offeredAbility, offeredAbilityPlayerId,
-            resolvedFollowUpOffers,
+            offeredAbility, offeredAbilityPlayerId, resolvedFollowUpOffers,
         )
 
     val awaitsInput: Boolean

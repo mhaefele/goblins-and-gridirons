@@ -8,6 +8,7 @@ import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.model.catalog.TeamCard
 import com.mhaefele.gridiron.model.catalog.hasAbility
+import com.mhaefele.gridiron.model.pending.BlockContinuation
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
@@ -32,11 +33,17 @@ class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
         return legals.filterIsInstance<LegalAction.Block>().firstOrNull { it.playerId == os.id } ?: error("HELD_SS_REROLL: no Block from Second Swing ${os.id}")
     }
 
-    override fun isHeldCheckLegal(action: LegalAction): Boolean = action is LegalAction.ChooseBlockReroll
+    override fun isHeldCheckLegal(action: LegalAction): Boolean =
+        action is LegalAction.ChooseBlockReroll || action is LegalAction.Skip
 
     override fun isBestHeldCheckMove(action: LegalAction, state: MatchState): Boolean {
-        if (action !is LegalAction.ChooseBlockReroll) return false
-        val shouldReroll = DoOverRoll.mayImproveBlock(state.board, action.playerId, action.faces)
-        return action.reroll == shouldReroll
+        val ongoing = (state.currentTurnState.pendingDecision as? BlockContinuation)?.ongoingBlock ?: return false
+        val faces = ongoing.faces ?: return false
+        val shouldReroll = DoOverRoll.mayImproveBlock(state.board, ongoing.blockerId, faces)
+        return when (action) {
+            is LegalAction.ChooseBlockReroll -> shouldReroll
+            is LegalAction.Skip              -> !shouldReroll
+            else                             -> false
+        }
     }
 }

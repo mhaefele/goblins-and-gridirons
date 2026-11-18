@@ -41,7 +41,7 @@ These are real ideas from the same thread — **not** scheduled. Short “what /
 
 **Idea:** Envelope the list (`menuKind`, offer card ids, …) so consumers don’t sniff.
 
-**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` ([AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game)). Revisit wrap if cue isn’t enough.
+**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` ([AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game)). That cue should also let the GUI drop Jackson-`kind` casing / legal-list sniffers in favor of **`ActionType`** (or menu entirely from the indicator). Revisit wrap if cue isn’t enough.
 
 ### Separate `ActionType` for DeclareRun vs path Run
 

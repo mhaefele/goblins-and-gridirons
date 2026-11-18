@@ -113,12 +113,11 @@ Phase: `PLAYER_ACTION / SELECT`, and Extra Effort **after Accept** (bare RPA on 
 |----|-------|-----|--------|
 | E1 | AWAITING_PATH | Path with remaining Move, or Skip | `Run` + `Skip` (actor fixed) |
 | E2 | HANDLE_SPRINT | Play Sprint or decline | `PlaySprint` / `DeclineBonus` |
-| E3 | HANDLE_CUT_OFF | Play Cut Off or decline (responding coach) | `PlayCutOff` / `DeclineBonus` |
-| E4 | CHOOSE_INTERRUPT_MARK | Free Mark ending by runner, or Skip | `Mark` + `Skip` |
-| E5a | HANDLE_ABILITY_FOLLOW_UP — Pass on the Run | Free short throws or Skip | `Throw` + `Skip` |
-| E5b | HANDLE_ABILITY_FOLLOW_UP — Catch and Go | Free Run path or Skip | `Run` + `Skip` |
-| E5c | HANDLE_ABILITY_FOLLOW_UP — Rally | Stand offered prone ally or Skip | `StandUp` + `Skip` |
-| E5* | other abilities via helper | ability geometry + Skip | see N |
+| E3 | HANDLE_CUT_OFF | Dance-Step free Mark (tagged Cut Off) or decline (responding coach) | `Mark`(`requiredBonusCard=Cut Off`) + `DeclineBonus` |
+| E4a | HANDLE_ABILITY_FOLLOW_UP — Pass on the Run | Free short throws or Skip | `Throw` + `Skip` |
+| E4b | HANDLE_ABILITY_FOLLOW_UP — Catch and Go | Free Run path or Skip | `Run` + `Skip` |
+| E4c | HANDLE_ABILITY_FOLLOW_UP — Rally | Stand offered prone ally or Skip | `StandUp` + `Skip` |
+| E4* | other abilities via helper | ability geometry + Skip | see N |
 
 ---
 
@@ -126,13 +125,11 @@ Phase: `PLAYER_ACTION / SELECT`, and Extra Effort **after Accept** (bare RPA on 
 
 | ID | Stage | Ask | Offers |
 |----|-------|-----|--------|
-| F1 | HANDLE_SLIP_AWAY | Play Slip Away or decline | `PlaySlipAway` / `DeclineBonus` |
-| F2 | CHOOSE_INTERRUPT_SIDESTEP | Free Sidestep or Skip | `Sidestep` + `Skip` |
-| F3a | HANDLE_ABILITY_FOLLOW_UP — Relentless After Mark | Free Block or Skip | `Block` + `Skip` |
-| F3b | HANDLE_ABILITY_FOLLOW_UP — Charge | Free Block or Skip (same shape, separate ask) | `Block` + `Skip` |
-| F3c | HANDLE_ABILITY_FOLLOW_UP — Rally | Stand offered ally or Skip | `StandUp` + `Skip` |
-| F4 | HANDLE_MARK_BONUS_CARDS | Momentum and/or All-In Tackle or decline | `PlayMomentum` / `PlayAllInTackle` / `DeclineBonus` |
-| F5 | CHOOSE_MARK_BONUS_FREE_BLOCK | Free Block target or Skip | `Block` + `Skip` |
+| F1 | HANDLE_SLIP_AWAY | Dance-Step free Sidestep (tagged Slip Away) or decline | `Sidestep`(`requiredBonusCard=Slip Away`) + `DeclineBonus` |
+| F2a | HANDLE_ABILITY_FOLLOW_UP — Relentless After Mark | Free Block or Skip | `Block` + `Skip` |
+| F2b | HANDLE_ABILITY_FOLLOW_UP — Charge | Free Block or Skip (same shape, separate ask) | `Block` + `Skip` |
+| F2c | HANDLE_ABILITY_FOLLOW_UP — Rally | Stand offered ally or Skip | `StandUp` + `Skip` |
+| F3 | HANDLE_MARK_BONUS_CARDS | Dance-Step free Block tagged Momentum and/or All-In, or decline | `Block`(`requiredBonusCard=…`) + `DeclineBonus` |
 
 ---
 

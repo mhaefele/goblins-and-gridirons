@@ -68,23 +68,17 @@ class Schema15LegalChoiceMapper(
             is LegalAction.Reserves             -> Schema15LegalKind.reserves
             is LegalAction.Skip                 -> Schema15LegalKind.declineOffer
             is LegalAction.DeclineBonus         -> Schema15LegalKind.declineOffer
-            is LegalAction.ContinueBlock        -> Schema15LegalKind.declineOffer
             is LegalAction.PlaceLooseBall       -> Schema15LegalKind.placeLooseBall
-            is LegalAction.ChooseBlockReroll    -> if (reroll) Schema15LegalKind.`reroll` else Schema15LegalKind.declineOffer
-            is LegalAction.ChooseThrowReroll    -> if (reroll) Schema15LegalKind.`reroll` else Schema15LegalKind.declineOffer
+            is LegalAction.ChooseBlockReroll    -> Schema15LegalKind.`reroll`
+            is LegalAction.ChooseThrowReroll    -> Schema15LegalKind.`reroll`
             is LegalAction.ChooseBlockFaceOrder -> error("ChooseBlockFaceOrder must be pre-settled")
             is LegalAction.AdjustThrowByDoOver  -> Schema15LegalKind.adjustByDoOver
             is LegalAction.AdjustBlockByDoOver  -> Schema15LegalKind.adjustByDoOver
             is LegalAction.AdjustArmourByDoOver -> Schema15LegalKind.adjustByDoOver
-            is LegalAction.QuickReleaseThrow    -> Schema15LegalKind.quickReleaseThrow
             is LegalAction.DeclareRun           -> Schema15LegalKind.declareRun
             is LegalAction.PlayGangUp           -> Schema15LegalKind.playGangUp
             is LegalAction.PlayHoldTheLine      -> Schema15LegalKind.playHoldTheLine
             is LegalAction.PlayExtraEffort      -> Schema15LegalKind.playExtraEffort
-            is LegalAction.PlayMomentum         -> Schema15LegalKind.playMomentum
-            is LegalAction.PlayAllInTackle      -> Schema15LegalKind.playAllInTackle
-            is LegalAction.PlaySlipAway         -> Schema15LegalKind.playSlipAway
-            is LegalAction.PlayCutOff           -> Schema15LegalKind.playCutOff
             is LegalAction.PlayStickClose       -> Schema15LegalKind.playStickClose
             is LegalAction.PlayBackOnYourFeet   -> Schema15LegalKind.playBackOnYourFeet
             is LegalAction.PlayFreshLegs        -> Schema15LegalKind.playFreshLegs
@@ -117,7 +111,6 @@ class Schema15LegalChoiceMapper(
             is LegalAction.Reserves             -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()
             is LegalAction.Skip                 -> emptyList<Schema15Factor>() to listOf(actorOf(playerId))
             is LegalAction.DeclineBonus         -> emptyList<Schema15Factor>() to emptyList()
-            is LegalAction.ContinueBlock        -> emptyList<Schema15Factor>() to listOf(actorOf(playerId), pitchOf(targetCoordinate))
             is LegalAction.PlaceLooseBall       -> listOf(pitchOf(to)) to listOf(actorOf(playerId))
             is LegalAction.ChooseBlockReroll    -> emptyList<Schema15Factor>() to listOf(actorOf(playerId))
             is LegalAction.ChooseThrowReroll    -> emptyList<Schema15Factor>() to listOf(actorOf(playerId))
@@ -125,7 +118,6 @@ class Schema15LegalChoiceMapper(
             is LegalAction.AdjustThrowByDoOver  -> emptyList<Schema15Factor>() to listOf(actorOf(playerId), pitchOf(destination))
             is LegalAction.AdjustBlockByDoOver  -> emptyList<Schema15Factor>() to listOf(actorOf(playerId), pitchOf(destination))
             is LegalAction.AdjustArmourByDoOver -> emptyList<Schema15Factor>() to listOf(actorOf(targetId))
-            is LegalAction.QuickReleaseThrow    -> listOf(pitchOf(targetCoordinate)) to listOf(actorOf(playerId))
             is LegalAction.PlayBonusCard        -> emptyList<Schema15Factor>() to emptyList()
             is LegalAction.ClaimChallenge       -> listOf(Schema15Factor.ChallengeSlot(slotIndex)) to emptyList()
             is LegalAction.ReplaceChallenge     -> listOf(Schema15Factor.ChallengeSlot(slotIndex)) to emptyList()

@@ -92,16 +92,16 @@ class RegularPlayerActionLegalMovesGenerator(
         hailMary: Boolean,
     ): List<LegalAction> =
         when (actionType) {
-            ActionType.RUN            -> runMoves(player, board, bonuses)
-            ActionType.MARK           -> markMoves(player, board, bonuses)
-            ActionType.SIDESTEP       -> sidestepMoves(player, board)
-            ActionType.BLOCK          -> blockMoves(player, board, bonuses)
-            ActionType.FOUL           -> foulMoves(player, board)
-            ActionType.THROW          -> throwMoves(player, board, hailMary)
-            ActionType.THROW_TEAMMATE -> throwTeammateSelectMoves(player, board)
-            ActionType.STAND_UP       -> standUpMoves(player, board)
-            ActionType.RESERVES       -> reservesMoves(player, board)
-            else                      -> emptyList()
+            ActionType.RUN                   -> runMoves(player, board, bonuses)
+            ActionType.MARK                  -> markMoves(player, board, bonuses)
+            ActionType.SIDESTEP              -> sidestepMoves(player, board)
+            ActionType.BLOCK                 -> blockMoves(player, board, bonuses)
+            ActionType.FOUL                  -> foulMoves(player, board)
+            ActionType.THROW                 -> throwMoves(player, board, hailMary)
+            ActionType.THROW_TEAMMATE_SELECT -> throwTeammateSelectMoves(player, board)
+            ActionType.STAND_UP              -> standUpMoves(player, board)
+            ActionType.RESERVES              -> reservesMoves(player, board)
+            else                             -> emptyList()
         }
 
     private fun teamMoves(

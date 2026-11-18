@@ -119,7 +119,7 @@ fun freeShortThrowMovesForQuickRelease(player: Player, board: Board): List<Legal
         }
         .map { teammate -> throwTarget(player, teammate, board) }
         .filter { it.range == ThrowRange.SHORT || it.range == ThrowRange.HAND_OFF }
-        .map { LegalAction.QuickReleaseThrow(player.id, it) }
+        .map { LegalAction.Throw(player.id, it) }
 }
 
 fun throwTargets(player: Player, board: Board, hailMary: Boolean = false): List<ThrowTarget> {

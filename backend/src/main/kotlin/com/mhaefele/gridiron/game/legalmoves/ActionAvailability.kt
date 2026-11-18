@@ -56,7 +56,7 @@ fun allowedActionTypes(
         buildSet {
             addAll(base)
             if (mayThrow) add(ActionType.THROW)
-            if (mayThrowTeammate) add(ActionType.THROW_TEAMMATE)
+            if (mayThrowTeammate) add(ActionType.THROW_TEAMMATE_SELECT)
             if (mayFoul) add(ActionType.FOUL)
         }
     }

@@ -438,9 +438,9 @@ class BlockResolver(
 
     private fun handleQuickRelease(session: MatchMutator, ongoing: OngoingBlockMutator, action: LegalAction) {
         when (action) {
-            is LegalAction.ContinueBlock     -> Unit
-            is LegalAction.QuickReleaseThrow -> throwResolver.beginQuickReleaseThrow(session, action)
-            else                             -> error("HANDLE_QUICK_RELEASE expects ContinueBlock or QuickReleaseThrow, was ${action::class.simpleName}")
+            is LegalAction.Skip  -> Unit // target declines free throw
+            is LegalAction.Throw -> throwResolver.beginQuickReleaseThrow(session, action)
+            else                 -> error("HANDLE_QUICK_RELEASE expects Skip or Throw, was ${action::class.simpleName}")
         }
     }
 
@@ -470,12 +470,13 @@ class BlockResolver(
     /** Returns true when post-pool abilities should be re-checked (Do-Over re-roll). */
     private fun handlePostPool(session: MatchMutator, ongoing: OngoingBlockMutator, action: LegalAction): Boolean {
         when (action) {
-            is LegalAction.DeclineBonus        -> {
+            is LegalAction.DeclineBonus, is LegalAction.Skip -> {
+                // Decline Do-Over and/or keep held faces (no Second Swing spend).
                 ongoing.doOverBlockDeclined = true
-                val blocker = session.board.getPlayer(ongoing.blockerId)
-                return blocker.hasAbility(PlayerAbility.`Second Swing`) && !ongoing.secondSwingUsed
+                ongoing.secondSwingUsed = true
+                return false
             }
-            is LegalAction.AdjustBlockByDoOver -> {
+            is LegalAction.AdjustBlockByDoOver               -> {
                 session.playBonusCard(session.activeCoach, BonusPlay.`Do-Over`)
                 val newFaces = dice.blockDice(ongoing.faces!!.size)
                 val blocker = session.board.getPlayer(ongoing.blockerId)
@@ -484,26 +485,22 @@ class BlockResolver(
                 ongoing.faces = newFaces
                 return true
             }
-            is LegalAction.ChooseBlockReroll   -> {
+            is LegalAction.ChooseBlockReroll                 -> {
                 ongoing.doOverBlockDeclined = true
-                if (action.reroll) {
-                    val blocker = session.board.getPlayer(ongoing.blockerId)
-                    val count = blockDiceCount(blocker.profile.stats.blockDiceCount, ongoing.assisted)
-                    val rerolled = dice.blockDice(count)
-                    val blockResult = if (blocker.hasAbility(PlayerAbility.Enforcer)) null else bestBlockFace(rerolled)
-                    val ability = when {
-                        blocker.hasAbility(PlayerAbility.Enforcer) -> PlayerAbility.Enforcer
-                        else                                       -> PlayerAbility.`Second Swing`
-                    }
-                    session.board.record(blockDiceRolled(rerolled, blockResult, ability = ability))
-                    ongoing.faces = rerolled
-                    ongoing.secondSwingUsed = true
-                } else {
-                    ongoing.secondSwingUsed = true
+                val blocker = session.board.getPlayer(ongoing.blockerId)
+                val count = blockDiceCount(blocker.profile.stats.blockDiceCount, ongoing.assisted)
+                val rerolled = dice.blockDice(count)
+                val blockResult = if (blocker.hasAbility(PlayerAbility.Enforcer)) null else bestBlockFace(rerolled)
+                val ability = when {
+                    blocker.hasAbility(PlayerAbility.Enforcer) -> PlayerAbility.Enforcer
+                    else                                       -> PlayerAbility.`Second Swing`
                 }
+                session.board.record(blockDiceRolled(rerolled, blockResult, ability = ability))
+                ongoing.faces = rerolled
+                ongoing.secondSwingUsed = true
                 return false
             }
-            else                               -> error("HANDLE_POST_POOL unexpected command ${action::class.simpleName}")
+            else                                             -> error("HANDLE_POST_POOL unexpected command ${action::class.simpleName}")
         }
     }
 

@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.game.action.pending.mark
 
 import com.mhaefele.gridiron.model.catalog.BonusPlay
-import com.mhaefele.gridiron.model.catalog.ChallengeCardDefinition
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.model.pending.BlockContinuation
 import com.mhaefele.gridiron.model.pending.SidestepContinuation
@@ -16,10 +15,8 @@ data class OngoingMark(
     val nestedBlock: BlockContinuation? = null,
     val offeredAbility: PlayerAbility? = null,
     val offeredAbilityPlayerId: PlayerId? = null,
-    /** Momentum or All-In Tackle while choosing / running the free Block. */
+    /** Momentum or All-In Tackle while running the free Block. */
     val markBonusCard: BonusPlay? = null,
-    val interruptRefundCardId: ChallengeCardDefinition? = null,
-    val interruptSidestepPlayerId: PlayerId? = null,
     /** Granted or declined follow-ups — (ability, target) so Rally can offer each ally once. */
     val resolvedFollowUpOffers: Set<Pair<PlayerAbility, PlayerId>> = emptySet(),
 ) {
@@ -37,7 +34,6 @@ data class OngoingMark(
     enum class MarkStage {
         OFFER_SLIP_AWAY,
         HANDLE_SLIP_AWAY,
-        CHOOSE_INTERRUPT_SIDESTEP,
         DELEGATE_INTERRUPT_SIDESTEP,
         /** Player abilities (Relentless After Mark, Charge, Rally, …). */
         OFFER_ABILITY_FOLLOW_UPS,
@@ -46,7 +42,6 @@ data class OngoingMark(
         /** Bonus cards Momentum / All-In Tackle after this Mark — not player abilities. */
         OFFER_MARK_BONUS_CARDS,
         HANDLE_MARK_BONUS_CARDS,
-        CHOOSE_MARK_BONUS_FREE_BLOCK,
         DELEGATE_MARK_BONUS_FREE_BLOCK,
         DONE,
         ;
@@ -54,11 +49,8 @@ data class OngoingMark(
         /** Coach must answer before the auto-crank continues. DELEGATE uses [OngoingMark.awaitsInput]. */
         val awaitsInput: Boolean
             get() = when (this) {
-                HANDLE_SLIP_AWAY, CHOOSE_INTERRUPT_SIDESTEP,
-                HANDLE_ABILITY_FOLLOW_UP,
-                HANDLE_MARK_BONUS_CARDS, CHOOSE_MARK_BONUS_FREE_BLOCK,
-                     -> true
-                else -> false
+                HANDLE_SLIP_AWAY, HANDLE_ABILITY_FOLLOW_UP, HANDLE_MARK_BONUS_CARDS -> true
+                else                                                                -> false
             }
     }
 }
@@ -72,22 +64,19 @@ class OngoingMarkMutator(
     var offeredAbility: PlayerAbility? = null,
     var offeredAbilityPlayerId: PlayerId? = null,
     var markBonusCard: BonusPlay? = null,
-    var interruptRefundCardId: ChallengeCardDefinition? = null,
-    var interruptSidestepPlayerId: PlayerId? = null,
     var resolvedFollowUpOffers: Set<Pair<PlayerAbility, PlayerId>> = emptySet(),
 ) {
     constructor(ongoing: OngoingMark) : this(
         ongoing.playerId, ongoing.stage, ongoing.respondingCoach,
         ongoing.nestedSidestep, ongoing.nestedBlock,
         ongoing.offeredAbility, ongoing.offeredAbilityPlayerId, ongoing.markBonusCard,
-        ongoing.interruptRefundCardId, ongoing.interruptSidestepPlayerId, ongoing.resolvedFollowUpOffers,
+        ongoing.resolvedFollowUpOffers,
     )
 
     val ongoingMark: OngoingMark
         get() = OngoingMark(
             playerId, stage, respondingCoach, nestedSidestep, nestedBlock,
-            offeredAbility, offeredAbilityPlayerId, markBonusCard, interruptRefundCardId, interruptSidestepPlayerId,
-            resolvedFollowUpOffers,
+            offeredAbility, offeredAbilityPlayerId, markBonusCard, resolvedFollowUpOffers,
         )
 
     val awaitsInput: Boolean

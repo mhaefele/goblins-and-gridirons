@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     abilityBannerDecline,
     describeAction,
+    describeActionTooltip,
     formatPlayerDecisionType,
     formatPotentialChallengeClaims,
     playerAbilityLabel,
@@ -234,48 +235,121 @@ describe("formatPlayerDecisionType", () => {
 });
 
 describe("abilityBannerDecline", () => {
-    const quickReleaseThrow: LegalActionWire = {
-        kind: "quickReleaseThrow",
+    const qrThrow: LegalActionWire = {
+        kind: "throw",
         id: "throw",
         playerId: "carrier",
-        actionType: "QUICK_RELEASE_THROW",
+        actionType: "THROW",
         targetCoordinate: { x: 1, y: 0 },
         target: { destination: { x: 1, y: 0 }, range: "SHORT", obstructed: false, throwCheckNeeded: 3 },
-    };
-    const continueBlock: LegalActionWire = {
-        kind: "continueBlock",
-        id: "cont",
-        playerId: "blocker",
-        actionType: "CONTINUE_BLOCK",
-        targetCoordinate: { x: 2, y: 1 },
-        destination: { x: 2, y: 1 },
     };
     const skip: LegalActionWire = {
         kind: "skip",
         id: "skip",
-        playerId: "p1",
-        actionType: "SKIP",
+        playerId: "carrier",
+        actionType: "DECLINE",
+    };
+    const blockReroll: LegalActionWire = {
+        kind: "chooseBlockReroll",
+        id: "block-reroll",
+        playerId: "carrier",
+        actionType: "CHOOSE_BLOCK_REROLL",
+        destination: { x: 1, y: 1 },
+        faces: ["MISS"],
+        assisted: false,
+    };
+    const throwReroll: LegalActionWire = {
+        kind: "chooseThrowReroll",
+        id: "throw-reroll",
+        playerId: "carrier",
+        actionType: "CHOOSE_THROW_REROLL",
+        destination: { x: 2, y: 2 },
+        naturalRoll: 2,
+        range: "SHORT",
+        obstructed: false,
     };
 
-    it("labels Quick Release continue-block as Take the block", () => {
-        expect(abilityBannerDecline([quickReleaseThrow, continueBlock])).toEqual({
-            action: continueBlock,
+    it("labels Quick Release Skip as Take the block when throws are offered", () => {
+        const menu = [qrThrow, skip];
+        expect(abilityBannerDecline(menu)).toEqual({
+            action: skip,
             label: "Take the block",
+            title: describeActionTooltip(skip, menu),
+        });
+    });
+
+    it("labels block re-roll keep Skip like the old reroll=false button", () => {
+        const menu = [blockReroll, skip];
+        expect(abilityBannerDecline(menu)).toEqual({
+            action: skip,
+            label: "Keep block dice",
+            title: describeActionTooltip(skip, menu),
+        });
+    });
+
+    it("labels throw re-roll keep Skip like the old reroll=false button", () => {
+        const menu = [throwReroll, skip];
+        expect(abilityBannerDecline(menu)).toEqual({
+            action: skip,
+            label: "Keep throw roll",
+            title: describeActionTooltip(skip, menu),
         });
     });
 
     it("labels optional ability Skip", () => {
-        expect(abilityBannerDecline([skip])).toEqual({ action: skip, label: "Skip" });
-    });
-
-    it("prefers continue-block over Skip when both exist", () => {
-        expect(abilityBannerDecline([skip, continueBlock])?.label).toBe("Take the block");
+        expect(abilityBannerDecline([skip])).toEqual({
+            action: skip,
+            label: "Skip",
+            title: describeActionTooltip(skip, [skip]),
+        });
     });
 
     it("returns null when there is no decline", () => {
-        expect(abilityBannerDecline([quickReleaseThrow])).toBeNull();
+        expect(abilityBannerDecline([qrThrow])).toBeNull();
     });
 });
+
+describe("describeAction menu-aware copy (QR / Keep)", () => {
+    const qrThrow: LegalActionWire = {
+        kind: "throw",
+        id: "throw",
+        playerId: "carrier",
+        actionType: "THROW",
+        targetCoordinate: { x: 1, y: 0 },
+        target: { destination: { x: 1, y: 0 }, range: "SHORT", obstructed: false, throwCheckNeeded: 3 },
+    };
+    const skip: LegalActionWire = {
+        kind: "skip",
+        id: "skip",
+        playerId: "carrier",
+        actionType: "DECLINE",
+    };
+    const blockReroll: LegalActionWire = {
+        kind: "chooseBlockReroll",
+        id: "block-reroll",
+        playerId: "carrier",
+        actionType: "CHOOSE_BLOCK_REROLL",
+        destination: { x: 1, y: 1 },
+        faces: ["MISS"],
+        assisted: false,
+    };
+
+    it("keeps Quick Release throw verb and Take-the-block Skip from the old wire kinds", () => {
+        const menu = [qrThrow, skip];
+        expect(describeAction(qrThrow, menu)).toContain("Quick Release");
+        expect(describeAction(skip, menu)).toBe("Take the block — decline quick-release");
+        expect(describeActionTooltip(skip, menu)).toContain("Resolve the deferred block");
+        expect(describeActionTooltip(qrThrow, menu)).toContain("Free quick-release");
+    });
+
+    it("keeps Keep block dice copy on Decline when ChooseBlockReroll is offered", () => {
+        const menu = [blockReroll, skip];
+        expect(describeAction(skip, menu)).toBe("Keep block dice");
+        expect(describeActionTooltip(skip, menu)).toContain("Keep the dice already rolled");
+        expect(describeAction(blockReroll, menu)).toBe("Re-roll block dice");
+    });
+});
+
 
 describe("remainingMoveSquaresFromLegal", () => {
     it("returns the longest Run path among legal actions", () => {
@@ -308,7 +382,7 @@ describe("remainingMoveSquaresFromLegal", () => {
                     kind: "skip",
                     id: "s",
                     playerId: "p1",
-                    actionType: "SKIP",
+                    actionType: "DECLINE",
                 },
             ]),
         ).toBe(2);

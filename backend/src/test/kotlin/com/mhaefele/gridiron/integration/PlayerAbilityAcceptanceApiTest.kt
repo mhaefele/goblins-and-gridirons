@@ -88,9 +88,9 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.Block>().first { it.playerId == blitzer.player.id })
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         // Relentless After Block chains until Skip (or no markable target).
-        match.legalActions().assertAny(ActionType.SKIP)
+        match.legalActions().assertAny(ActionType.DECLINE)
         match.play(match.legalActions<LegalAction.Skip>().single())
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -114,7 +114,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
             .containsAnyOf(Coordinate(5, 5), Coordinate(5, 7), Coordinate(6, 5), Coordinate(6, 7), Coordinate(7, 6))
         match.play(runs.first { it.path.steps <= 2 })
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -146,7 +146,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play(match.legalActions<LegalAction.Block>().single { it.playerId == beast.player.id })
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -160,7 +160,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
             .first { it.targetCoordinate == Coordinate(5, 6) }
         match.play(mark)
 
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
     }
 
@@ -195,7 +195,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         match.play(throws.first { it.target.destination == Coordinate(3, 4) })
         assertThat(player(match.pieces(), receiver.player.id).holdsBall).isTrue()
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -229,7 +229,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         match.play(run)
         assertPiece(match.pieces(), catcher.player.id, x = run.targetCoordinate.x, y = run.targetCoordinate.y)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -247,7 +247,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         dice.queueD6(6)
         match.play(throwAction)
 
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -280,7 +280,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         assertThat(player(match.pieces(), adjacent.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(player(match.pieces(), far.player.id).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -310,7 +310,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.StandUp>().single { it.playerId == adjacent.player.id })
         assertThat(player(match.pieces(), adjacent.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -339,7 +339,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.StandUp>().single { it.playerId == adjacent.player.id })
         assertThat(player(match.pieces(), adjacent.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -382,8 +382,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play(ActionType.BLOCK)
 
-        val reroll = match.legalActions<LegalAction.ChooseBlockReroll>()
-            .single { it.reroll }
+        val reroll = match.legalActions<LegalAction.ChooseBlockReroll>().single()
         dice.queueBlockDice(BlockDieFace.SMASH)
         dice.queueD6(6)
         match.play(reroll)
@@ -709,8 +708,8 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         dice.queueD6(1) // natural 1 → fumble; re-roll can still save it
         match.play(throwAction)
 
-        val choices = match.legalActions<LegalAction.ChooseThrowReroll>()
-        assertThat(choices.map { it.reroll }).containsExactlyInAnyOrder(true, false)
+        assertThat(match.legalActions<LegalAction.ChooseThrowReroll>()).hasSize(1)
+        assertThat(match.legalActions<LegalAction.Skip>()).hasSize(1)
     }
 
     @Test
@@ -750,10 +749,8 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
                 playerId = carrier.player.id,
             ),
         )
-        assertThat(match.legalActions<LegalAction.ContinueBlock>()).isNotEmpty()
-        assertThat(
-            match.legalActions<LegalAction.QuickReleaseThrow>().isNotEmpty() || match.legalActions<LegalAction.Throw>().isNotEmpty(),
-        ).isTrue()
+        assertThat(match.legalActions<LegalAction.Skip>()).isNotEmpty()
+        assertThat(match.legalActions<LegalAction.Throw>()).isNotEmpty()
     }
 
     @Test
@@ -889,7 +886,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         // Dance Step converted the Sidestep — budget still has both remaining slots.
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         match.legalActions().assertNone(ActionType.SIDESTEP)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -928,7 +925,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         assertPiece(match.pieces(), dancer.player.id, x = 3, y = 6)
         // Free Sidestep spent the after-third window → turn hands off (no Extra Effort in hand).
         assertThat(match.gameState().activeCoach).isEqualTo(TeamSide.AWAY)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -985,7 +982,7 @@ class PlayerAbilityAcceptanceApiTest : BaseApiTest() {
         assertThat(player(match.pieces(), proneAlly.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(player(match.pieces(), receiver.player.id).holdsBall).isTrue()
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     // --- D1.G challenge-gated ---

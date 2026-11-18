@@ -390,8 +390,6 @@ class ScriptedOpponentStrategy : OpponentStrategy {
                 is LegalAction.ChooseBlockReroll,
                 is LegalAction.ChooseBlockFaceOrder,
                 is LegalAction.ChooseThrowReroll,
-                is LegalAction.ContinueBlock,
-                is LegalAction.QuickReleaseThrow,
                 is LegalAction.PlayBonusCard, // handled in choose() via ChallengePursuit
                 is LegalAction.AdjustThrowByDoOver,
                 is LegalAction.AdjustBlockByDoOver,

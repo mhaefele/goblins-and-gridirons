@@ -154,12 +154,11 @@ class DeterministicActionSearch(
      */
     private fun queueOptimisticPrimary(action: LegalAction, overlay: ScriptedDiceRoller) {
         when (action) {
-            is LegalAction.DeclareRun                          -> overlay.queueD6(6)
-            is LegalAction.Throw                               -> if(action.target.range != ThrowRange.HAND_OFF) overlay.queueD6(6)
-            is LegalAction.ThrowTeammate                       -> overlay.queueD6(6)
-            is LegalAction.Block, is LegalAction.ContinueBlock -> overlay.queueBlockDice(BlockDieFace.SMASH)
-            is LegalAction.Foul                                -> overlay.queueBlockDice(BlockDieFace.SMASH)
-            is LegalAction.QuickReleaseThrow                   -> overlay.queueD6(6)
+            is LegalAction.DeclareRun    -> overlay.queueD6(6)
+            is LegalAction.Throw         -> if(action.target.range != ThrowRange.HAND_OFF) overlay.queueD6(6)
+            is LegalAction.ThrowTeammate -> overlay.queueD6(6)
+            is LegalAction.Block         -> overlay.queueBlockDice(BlockDieFace.SMASH)
+            is LegalAction.Foul          -> overlay.queueBlockDice(BlockDieFace.SMASH)
             is LegalAction.Run,
             is LegalAction.Mark,
             is LegalAction.Sidestep,

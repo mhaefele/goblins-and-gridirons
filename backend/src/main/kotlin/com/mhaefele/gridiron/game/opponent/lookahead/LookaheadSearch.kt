@@ -462,16 +462,17 @@ class LookaheadSearch(
         if (legals.isEmpty()) return null
         val team = state.currentTurnState.activeCoach
 
+        // Dance-Step grants: take a tagged geometry row before DeclineBonus (decline-first would skip every Cut Off / Slip Away / Momentum).
+        legals.firstOrNull { it.requiredBonusCard != null }?.let { return it }
         legals.firstOrNull { it is LegalAction.DeclineBonus }?.let { return it }
-        legals.firstOrNull { it is LegalAction.ContinueBlock }?.let { return it }
+        // Prefer keep (Skip) over spending a reroll when settling held checks.
+        legals.filterIsInstance<LegalAction.Skip>().firstOrNull()?.let { return it }
         legals.filterIsInstance<LegalAction.ChooseBlockFaceOrder>().let { orders ->
             if (orders.isNotEmpty()) {
                 val preferred = bestEnforcerOrder(orders.first().orderedFaces)
                 return orders.firstOrNull { it.orderedFaces == preferred } ?: orders.first()
             }
         }
-        legals.filterIsInstance<LegalAction.ChooseBlockReroll>().firstOrNull { !it.reroll }?.let { return it }
-        legals.filterIsInstance<LegalAction.ChooseThrowReroll>().firstOrNull { !it.reroll }?.let { return it }
         legals.filterIsInstance<LegalAction.PlaceLooseBall>().firstOrNull()?.let { return it }
         legals.filterIsInstance<LegalAction.ThrowTeammate>().firstOrNull()?.let { return it }
         legals.filterIsInstance<LegalAction.PlaySprint>().firstOrNull()?.let { return it }
@@ -578,7 +579,7 @@ class LookaheadSearch(
             val claimHint = action.potentialChallengeClaims.maxOfOrNull { it.points } ?: 0
             var score = LookaheadScorer.score(next, team) + claimHint * 45.0
             // Dicey blocks: blend shove (positional) with smash (knockdown) so we don't overfit one face.
-            if (action is LegalAction.Block || action is LegalAction.ContinueBlock) {
+            if (action is LegalAction.Block) {
                 if (!timedOut(deadlineNanos)) {
                     dice.reset()
                     dice.queueBlockDice(BlockDieFace.SMASH)
@@ -597,24 +598,24 @@ class LookaheadSearch(
     /** Only script when the action cannot proceed without a primary roll. Blocks blend in [dryRun]. */
     private fun primaryScript(action: LegalAction): (ScriptedDiceRoller.() -> Unit)? =
         when (action) {
-            is LegalAction.DeclareRun                          -> {
+            is LegalAction.DeclareRun    -> {
                 { queueD6(4) }
             }
-            is LegalAction.Throw                               ->
+            is LegalAction.Throw         ->
                 if (action.target.range == ThrowRange.HAND_OFF) null
                 else {
                     { queueD6(4) }
                 }
-            is LegalAction.ThrowTeammate                       -> {
+            is LegalAction.ThrowTeammate -> {
                 { queueD6(4) }
             }
-            is LegalAction.Block, is LegalAction.ContinueBlock -> {
+            is LegalAction.Block         -> {
                 { queueBlockDice(BlockDieFace.SHOVE) }
             }
-            is LegalAction.Foul                                -> {
+            is LegalAction.Foul          -> {
                 { queueBlockDice(BlockDieFace.SMASH) }
             }
-            else                                               -> null
+            else                         -> null
         }
 
     /** Compact key for TT within one evaluate() — not a cryptographic hash. */

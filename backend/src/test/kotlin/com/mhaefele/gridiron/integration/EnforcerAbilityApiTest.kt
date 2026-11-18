@@ -121,7 +121,7 @@ class EnforcerAbilityApiTest : BaseApiTest() {
         resolveEnforcerOrderIfPrompted(match, listOf(BlockDieFace.MISS, BlockDieFace.SMASH))
         assertThat(player(match.pieces(), target.player.id).status).isEqualTo(PlayerStatus.PRONE)
         match.legalActions().assertNone(ActionType.CHOOSE_BLOCK_FACE_ORDER)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -208,7 +208,7 @@ class EnforcerAbilityApiTest : BaseApiTest() {
             .describedAs(c.label)
             .isEqualTo(c.expectedTargetStatus)
         match.legalActions().assertNone(ActionType.CHOOSE_BLOCK_FACE_ORDER)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
 
         if (c.expectedTargetStatus == PlayerStatus.RESERVES) {
             assertThat(player(pieces, enforcer.player.id).at)

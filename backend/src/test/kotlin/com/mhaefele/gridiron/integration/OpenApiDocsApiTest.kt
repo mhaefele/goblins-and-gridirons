@@ -88,6 +88,25 @@ class OpenApiDocsApiTest : BaseApiTest() {
     }
 
     @Test
+    fun `Play and Do-Over leaves document requiredBonusCard like BonusCardChoice wire`() {
+        val response = restTemplate.exchange(
+            "/v3/api-docs",
+            HttpMethod.GET,
+            null,
+            object : ParameterizedTypeReference<Map<String, Any>>() {},
+        )
+        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
+        @Suppress("UNCHECKED_CAST")
+        val schemas = (response.body!!["components"] as Map<String, Any>)["schemas"] as Map<String, Any>
+
+        for (name in listOf("PlayHoldTheLine", "PlayBrace", "AdjustBlockByDoOver", "Mark")) {
+            @Suppress("UNCHECKED_CAST")
+            val props = (schemas[name] as Map<String, Any>)["properties"] as Map<String, Any>
+            assertThat(props).describedAs(name).containsKey("requiredBonusCard")
+        }
+    }
+
+    @Test
     fun `DomainId schemas are plain strings matching Jackson wire shape`() {
         val response = restTemplate.exchange(
             "/v3/api-docs",

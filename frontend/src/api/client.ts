@@ -167,7 +167,6 @@ export type LegalActionWire =
           destination: Coordinate;
           faces: BlockDieFace[];
           assisted: boolean;
-          reroll: boolean;
       })
     | (PlayerLegalActionBase & {
           kind: "chooseBlockFaceOrder";
@@ -180,13 +179,10 @@ export type LegalActionWire =
           naturalRoll: number;
           range: ThrowRange;
           obstructed: boolean;
-          reroll: boolean;
       })
     | AdjustThrowByDoOverWire
     | AdjustBlockByDoOverWire
     | AdjustArmourByDoOverWire
-    | (BoardTargetedLegalActionBase & { kind: "continueBlock"; destination: Coordinate })
-    | (BoardTargetedLegalActionBase & { kind: "quickReleaseThrow"; target: ThrowTargetWire })
     | (BoardTargetedLegalActionBase & { kind: "declareRun" })
     | PlayBonusWire
     | (LegalActionCommon & {

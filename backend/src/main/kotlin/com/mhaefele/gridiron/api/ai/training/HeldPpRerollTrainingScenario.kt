@@ -48,10 +48,11 @@ class HeldPpRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
         return legals.filterIsInstance<LegalAction.Throw>().firstOrNull { it.playerId == thrower.id && it.target.range == ThrowRange.SHORT } ?: error("HELD_PP_REROLL: no short Throw from Pinpoint Passer ${thrower.id}")
     }
 
-    override fun isHeldCheckLegal(action: LegalAction): Boolean = action is LegalAction.ChooseThrowReroll
+    override fun isHeldCheckLegal(action: LegalAction): Boolean =
+        action is LegalAction.ChooseThrowReroll || action is LegalAction.Skip
 
     override fun isBestHeldCheckMove(action: LegalAction, state: MatchState): Boolean =
-        action is LegalAction.ChooseThrowReroll && action.reroll
+        action is LegalAction.ChooseThrowReroll
 
     private fun midfield(setup: TrainingBoardBuilder, team: TeamSide): (com.mhaefele.gridiron.model.board.BoardSquare) -> Boolean = { square ->
         setup.emptyPlayable(square) && !square.isEndZone(team) && !square.isEndZone(team.opposite()) && !square.isTrapdoor()
