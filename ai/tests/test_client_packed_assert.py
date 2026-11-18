@@ -51,12 +51,14 @@ def _harness_meta(*, ended: bool = False) -> dict:
         "resultWinnerRel": None,
         "trainingEpisodeEnded": ended,
         "trainingOutcome": "PASS" if ended else None,
+        "policyHead": None if ended else "REGULAR_PLAYER_ACTION",
     }
 
 
 def _legal_row(*, action_id: str = "a") -> dict:
     return {
         "action": {"kind": "run", "id": action_id},
+        "catalogIndex": 0,
         "softMaskLegal": False,
         "passingLegal": False,
     }
@@ -127,14 +129,14 @@ def test_assert_packed_step_requires_obs_length() -> None:
 
 def test_assert_packed_step_live_requires_non_empty_legals() -> None:
     step = _minimal_step(n=0)
-    with pytest.raises(GridironApiError, match="empty legalMoves"):
+    with pytest.raises(GridironApiError, match="empty legalRows"):
         _assert_packed_step(step)
 
 
-def test_assert_packed_step_legal_rows_length_mismatch() -> None:
-    step = _minimal_step(n=2)
-    step["legalRows"] = [_legal_row()]
-    with pytest.raises(GridironApiError, match="legalRows length 1 != 2"):
+def test_assert_packed_step_requires_catalog_index() -> None:
+    step = _minimal_step()
+    del step["legalRows"][0]["catalogIndex"]
+    with pytest.raises(GridironApiError, match="missing catalogIndex"):
         _assert_packed_step(step)
 
 
@@ -181,5 +183,5 @@ def test_assert_packed_submit_terminal_rejects_live_legals() -> None:
     result = _minimal_submit(terminal=True)
     result["next"]["legalRows"] = [_legal_row()]
     result["next"]["legalMoves"] = [[0, 0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1, -1, -1]]
-    with pytest.raises(GridironApiError, match="terminal but legalMoves"):
+    with pytest.raises(GridironApiError, match="terminal but legalRows"):
         _assert_packed_submit(result)

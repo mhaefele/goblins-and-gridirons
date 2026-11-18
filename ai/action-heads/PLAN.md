@@ -25,7 +25,7 @@ IDs **H1…H8** and **H1e** — same scoreboard, same inventories, same `policyH
 [`HEADS.md`](HEADS.md) remains the menu-family catalog (filename historical). Keep talking
 **H1–H8**; just don’t imply a multi-head *policy* architecture.
 
-Live width today: **`Discrete(1855)`** partitioned into non-overlapping **regions**
+Live width today: **`Discrete(1870)`** partitioned into non-overlapping **regions**
 (geometry, escape, challenge type, binaries, faces, play/decline, ball-guard dest).
 See [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running) (Product vs Live band Δ)
 and [`BACKLOG` S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
@@ -40,7 +40,7 @@ The gym `Discrete` is a **catalog of real complete moves** —
 e.g. “player 3 → square 41”, “play Hail Mary”, “keep this roll”, “claim type 4” —
 not a factor soup, not a pad of anonymous legal-row slots, not “kind × everything.”
 
-Dropping free **kind** (and challenge **slot**) made the union enumerable (~1855 with
+Dropping free **kind** (and challenge **slot**) made the union enumerable (~1870 with
 shares). The hard **mask** leaves cells that are legal **this** step (usually
 tens–hundreds); off-menu regions stay False. Old “hundreds of thousands / millions”
 figures were MultiDiscrete factor-products or dump archaeology — not this gym width.
@@ -94,15 +94,14 @@ they made the model *assemble* a move instead of *select* one.
 |-------------|------------------------|--------------:|------------:|
 | Open RPA / placement (H1) | actor × dest | **1650** | **+1650** (shared w/ H1e takes) |
 | Geometry or escape (H1e) | actor × dest × escape | **3300** | **+1** escape only |
-| Claim (H2) | challenge type | **15** | **+15** (own band — decided; land split) |
-| Replace (H3) | challenge type | **15** | **+15** (own band — decided; land split) |
+| Claim (H2) | challenge type | **15** | **+15** |
+| Replace (H3) | challenge type | **15** | **+15** |
 | Keep/reroll (H4) | binary | **2** | **+3** (live co-list width — see #6 open) |
 | Do-Over/decline (H5) | binary | **2** | **+2** |
 | Face order (H6) | 3! perms | **6** | **+6** |
 | Play bonus/decline (H7) | 12 types + decline | **13** | **+13** |
 | Ball Guard (H8) | dest (coordinate) | **165** | **+165** |
-| **Live gym (today)** | shared H2/H3 | | **`Discrete(1855)`** |
-| **Target gym (after H2/H3 split)** | | | **`Discrete(1870)`** |
+| **Live gym** | | | **`Discrete(1870)`** |
 
 **Open queue:** [`BACKLOG.md`](BACKLOG.md).
 
@@ -112,9 +111,9 @@ Accepted (**yes**). Backlog mirrors under Settled / Must as noted.
 
 | # | Decision | Status |
 |---|----------|--------|
-| 1 | Keep partitioned one Discrete + catalog **regions** (menu families H1–H8); not multi-head architecture | **Settled** — live `1855` until #2 lands |
-| 2 | **Split Claim vs Replace** into separate catalog bands (+15 each → gym **1870**) | **Decided** — Must implement ([BACKLOG](BACKLOG.md#action-space--routing)) |
-| 3 | `policyHead` / menu family = harness **metadata** for mask/resolve/debug — not a second policy | **Settled** |
+| 1 | Keep partitioned one Discrete + catalog **regions** (menu families H1–H8); not multi-head architecture | **Settled** — live `1870` |
+| 2 | **Split Claim vs Replace** into separate catalog bands (+15 each → gym **1870**) | **Done** |
+| 3 | `policyHead` / menu family = harness **peer of `legalRows`** — not a second policy, not per-row | **Settled** |
 | 4 | Hard **mask** zeros off-region logits (anti-pollution for sampling) | **Settled** |
 | 5 | Do **not** chase per-family `Discrete(n)` swap / `ModuleDict` towers in this cut | **Settled** → [Deferred](#deferred--wont-do-for-now--multi-head) |
 | 6 | H4 live band width **3** vs ideal **2** (co-list hack); keep separate H4 vs H5 families | **Settled enough** — keep H4≠H5; width-3 stays until a co-list redesign asks |
@@ -188,7 +187,7 @@ Engine / wire checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35; heads vs
 
 Settled head families — **schema 26 typed path landed** (Kotlin `AiPolicyHead` +
 resolve keys on `legalRows`). Join-score Discrete(1024) / packed `legalMoves` deleted.
-**Gym:** one `Discrete(1855)` with **partitioned regions** — Kotlin stamps menu family; mask
+**Gym:** one `Discrete(1870)` with **partitioned regions** — Kotlin stamps menu family; mask
 exposes that region only. Multi-head architecture deferred. H1/H1e share geometry; H2/H3 share challenge type; one
 shared escape slot. Open leftovers: [`BACKLOG.md`](BACKLOG.md).
 
@@ -273,7 +272,8 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 
 1. **Route vs assigner** — Python trusting `legalRows[0]` while Kotlin stamps `policyHead` can drift; one source of truth.
 2. **ONNX / BC still join-shaped** — silent load of old zips or broken export will look like “catalogs don’t work.”
-3. **Mirrors** (`AiPolicyHead`, `HEAD_ACTION_NVEC`) — closed catalogs in Python fight server ownership; freeze or delete deliberately.
+3. **Mirrors** — Python band encode / `AiPolicyHead` IntEnum **dropped** (read `catalogIndex`);
+   still watch `ATOMIC_ACTION_COUNT` and any new closed catalogs (no-mirrored-enums).
 4. ~~**H8 still on 165**~~ — settled: Ball Guard **is** dest/coordinate **165** (not direction / not ~8 slots).
 5. **Disambig-as-pipeline** — a *conditioned* follow-up only on colliding keys is OK; a default multi-step decode for every RPA move is the ≤15 smell again.
 
@@ -388,7 +388,7 @@ Open checklist + tradeoffs: [`BACKLOG` Must · sidecars](BACKLOG.md#sidecars--on
 
 ### Open decisions (answer before implementing)
 
-Gym `Dict` Boxes are **fixed shape** → if the sidecar is in obs, pick a pad. That pad is **not** `GYM_CATALOG_N` (1855). Catalog = choice space; sidecar = annotation budget.
+Gym `Dict` Boxes are **fixed shape** → if the sidecar is in obs, pick a pad. That pad is **not** `GYM_CATALOG_N` (1870). Catalog = choice space; sidecar = annotation budget.
 
 | # | Decision | Options / lean | Notes |
 |---|----------|----------------|-------|

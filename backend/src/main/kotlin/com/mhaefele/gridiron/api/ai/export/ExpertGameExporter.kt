@@ -2,9 +2,11 @@ package com.mhaefele.gridiron.api.ai.export
 
 import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.dto.packed.ExpertStepRecord
+import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
 import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.ai.training.scenarioCoachTurnWindow
+import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadOpponentStrategy
@@ -64,6 +66,7 @@ class ExpertGameExporter(
     private val lookahead: LookaheadOpponentStrategy,
     private val onnxFactory: OnnxOpponentFactory,
     private val legalMovesGenerator: LegalMovesGenerator,
+    private val legalChoices: AiLegalChoiceMapper,
     private val jsonMapper: JsonMapper,
 ) {
     data class Result(val gamesOk: Int, val gamesSkipped: Int, val gamesFailed: Int, val steps: Int)
@@ -347,7 +350,9 @@ class ExpertGameExporter(
             check(current.currentTurnState.pendingDecision != null) { "expected a pending decision after the last submit matchId=${current.id.value}" }
             val pending = checkNotNull(current.currentTurnState.pendingDecision)
             val acting = pending.respondingCoach ?: current.currentTurnState.activeCoach
-            val legal = legalMovesGenerator.forActingCoach(current)
+            // AI pick-one drops twin cells (same actor/dest) before the bot chooses — same menu
+            // the policy sees. Prefer this over remapping a GUI twin after the fact for BC labels.
+            val legal = aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
             current = matchGame.ensureOpeningPassingIdsFrozen(current, legal)
             val strategyForSeat = if (acting == TeamSide.HOME) homeStrategy else awayStrategy
             val chosen = strategyForSeat.chooseAction(current, legal)
@@ -374,6 +379,13 @@ class ExpertGameExporter(
         }
         return PlayUntilDoneResult(records, current)
     }
+
+    private fun aiMenuActions(
+        engineLegal: List<LegalAction>,
+        state: MatchState,
+        perspectiveSeat: TeamSide,
+    ): List<LegalAction> =
+        legalChoices.toLegalMenu(engineLegal, perspectiveSeat, state).rows.map { it.action }
 
     private fun strategy(kind: ComputerOpponentKind): OpponentStrategy =
         when (kind) {

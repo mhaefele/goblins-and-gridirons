@@ -1,13 +1,15 @@
 package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
+import com.mhaefele.gridiron.api.ai.dto.AiPitchSquare
+import com.mhaefele.gridiron.api.ai.dto.AiPolicyHead
+import com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes
 import com.mhaefele.gridiron.api.ai.dto.AiTeamRel
 import com.mhaefele.gridiron.api.ai.dto.AiTerrain
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.BonusPlay
-import com.mhaefele.gridiron.api.ai.mapping.AiCatalogPickOne
 import com.mhaefele.gridiron.api.ai.mapping.AiLegalActorDest
 import com.mhaefele.gridiron.shared.AtomicAction
 import com.mhaefele.gridiron.shared.CoachControl
@@ -114,13 +116,14 @@ class AiStepApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `AWAY perspective remaps head dest while LegalAction coords stay absolute`() {
+    fun `AWAY perspective remaps catalogIndex while LegalAction coords stay absolute`() {
         dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
         val homeStep = api.aiStep(match, perspectiveSeat = TeamSide.HOME)
         val awayStep = api.aiStep(match, perspectiveSeat = TeamSide.AWAY)
+        assertThat(homeStep.harness.policyHead).isEqualTo(awayStep.harness.policyHead)
 
         val homeRun = homeStep.harness.legalRows.first { it.action is LegalAction.Run }
         val awayRun = awayStep.harness.legalRows.first { it.action.id == homeRun.action.id }
@@ -128,12 +131,10 @@ class AiStepApiTest : BaseApiTest() {
         val awayAction = awayRun.action as LegalAction.Run
         assertThat(awayAction.targetCoordinate).isEqualTo(homeAction.targetCoordinate)
         assertThat(awayAction.playerId).isEqualTo(homeAction.playerId)
+        // Dest is perspective-relative inside catalogIndex — same absolute move, different index.
+        assertThat(awayRun.catalogIndex).isNotEqualTo(homeRun.catalogIndex)
 
-        assertThat(awayRun.actorIndex).isEqualTo(homeRun.actorIndex)
-        assertThat(awayRun.dest!!.x).isEqualTo(AiObsLayout.PLAY_WIDTH - 1 - homeRun.dest!!.x)
-        assertThat(awayRun.dest!!.y).isEqualTo(AiObsLayout.PLAY_HEIGHT - 1 - homeRun.dest!!.y)
-
-        val homeActor = homeRun.actorIndex!!
+        val homeActor = homeAction.playerId.value.takeLastWhile { it.isDigit() }.toInt() + 1
         val homeCell = homeStep.policy.obs.cells.first { it.player?.playerIndex == homeActor }
         assertThat(homeCell.player?.playerIndex).isEqualTo(homeActor)
         val awayCell = awayStep.policy.obs.cells.first { it.player?.playerIndex == homeActor && it.player?.teamRel == AiTeamRel.THEM }
@@ -174,8 +175,9 @@ class AiStepApiTest : BaseApiTest() {
         val aiIds = aiRows.map { it.action.id }.toSet()
         assertThat(guiIds).containsAll(aiIds)
         assertThat(aiIds).isNotEmpty
-        val keys = aiRows.map { AiCatalogPickOne.catalogKey(it) }
-        assertThat(keys).hasSize(keys.distinct().size)
+        val indices = aiRows.map { it.catalogIndex }
+        assertThat(indices).hasSize(indices.distinct().size)
+        assertThat(indices).allMatch { it in 0 until AiPolicyHeadAxes.GYM_CATALOG_N }
 
         val aiRun = aiRows.first { it.action is LegalAction.Run }
         assertThat(guiIds).contains(aiRun.action.id)
@@ -221,10 +223,10 @@ class AiStepApiTest : BaseApiTest() {
         val choice = step.harness.legalRows.single { it.action is LegalAction.PlayBackOnYourFeet }
         assertThat(choice.action).isInstanceOf(LegalAction.PlayBackOnYourFeet::class.java)
         assertThat(choice.action.requiredBonusCard).isEqualTo(BonusPlay.`Back on Your Feet`)
-        assertThat(choice.atomicAction).isEqualTo(AtomicAction.PlayBonus)
-        assertThat(choice.playBonusIndex).isEqualTo(
-            com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes.H7_LEFTOVER_PLAYS.indexOf(BonusPlay.`Back on Your Feet`),
-        )
+        assertThat(choice.action.actionType.atomicAction).isEqualTo(AtomicAction.PlayBonus)
+        assertThat(step.harness.policyHead).isEqualTo(AiPolicyHead.PLAY_BONUS_OR_DECLINE)
+        val playIndex = AiPolicyHeadAxes.H7_LEFTOVER_PLAYS.indexOf(BonusPlay.`Back on Your Feet`)
+        assertThat(choice.catalogIndex).isEqualTo(AiPolicyHeadAxes.h7CatalogIndex(playIndex))
     }
 
     @Test
@@ -274,7 +276,7 @@ class AiStepApiTest : BaseApiTest() {
         assertThat(throwSuccessChancePercentFromNeeded(handOff.target.throwCheckNeeded)).isEqualTo(100)
         assertThat(throwSuccessChancePercentFromNeeded(short.target.throwCheckNeeded))
             .isEqualTo(throwSuccessChancePercentFromNeeded(short.target.throwCheckNeeded))
-        assertThat(step.harness.legalRows.first { it.action is LegalAction.Throw }.dest).isNotNull()
+        assertThat(AiLegalActorDest.destCoordinate(handOff)).isNotNull()
     }
 
     @Test
@@ -288,13 +290,12 @@ class AiStepApiTest : BaseApiTest() {
         val block = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.Block>()
             .first { it.destination == foeAt }
         assertThat(block.blockDiceCount).isEqualTo(1)
-        val blockRow = step.harness.legalRows.first { it.action == block }
-        assertThat(blockRow.atomicAction).isEqualTo(AtomicAction.Block)
-        assertThat(blockRow.dest).isNotNull()
+        assertThat(block.actionType.atomicAction).isEqualTo(AtomicAction.Block)
+        assertThat(AiLegalActorDest.destCoordinate(block)).isEqualTo(foeAt)
     }
 
     @Test
-    fun `ThrowTeammate head actor and dest are the thrown teammate not the thrower`() {
+    fun `ThrowTeammate LegalAction keys thrown teammate not the thrower`() {
         val throwerProfile = TeamCatalogTestHelper.throwTeammateProfile()
         val teammateProfile = TeamCatalogTestHelper.throwableTeammateOf(throwerProfile)
         lateinit var thrower: PlacedPlayer
@@ -313,10 +314,15 @@ class AiStepApiTest : BaseApiTest() {
         assertThat(oneShot.playerId).isEqualTo(thrown.player.id)
         assertThat(oneShot.throwerId).isEqualTo(thrower.player.id)
         assertThat(AiLegalActorDest.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)
-        // Roster index: trailing digits of PlayerId (h0 → 1, h1 → 2).
-        assertThat(choice.actorIndex).isEqualTo(2)
-        assertThat(choice.dest!!.x).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 3), TeamSide.HOME))
-        assertThat(choice.dest!!.y).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 3), TeamSide.HOME))
+        assertThat(AiLegalActorDest.destCoordinate(oneShot)).isEqualTo(Coordinate(5, 3))
+        // Roster index: trailing digits of PlayerId (h0 → 1, h1 → 2) → catalog H1 cell.
+        val dest = AiPitchSquare(
+            x = AiObsLayout.pitchX0(Coordinate(5, 3), TeamSide.HOME),
+            y = AiObsLayout.pitchY0(Coordinate(5, 3), TeamSide.HOME),
+        )
+        assertThat(choice.catalogIndex).isEqualTo(
+            AiPolicyHeadAxes.h1CatalogIndex(AiPolicyHeadAxes.actorAxisIndex(2), AiPolicyHeadAxes.destLinearIndex(dest)),
+        )
     }
 
     @Test
@@ -333,6 +339,7 @@ class AiStepApiTest : BaseApiTest() {
 
         assertThat(raw["schemaVersion"]).isEqualTo(AiObsLayout.SCHEMA_VERSION)
         assertThat(raw["actingSeat"]).isEqualTo("HOME")
+        assertThat(raw["policyHead"]).isEqualTo("REGULAR_PLAYER_ACTION")
 
         @Suppress("UNCHECKED_CAST")
         val obs = raw["obs"] as Map<String, Any?>
@@ -346,8 +353,12 @@ class AiStepApiTest : BaseApiTest() {
         val rows = raw["legalRows"] as List<Map<String, Any?>>
         assertThat(rows).isNotEmpty
         val first = rows.first()
-        assertThat(first).containsKeys("action", "passingLegal", "softMaskLegal")
-        assertThat(first).doesNotContainKeys("factors", "sugarFactors", "kindIndex", "legalActionId")
+        assertThat(first).containsKeys("action", "catalogIndex", "passingLegal", "softMaskLegal")
+        assertThat(first).doesNotContainKeys(
+            "policyHead", "atomicAction", "actorIndex", "dest", "escape",
+            "challengeType", "binaryChoice", "faceOrderIndex", "playBonusIndex",
+            "factors", "sugarFactors", "kindIndex", "legalActionId",
+        )
         @Suppress("UNCHECKED_CAST")
         val action = first["action"] as Map<String, Any?>
         assertThat(action["kind"]).isInstanceOf(String::class.java)

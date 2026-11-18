@@ -200,16 +200,16 @@ class TrainingScenarioApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `LOOSE_BALL_RUN empty-EZ soft-mask distractor does not PASS`() {
+    fun `LOOSE_BALL_RUN TRAIN opening soft-mask is lesson-only while BAD_SOFT_MASK_COUNT is 0`() {
+        // Distractor soft-mask is off (`BAD_SOFT_MASK_COUNT = 0`) while free-pickup learning is stuck.
+        assertThat(LooseBallRunTrainingScenario.BAD_SOFT_MASK_COUNT).isEqualTo(0)
         withRandomDiceRetries {
             val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN, difficulty = 0))
             val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
-            val distractor = opening.harness.legalRows.first { row ->
-                !row.passingLegal && row.softMaskLegal && row.action is LegalAction.Run && (row.action as LegalAction.Run).ballEncounter != BallEncounter.PICK_UP
-            }
-            api.aiSubmit(response.matchId, distractor.action.id, forSeat = TeamSide.HOME)
-            val status = loadMatch(response.matchId).trainingEpisode!!.drillStatus
-            assertThat(status).isNotEqualTo(TrainingDrillStatus.PASS)
+            val soft = opening.harness.legalRows.filter { it.softMaskLegal }
+            assertThat(soft).isNotEmpty
+            assertThat(soft).allMatch { it.passingLegal }
+            assertThat(soft).allMatch { it.action is LegalAction.Run && (it.action as LegalAction.Run).ballEncounter == BallEncounter.PICK_UP }
         }
     }
 

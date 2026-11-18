@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component
  * already lesson-shaped). Reachability search runs only on **follow-up** selects after the first
  * budgeted action — tighter mask where branching hurts most.
  *
- * Caller ([com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper]) invokes once per legal menu
- * and reuses the id set for every row. See [softMaskIds] for null vs empty vs non-empty.
+ * Caller is [TrainingScenarios.softMaskLegalIdsForMenu] (AI mapper stamps membership only).
+ * See [softMaskIds] for null vs empty vs non-empty.
  */
 @Component
 class TrainingSolvableMoveSearch(

@@ -65,12 +65,12 @@ _HARNESS_META_KEYS = (
     "resultWinnerRel",
     "trainingEpisodeEnded",
     "trainingOutcome",
+    "policyHead",
 )
 
 _HARNESS_LEGAL_ROW_KEYS = (
     "action",
-    "policyHead",
-    "atomicAction",
+    "catalogIndex",
     "softMaskLegal",
     "passingLegal",
 )
@@ -85,6 +85,8 @@ def _assert_packed_legal_row(row: object, *, label: str) -> None:
         raise GridironApiError(f"{label} softMaskLegal must be a bool")
     if not isinstance(row["passingLegal"], bool):
         raise GridironApiError(f"{label} passingLegal must be a bool")
+    if not isinstance(row["catalogIndex"], int) or isinstance(row["catalogIndex"], bool):
+        raise GridironApiError(f"{label} catalogIndex must be an int")
     action = row["action"]
     if not isinstance(action, dict):
         raise GridironApiError(f"{label} action must be an object")
@@ -507,9 +509,8 @@ def _assert_packed_step(step: PackedStepDict, *, label: str = "Packed step") -> 
         raise GridironApiError(f"{label} terminal but legalRows length {row_count} != 0")
     if not ended and row_count == 0:
         raise GridironApiError(f"{label} live decision has empty legalRows")
-    if not ended and rows:
-        head = rows[0].get("policyHead")
-        if not head:
-            raise GridironApiError(f"{label} legalRows[0] missing policyHead")
-        if any(row.get("policyHead") != head for row in rows):
-            raise GridironApiError(f"{label} legalRows mix policyHead values")
+    if ended:
+        if step.get("policyHead") is not None:
+            raise GridironApiError(f"{label} terminal must have null policyHead")
+    elif not step.get("policyHead"):
+        raise GridironApiError(f"{label} live decision missing policyHead")

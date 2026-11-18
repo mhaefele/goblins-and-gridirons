@@ -74,8 +74,9 @@ object AiObsLayout {
      * dest (tBall, tgtXY) → block/throw → cards/faces — rhymes with cell hasBall/pitch/playerIndex
      * then blockDice/throwStat (folded before dump used 25).
      * v26: multi-head policy — drop packed `legalMoves` int matrix / join-score Discrete(1024).
-     * Harness `legalRows` carry [AiPolicyHead] + typed resolve keys; kind vocab = [AtomicAction]
-     * (18). Soft-mask stays on rows (train sampling). ONNX / expert clone need re-export.
+     * Harness `legalRows` = [LegalAction] + catalogIndex + train stamps; [AiPolicyHead] is a
+     * peer of the list on the step. Soft-mask stays on rows (train sampling). ONNX / expert
+     * clone need re-export.
      */
     const val SCHEMA_VERSION = 26
 

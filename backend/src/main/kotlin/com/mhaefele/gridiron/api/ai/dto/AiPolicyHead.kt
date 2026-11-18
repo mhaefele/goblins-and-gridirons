@@ -1,18 +1,16 @@
 package com.mhaefele.gridiron.api.ai.dto
 
 /**
- * Which policy head owns this step's legal menu (same menu ⇒ same head).
+ * Which policy menu family owns this step's legal menu (same menu ⇒ one head).
  *
- * Axes / sizes: `ai/action-heads/HEADS.md`. Resolve keys ride on [AiLegalChoiceDto]
- * (actor / dest / escape / …) — not a packed int row.
- *
- * Ordinals are stable wire ids for Python [MultiDiscrete] routing.
+ * Axes / sizes: `ai/action-heads/HEADS.md`. Stamped once on [AiHarnessStepDto.policyHead];
+ * each row carries [AiLegalChoiceDto.catalogIndex] into that family's band.
  */
 enum class AiPolicyHead {
-    /** H1 — open RPA / placement; target catalog actor×dest (1650). Collisions → pick-first TEMP. */
+    /** H1 — open RPA / placement; catalog actor×dest (1650). */
     REGULAR_PLAYER_ACTION,
 
-    /** H1e — geometry+escape; target catalog actor×dest×escape (3300). */
+    /** H1e — geometry+escape; takes share H1 geometry; escape is one shared slot. */
     GEOMETRY_OR_ESCAPE,
 
     /** H2 — challenge condition type (Claim); catalog size 15. */
@@ -21,7 +19,7 @@ enum class AiPolicyHead {
     /** H3 — challenge condition type (Replace); catalog size 15 (own menu). */
     REPLACE_CHALLENGE,
 
-    /** H4 — keep | reroll; catalog size 2. */
+    /** H4 — keep | reroll (| Do-Over when co-listed); catalog size 3. */
     KEEP_OR_REROLL,
 
     /** H5 — adjust (Do-Over) | decline; catalog size 2. */

@@ -2,7 +2,7 @@ package com.mhaefele.gridiron.api.ai.mapping
 
 import com.mhaefele.gridiron.api.ai.dto.AiLegalChoiceDto
 import com.mhaefele.gridiron.api.ai.dto.AiPitchSquare
-import com.mhaefele.gridiron.api.ai.dto.AiPolicyHead
+import com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.shared.AtomicAction
@@ -24,7 +24,7 @@ class AiCatalogPickOneTest {
         val twin = h1(atom = AtomicAction.Run, bonus = BonusPlay.Sprint)
         val winner = AiCatalogPickOne.collapse(listOf(twin, bare)).single()
         assertThat(winner.action.requiredBonusCard).isNull()
-        assertThat(winner.atomicAction).isEqualTo(AtomicAction.Run)
+        assertThat(winner.action.actionType.atomicAction).isEqualTo(AtomicAction.Run)
     }
 
     @Test
@@ -32,7 +32,7 @@ class AiCatalogPickOneTest {
         val run = h1(atom = AtomicAction.Run, bonus = null)
         val mark = h1(atom = AtomicAction.Mark, bonus = null)
         val winner = AiCatalogPickOne.collapse(listOf(run, mark)).single()
-        assertThat(winner.atomicAction).isEqualTo(AtomicAction.Mark)
+        assertThat(winner.action.actionType.atomicAction).isEqualTo(AtomicAction.Mark)
         assertThat(winner.action.requiredBonusCard).isNull()
     }
 
@@ -50,7 +50,7 @@ class AiCatalogPickOneTest {
         val run = h1(atom = AtomicAction.Run, bonus = null)
         val press = h1(atom = AtomicAction.Mark, bonus = BonusPlay.Press)
         val winner = AiCatalogPickOne.collapse(listOf(press, run)).single()
-        assertThat(winner.atomicAction).isEqualTo(AtomicAction.Run)
+        assertThat(winner.action.actionType.atomicAction).isEqualTo(AtomicAction.Run)
         assertThat(winner.action.requiredBonusCard).isNull()
     }
 
@@ -73,10 +73,10 @@ class AiCatalogPickOneTest {
         }
         return AiLegalChoiceDto(
             action = action,
-            policyHead = AiPolicyHead.REGULAR_PLAYER_ACTION,
-            atomicAction = atom,
-            actorIndex = 1,
-            dest = dest,
+            catalogIndex = AiPolicyHeadAxes.h1CatalogIndex(
+                AiPolicyHeadAxes.actorAxisIndex(1),
+                AiPolicyHeadAxes.destLinearIndex(dest),
+            ),
         )
     }
 }

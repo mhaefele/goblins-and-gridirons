@@ -1,15 +1,11 @@
 package com.mhaefele.gridiron.api.ai.export
 
-import com.mhaefele.gridiron.api.ai.dto.AiLegalChoiceDto
 import com.mhaefele.gridiron.api.ai.dto.packed.ExpertStepRecord
-import com.mhaefele.gridiron.api.ai.mapping.AiCatalogPickOne
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiPackedMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.StoredDomainEvent
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 import java.io.BufferedWriter
@@ -22,7 +18,6 @@ import java.util.zip.GZIPOutputStream
 class ExpertExportStepRecorder(
     private val steps: AiStepMapper,
     private val packed: AiPackedMapper,
-    private val legalChoices: AiLegalChoiceMapper,
 ) : ExportStepRecorder<ExpertStepRecord> {
     /**
      * # DEVIATION: episode family is dump-stats only; [ExportStepRecorder] is shared with
@@ -45,30 +40,16 @@ class ExpertExportStepRecorder(
     }
 
     override fun recordStep(state: MatchState, legal: List<LegalAction>, chosen: LegalAction, acting: TeamSide, events: List<StoredDomainEvent>): ExpertStepRecord {
+        // [legal] is already the AI pick-one menu ([ExpertGameExporter]); chosen is on that list.
         val step = steps.toAiStepDto(state, legal, perspectiveSeat = acting)
-        val rows = step.harness.legalRows
-        // Pick-one may drop twins; BC labels the surviving catalog cell (same complete-move key).
-        val labelId = remappedChosenId(chosen, legal, acting, state, rows)
+        check(step.harness.legalRows.any { it.action.id == chosen.id }) {
+            "chosen ${chosen.id.value} missing from AI legalRows (export must pick from pick-one menu)"
+        }
         // TODO(multi-head clone): also dump head-axis sample for BC labels.
         return ExpertStepRecord(
             policy = packed.pack(step).policy,
-            chosenLegalActionId = labelId,
+            chosenLegalActionId = chosen.id,
             episodeFamily = episodeFamily.get(),
         )
-    }
-
-    private fun remappedChosenId(
-        chosen: LegalAction,
-        legal: List<LegalAction>,
-        acting: TeamSide,
-        state: MatchState,
-        collapsed: List<AiLegalChoiceDto>,
-    ): LegalActionId {
-        if (collapsed.any { it.action.id == chosen.id }) return chosen.id
-        val raw = legalChoices.toLegalChoicesUncollapsed(legal, acting, state)
-        val chosenRow = raw.firstOrNull { it.action.id == chosen.id } ?: error("chosen ${chosen.id.value} missing from engine legal menu")
-        val key = AiCatalogPickOne.catalogKey(chosenRow)
-        val survivor = collapsed.firstOrNull { AiCatalogPickOne.catalogKey(it) == key } ?: error("chosen ${chosen.id.value} collapsed with no survivor key=$key")
-        return survivor.action.id
     }
 }

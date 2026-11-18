@@ -31,7 +31,12 @@ class AiStepMapper(
     ): AiNestedStepDto {
         checkLiveAiLegals(state, legalActions)
         val acting = state.actingSeat()
-        val choices = legalChoices.toLegalChoices(legalActions, perspectiveSeat, state)
+        // Terminal steps are empty-by-contract (see checkLiveAiLegals) — skip menu encode.
+        val menu = if (legalActions.isEmpty()) {
+            AiLegalMenu(policyHead = null, rows = emptyList())
+        } else {
+            legalChoices.toLegalMenu(legalActions, perspectiveSeat, state)
+        }
         val (resultKind, resultWinnerRel) = gameState.matchResultForHarness(state, perspectiveSeat)
         return AiNestedStepDto(
             policy = AiNestedStepPolicyDto(
@@ -45,7 +50,8 @@ class AiStepMapper(
                 trainingEpisodeEnded = TrainingEpisodeEnd.trainingEpisodeEnded(state),
                 trainingOutcome = TrainingEpisodeEnd.trainingOutcome(state),
                 rewards = gameState.toHarnessRewardSnapshot(state, perspectiveSeat),
-                legalRows = choices,
+                policyHead = menu.policyHead,
+                legalRows = menu.rows,
             ),
         )
     }

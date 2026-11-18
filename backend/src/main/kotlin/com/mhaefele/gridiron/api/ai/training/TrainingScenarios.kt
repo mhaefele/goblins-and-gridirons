@@ -27,6 +27,7 @@ import com.mhaefele.gridiron.shared.PreTurnStep
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TrainingEpisodeMode
 import com.mhaefele.gridiron.shared.TurnPhase
+import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import kotlin.math.abs
 
@@ -46,6 +47,8 @@ class TrainingScenarios(
     private val diceRollerContext: DiceRollerContext,
     private val dice: DiceRoller,
     private val legalMovesGenerator: LegalMovesGenerator,
+    /** @Lazy — [TrainingSolvableMoveSearch] already depends on this facade. */
+    @Lazy private val solvableSoftMask: TrainingSolvableMoveSearch,
 ) {
     private val byKind: Map<TrainingScenarioEnum, AbstractTrainingScenario> =
         implementations.associateBy { it.scenario }.also { map ->
@@ -90,13 +93,29 @@ class TrainingScenarios(
 
     /**
      * Menu-level soft-mask ids when the scenario overrides [AbstractTrainingScenario.softMaskLegalIds],
-     * else null (caller uses per-row [isSoftMaskScenarioMove]).
+     * else null (caller uses [softMaskLegalIdsForMenu] / per-row [isSoftMaskScenarioMove]).
      */
     fun softMaskLegalIds(state: MatchState, actions: List<LegalAction>): Set<LegalActionId>? {
         val episode = state.trainingEpisode ?: return null
         if (episode.drillStatus != TrainingDrillStatus.STILL_IN_PROGRESS) return null
         if (!isTrainerOpeningTurn(state)) return null
         return implementation(episode.scenario).softMaskLegalIds(actions, state, episode.trainerSide)
+    }
+
+    /**
+     * Definitive soft-mask id set for this legal menu (one call from the AI mapper).
+     *
+     * Priority: scenario [softMaskLegalIds] override → solvable-search ids when they own the
+     * menu → else heuristic [isSoftMaskScenarioMove] over [actions]. Empty solvable search
+     * falls back to heuristic (same as the old mapper `when`).
+     */
+    fun softMaskLegalIdsForMenu(state: MatchState, actions: List<LegalAction>): Set<LegalActionId> {
+        if (actions.isEmpty()) return emptySet()
+        val scenarioIds = softMaskLegalIds(state, actions)
+        if (scenarioIds != null) return scenarioIds
+        val solvableIds = solvableSoftMask.softMaskIds(state, actions)
+        if (solvableIds != null && solvableIds.isNotEmpty()) return solvableIds
+        return actions.filter { isSoftMaskScenarioMove(it, state) }.map { it.id }.toSet()
     }
 
     fun isPassingScenarioMove(action: LegalAction, state: MatchState): Boolean {

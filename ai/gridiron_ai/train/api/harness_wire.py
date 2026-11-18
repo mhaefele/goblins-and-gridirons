@@ -149,18 +149,10 @@ class AiPitchSquareDict(TypedDict):
 
 
 class AiLegalChoiceDict(TypedDict, total=False):
-    """Kotlin ``AiLegalChoiceDto`` — typed LegalAction + multi-head resolve keys."""
+    """Kotlin ``AiLegalChoiceDto`` — GUI LegalAction + catalogIndex + train stamps."""
 
     action: LegalActionDict
-    policyHead: str
-    atomicAction: str
-    actorIndex: int | None
-    dest: AiPitchSquareDict | None
-    escape: bool | None
-    challengeType: int | None
-    binaryChoice: int | None
-    faceOrderIndex: int | None
-    playBonusIndex: int | None
+    catalogIndex: int
     passingLegal: bool
     softMaskLegal: bool
 
@@ -189,6 +181,7 @@ class PackedStepDict(TypedDict):
     schemaVersion: int
     obs: list[float]
     rewards: HarnessRewardSnapshotDict
+    policyHead: str | None
     legalRows: list[AiLegalChoiceDict]
     actingSeat: TeamSide
     perspectiveSeat: TeamSide

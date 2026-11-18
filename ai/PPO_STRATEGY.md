@@ -18,7 +18,7 @@ scrub still join-flavored) · [`OWNERSHIP.md`](OWNERSHIP.md) ·
 [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md) (incident notes, not the strategy).
 
 **Live contract:** schema **26** — Kotlin `policyHead` selects a **band** in
-`Discrete(1855)` (partitioned **complete-move** catalogs) + hard mask; resolve → id.
+`Discrete(1870)` (partitioned **complete-move** catalogs) + hard mask; resolve → id.
 Join-score / packed `legalMoves` / franken MultiDiscrete `nvec` are **deleted**.
 
 ---
@@ -44,7 +44,7 @@ numbers were factor-products / dump stats — not this gym width.
 ## One-sentence strategy
 
 **Sample one index from the live head’s maskable complete-move band** (H1/H1e
-geometry **1650**, shared escape, H2/H3 type **15**, … — total gym **1855**),
+geometry **1650**, shared escape, H2+H3 type **15** each, … — total gym **1870**),
 resolve to `legalActionId`, train MaskablePPO on harness rewards. Soft-mask not
 remapped onto catalog logits yet.
 [`PLAN`](action-heads/PLAN.md) · [`HEADS`](action-heads/HEADS.md) ·
@@ -70,9 +70,9 @@ remapped onto catalog logits yet.
 |-----------|-----|:--------:|
 | Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock would Flatten each Box; we embed cells + Conv2d pitch | keep |
 | Empty `net_arch` `{pi: [], vf: []}` | Keep 512-d extractor features for the action net / critic (stock `[64,64]` would crush) | maybe restore MLPs |
-| `Discrete(1855)` partitioned bands | One fixed vec-env width; menu-family regions (H1–H8); not factor junk | multi-head spaces/towers **deferred** — [BACKLOG](action-heads/BACKLOG.md#deferred--wont-do-for-now--multi-head) |
+| `Discrete(1870)` partitioned bands | One fixed vec-env width; menu-family regions (H1–H8); not factor junk | multi-head spaces/towers **deferred** — [BACKLOG](action-heads/BACKLOG.md#deferred--wont-do-for-now--multi-head) |
 | Soft-mask strength retained; **bias not applied** | Flags on `legalRows` | **yes** |
-| Python `AiPolicyHead` enum mirror | Mask/resolve by name | **yes** — [no-mirrored-enums](../.cursor/rules/no-mirrored-enums.mdc) |
+| ~~Python `AiPolicyHead` / band encode mirror~~ | Was mask/resolve by name | **dropped** — read `catalogIndex` |
 | H1e separate from H1 | Escape sibling menu | revisit merge — [BACKLOG S5](action-heads/BACKLOG.md#s5-h1-vs-h1e--separate-heads-shared-geometry) |
 
 Full overnight inventory: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
@@ -97,8 +97,8 @@ dest-conditioned attention is a **new named design**, not a silent default — s
 | Loop | HTTP against Kotlin `/api/ai/...` (`scripts/train_self_play.py`) |
 | Algo | SB3-Contrib **MaskablePPO** |
 | Obs | Gym `Dict` board/hand only — sliced from Kotlin packed float vector (`schemaVersion` **26**; board layout still schema-25-shaped) |
-| Legal menu | Typed harness `legalRows` (`AiPolicyHead` + resolve keys) — **not** in the Dict |
-| Action | `Discrete(1855)` = catalog index of a **complete move** in the live band → resolve |
+| Legal menu | Typed harness `legalRows` + step `policyHead` — **not** in the Dict |
+| Action | `Discrete(1870)` = catalog index of a **complete move** in the live band → resolve |
 | Policy class | `MultiHeadActorCriticPolicy` (`LegalRowActorCriticPolicy` = alias) |
 | Features | `GridironFeaturesExtractor` (CNN + GAP; no `encode_legal_rows`) |
 | Head catalog | [`action-heads/HEADS.md`](action-heads/HEADS.md) · mental model [`PLAN`](action-heads/PLAN.md#gym-space-in-one-breath) |
@@ -118,7 +118,7 @@ Dict obs (board / hand only — no legal_moves tensor)
   GAP(map) ‖ non_pitch → Linear → 512          # SB3 features_dim
 
 POLICY (stock Maskable Discrete on 512-d):
-  logits over Discrete(GYM_CATALOG_N=1855)
+  logits over Discrete(GYM_CATALOG_N=1870)
     # each index = one complete move in some head's catalog band
   hard mask from build_head_action_mask(legalRows)
     # True = that complete move is legal this step (live band only)
@@ -128,7 +128,7 @@ POLICY (stock Maskable Discrete on 512-d):
   # TODO: soft-mask logit bias on catalog indices (flags on rows today)
 ```
 
-Bands: `gridiron_ai/model/heads.py` + Kotlin `AiPolicyHeadAxes`.
+Bands / `catalogIndex`: Kotlin `AiPolicyHeadAxes` (Python keeps `GYM_CATALOG_N` only).
 Board encode: `features.py`. Assigner / keys: `AiPolicyHeadAssigner`,
 `AiLegalChoiceMapper`. Layout: [`BACKLOG` S1](action-heads/BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
 
@@ -195,9 +195,8 @@ on a **legal-row sidecar** (not new Discrete heads) — see
 
 ### Resolve (not a neural join)
 
-- Kotlin stamps one `policyHead` per menu + per-row keys (`actorIndex`, `dest`,
-  `escape`, `challengeType`, `binaryChoice`, `faceOrderIndex`, `playBonusIndex`).
-- Python `resolve_head_action` matches the sampled axes to rows.
+- Kotlin stamps one `policyHead` on the harness step + per-row `catalogIndex`.
+- Python `resolve_head_action` matches the sampled Discrete index to `catalogIndex`.
 - H1 `(actor, dest)` collisions → Kotlin **`AiCatalogPickOne`** on harness `legalRows`
   (no bonus → Mark over Run → lower `BonusPlay.ordinal`). Model sees no collision;
   ~2.6% hide a twin. Disambig / widen = low-priority reopen —

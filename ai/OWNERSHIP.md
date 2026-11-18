@@ -38,7 +38,7 @@ Old flat module paths are gone — no pickle remaps for them. Re-clone / retrain
 | Obs packing / `schemaVersion` / cell layout | Kotlin `AiObsPacker`, `AiObsLayout`, `AiObsDto` | Re-encode eligibility or channel order in Python |
 | Gym Dict slice + spaces | `model/obs.py`, `model/constants.py` | Invent new obs facts client-side |
 | Feature extract (embed / pitch CNN / coords) | `model/features.py` — strategy in [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | Put legality into features |
-| Per-menu move catalogs / masks / resolve / soft-mask flags | Kotlin `AiPolicyHeadAssigner` + `AiLegalChoiceMapper`; Python `model/heads.py` + `model/multi_head_policy.py` (+ `actions.py` resolve glue) | Revive join-score Discrete(1024); shared MultiDiscrete franken-`nvec`; hard-mask distractors; use catalog indices for reward/business logic |
+| Per-menu move catalogs / masks / resolve / soft-mask flags | Kotlin `AiPolicyHeadAssigner` + `AiLegalChoiceMapper` (`catalogIndex`); Python `model/heads.py` mask/resolve + `multi_head_policy.py` | Revive join-score Discrete(1024); re-encode bands in Python; hard-mask distractors; use catalog indices for reward/business logic |
 | Policy architecture + learning-signal contract | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | Re-encode eligibility in features; silent board×move join |
 | Harness reward snapshot (`players` + status + `ballCoordinate`) | Kotlin `HarnessRewardSnapshotDto` / `AiGameStateMapper` | HxW cells; `hasBall` on every player; jam board facts onto legal rows |
 | Harness legal rows | Kotlin `AiLegalChoiceDto` (`LegalAction` + `AiPolicyHead` + resolve keys + curriculum flags) | Packed int-row encoding; scrape axes for reward |

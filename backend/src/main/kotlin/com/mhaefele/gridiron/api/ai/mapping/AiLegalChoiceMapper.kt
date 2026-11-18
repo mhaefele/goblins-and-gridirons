@@ -1,11 +1,9 @@
 package com.mhaefele.gridiron.api.ai.mapping
 
 import com.mhaefele.gridiron.api.ai.dto.AiLegalChoiceDto
-import com.mhaefele.gridiron.api.ai.dto.AiPitchSquare
 import com.mhaefele.gridiron.api.ai.dto.AiPolicyHead
 import com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
-import com.mhaefele.gridiron.api.ai.training.TrainingSolvableMoveSearch
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.dto.distinctFaceOrders
 import com.mhaefele.gridiron.model.MatchState
@@ -14,117 +12,82 @@ import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
 /**
- * Harness legal rows for multi-head policy: typed [LegalAction] + head resolve keys.
+ * Harness legal menu: GUI [LegalAction] rows + [AiLegalChoiceDto.catalogIndex] + train stamps.
  *
- * No packed int-row matrix — Python masks/resolves from these fields.
- * Catalog collisions are collapsed here ([AiCatalogPickOne]) so the model sees one
- * row per complete-move cell (BACKLOG S4b).
+ * Band encode is server-owned (one `when` per row). Soft-mask / PASS flags come from
+ * [TrainingScenarios] — this mapper only stamps membership.
+ * Catalog collisions collapse via [AiCatalogPickOne] (BACKLOG S4b).
  */
 @Component
 class AiLegalChoiceMapper(
     private val trainingScenarios: TrainingScenarios,
-    private val solvableSoftMask: TrainingSolvableMoveSearch,
     private val gameState: AiGameStateMapper,
 ) {
-    fun toLegalChoices(
-        actions: List<LegalAction>,
-        perspectiveSeat: TeamSide,
-        state: MatchState,
-    ): List<AiLegalChoiceDto> {
-        val choices = mapAll(actions, perspectiveSeat, state)
-        return AiCatalogPickOne.collapse(choices)
-    }
-
     /**
-     * Pre-collapse rows (same head keys). Expert export / tests when a chosen twin
-     * may have been dropped by [AiCatalogPickOne].
+     * Live non-empty menu only — terminal empty legals are assembled in [AiStepMapper]
+     * (`policyHead = null`, empty rows) without calling here.
      */
-    fun toLegalChoicesUncollapsed(
+    fun toLegalMenu(
         actions: List<LegalAction>,
         perspectiveSeat: TeamSide,
         state: MatchState,
-    ): List<AiLegalChoiceDto> = mapAll(actions, perspectiveSeat, state)
-
-    private fun mapAll(
-        actions: List<LegalAction>,
-        perspectiveSeat: TeamSide,
-        state: MatchState,
-    ): List<AiLegalChoiceDto> {
-        val scenarioSoftIds = trainingScenarios.softMaskLegalIds(state, actions)
-        val solvableIds = if (scenarioSoftIds == null) solvableSoftMask.softMaskIds(state, actions) else null
+    ): AiLegalMenu {
+        require(actions.isNotEmpty()) { "toLegalMenu requires a live non-empty legal menu" }
         val head = AiPolicyHeadAssigner.assign(actions)
+        val softIds = trainingScenarios.softMaskLegalIdsForMenu(state, actions)
         val choices = actions.map { action ->
-            val keys = resolveKeys(action, head, state, perspectiveSeat)
+            val catalogIndex = catalogIndex(action, head, perspectiveSeat)
+            check(catalogIndex in 0 until AiPolicyHeadAxes.GYM_CATALOG_N) { "catalogIndex=$catalogIndex out of 0..${AiPolicyHeadAxes.GYM_CATALOG_N - 1} id=${action.id}" }
             AiLegalChoiceDto(
                 action = action,
-                policyHead = head,
-                atomicAction = action.actionType.atomicAction,
-                actorIndex = keys.actorIndex,
-                dest = keys.dest,
-                escape = keys.escape,
-                challengeType = keys.challengeType,
-                binaryChoice = keys.binaryChoice,
-                faceOrderIndex = keys.faceOrderIndex,
-                playBonusIndex = keys.playBonusIndex,
+                catalogIndex = catalogIndex,
                 passingLegal = trainingScenarios.isPassingScenarioMove(action, state),
-                softMaskLegal = when {
-                    scenarioSoftIds != null  -> action.id in scenarioSoftIds
-                    solvableIds == null      -> trainingScenarios.isSoftMaskScenarioMove(action, state)
-                    solvableIds.isNotEmpty() -> action.id in solvableIds
-                    else                     -> trainingScenarios.isSoftMaskScenarioMove(action, state)
-                },
+                softMaskLegal = action.id in softIds,
             )
         }
-        checkHeadKeys(choices, head)
-        return choices
+        return AiLegalMenu(policyHead = head, rows = AiCatalogPickOne.collapse(choices))
     }
 
-    private data class Keys(
-        val actorIndex: Int? = null,
-        val dest: AiPitchSquare? = null,
-        val escape: Boolean? = null,
-        val challengeType: Int? = null,
-        val binaryChoice: Int? = null,
-        val faceOrderIndex: Int? = null,
-        val playBonusIndex: Int? = null,
-    )
-
-    private fun resolveKeys(
+    /** Gym Discrete index for one engine action under [head] (single head `when`). */
+    private fun catalogIndex(
         action: LegalAction,
         head: AiPolicyHead,
-        state: MatchState,
         perspectiveSeat: TeamSide,
-    ): Keys {
+    ): Int {
         val atom = action.actionType.atomicAction
         val actorId = AiLegalActorDest.actorPlayerId(action)
         val actorIndex = actorId?.let { gameState.aiPlayerIndex(it) }
         val destAbs = AiLegalActorDest.destCoordinate(action)
         val dest = destAbs?.let { gameState.perspectivePitchXy0(it, perspectiveSeat) }
         return when (head) {
-            AiPolicyHead.REGULAR_PLAYER_ACTION,
-            AiPolicyHead.BALL_GUARD         -> Keys(actorIndex = actorIndex, dest = dest)
-            AiPolicyHead.GEOMETRY_OR_ESCAPE -> Keys(
-                actorIndex = actorIndex,
-                dest = if (atom == AtomicAction.Decline) null else dest,
-                escape = atom == AtomicAction.Decline,
+            AiPolicyHead.REGULAR_PLAYER_ACTION -> {
+                val actor = checkNotNull(actorIndex) { "H1 missing actorIndex id=${action.id}" }
+                val d = checkNotNull(dest) { "H1 missing dest id=${action.id}" }
+                AiPolicyHeadAxes.h1CatalogIndex(AiPolicyHeadAxes.actorAxisIndex(actor), AiPolicyHeadAxes.destLinearIndex(d))
+            }
+            AiPolicyHead.GEOMETRY_OR_ESCAPE    -> if (atom == AtomicAction.Decline) {
+                AiPolicyHeadAxes.H1E_ESCAPE_INDEX
+            } else {
+                val actor = checkNotNull(actorIndex) { "H1e take missing actorIndex id=${action.id}" }
+                val d = checkNotNull(dest) { "H1e take missing dest id=${action.id}" }
+                AiPolicyHeadAxes.h1eTakeCatalogIndex(AiPolicyHeadAxes.actorAxisIndex(actor), AiPolicyHeadAxes.destLinearIndex(d))
+            }
+            AiPolicyHead.CLAIM_CHALLENGE -> AiPolicyHeadAxes.claimCatalogIndex(
+                (action as LegalAction.ClaimChallenge).claimCondition.ordinal,
             )
-            AiPolicyHead.CLAIM_CHALLENGE -> Keys(
-                challengeType = (action as LegalAction.ClaimChallenge).claimCondition.ordinal,
+            AiPolicyHead.REPLACE_CHALLENGE -> AiPolicyHeadAxes.replaceCatalogIndex(
+                (action as LegalAction.ReplaceChallenge).claimCondition.ordinal,
             )
-            AiPolicyHead.REPLACE_CHALLENGE -> Keys(
-                challengeType = (action as LegalAction.ReplaceChallenge).claimCondition.ordinal,
-            )
-            AiPolicyHead.KEEP_OR_REROLL -> Keys(
-                binaryChoice = when (atom) {
+            AiPolicyHead.KEEP_OR_REROLL -> AiPolicyHeadAxes.h4CatalogIndex(
+                when (atom) {
                     AtomicAction.Decline -> 0
                     AtomicAction.Reroll  -> 1
-                    // Co-list with Do-Over on the same menu (width-3 binary).
-                    AtomicAction.DoOver -> 2
-                    else                -> error("KEEP_OR_REROLL unexpected atom=$atom")
+                    AtomicAction.DoOver  -> 2 // co-list with Do-Over (width-3)
+                    else                 -> error("KEEP_OR_REROLL unexpected atom=$atom")
                 },
             )
-            AiPolicyHead.DO_OVER_OR_DECLINE -> Keys(
-                binaryChoice = when (atom) {
+            AiPolicyHead.DO_OVER_OR_DECLINE -> AiPolicyHeadAxes.h5CatalogIndex(
+                when (atom) {
                     AtomicAction.DoOver  -> 0
                     AtomicAction.Decline -> 1
                     else                 -> error("DO_OVER_OR_DECLINE unexpected atom=$atom")
@@ -134,10 +97,10 @@ class AiLegalChoiceMapper(
                 val order = (action as LegalAction.ChooseBlockFaceOrder).orderedFaces
                 val index = distinctFaceOrders(order).indexOf(order)
                 check(index >= 0) { "face order $order not in distinctFaceOrders" }
-                Keys(faceOrderIndex = index)
+                AiPolicyHeadAxes.h6CatalogIndex(index)
             }
-            AiPolicyHead.PLAY_BONUS_OR_DECLINE -> Keys(
-                playBonusIndex = when (atom) {
+            AiPolicyHead.PLAY_BONUS_OR_DECLINE -> AiPolicyHeadAxes.h7CatalogIndex(
+                when (atom) {
                     AtomicAction.Decline   -> AiPolicyHeadAxes.H7_DECLINE_INDEX
                     AtomicAction.PlayBonus -> {
                         val play = checkNotNull(action.requiredBonusCard) { "PlayBonus row missing requiredBonusCard kind=${action::class.simpleName}" }
@@ -148,30 +111,9 @@ class AiLegalChoiceMapper(
                     else                   -> error("PLAY_BONUS_OR_DECLINE unexpected atom=$atom")
                 },
             )
-        }
-    }
-
-    private fun checkHeadKeys(choices: List<AiLegalChoiceDto>, head: AiPolicyHead) {
-        for (choice in choices) {
-            check(choice.policyHead == head) { "mixed policyHead in one menu" }
-            when (head) {
-                AiPolicyHead.REGULAR_PLAYER_ACTION,
-                AiPolicyHead.BALL_GUARD         -> {
-                    check(choice.actorIndex != null) { "$head row missing actorIndex id=${choice.action.id}" }
-                    check(choice.dest != null) { "$head row missing dest id=${choice.action.id}" }
-                }
-                AiPolicyHead.GEOMETRY_OR_ESCAPE -> {
-                    check(choice.escape != null) { "H1e row missing escape id=${choice.action.id}" }
-                    if (choice.escape == false) {
-                        check(choice.actorIndex != null && choice.dest != null) { "H1e take missing actor/dest id=${choice.action.id}" }
-                    }
-                }
-                AiPolicyHead.CLAIM_CHALLENGE,
-                AiPolicyHead.REPLACE_CHALLENGE -> check(choice.challengeType != null) { "$head missing challengeType" }
-                AiPolicyHead.KEEP_OR_REROLL,
-                AiPolicyHead.DO_OVER_OR_DECLINE    -> check(choice.binaryChoice != null) { "$head missing binaryChoice" }
-                AiPolicyHead.BLOCK_FACE_ORDER      -> check(choice.faceOrderIndex != null) { "H6 missing faceOrderIndex" }
-                AiPolicyHead.PLAY_BONUS_OR_DECLINE -> check(choice.playBonusIndex != null) { "H7 missing playBonusIndex" }
+            AiPolicyHead.BALL_GUARD -> {
+                val d = checkNotNull(dest) { "H8 missing dest id=${action.id}" }
+                AiPolicyHeadAxes.h8CatalogIndex(d)
             }
         }
     }

@@ -27,7 +27,7 @@ from sb3_contrib import MaskablePPO
 from sb3_contrib.common.wrappers import ActionMasker
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from gridiron_ai.model.actions import legal_row_action_mask, legal_row_action_n
+from gridiron_ai.model.heads import GYM_CATALOG_N
 from gridiron_ai.train.checkpoints import atomic_model_save
 from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL
 from gridiron_ai.model.expert_clone.expert import NPZ_KEY_ACTION, batch_gym_obs, load_npz
@@ -444,7 +444,7 @@ class _PolicySpacesEnv(gym.Env):
     def __init__(self) -> None:
         super().__init__()
         self.observation_space = dict_observation_space()
-        self.action_space = spaces.Discrete(legal_row_action_n())
+        self.action_space = spaces.Discrete(GYM_CATALOG_N)
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         super().reset(seed=seed)
@@ -455,4 +455,4 @@ class _PolicySpacesEnv(gym.Env):
         return empty_step_observation(), 0.0, True, False, {}
 
     def action_masks(self) -> np.ndarray:
-        return legal_row_action_mask(legal_move_count=0)
+        return np.zeros(GYM_CATALOG_N, dtype=np.bool_)

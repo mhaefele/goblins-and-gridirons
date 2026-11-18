@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.dto
 import com.mhaefele.gridiron.api.dto.response.MatchResultKind
 import com.mhaefele.gridiron.shared.TeamSide
 
-/** Harness slice of one step — rewards, episode meta, legal sidecars. */
+/** Harness slice of one step — rewards, episode meta, legal menu. */
 data class AiHarnessStepDto(
     val actingSeat: TeamSide,
     val perspectiveSeat: TeamSide,
@@ -12,6 +12,11 @@ data class AiHarnessStepDto(
     val trainingEpisodeEnded: Boolean = false,
     val trainingOutcome: AiTrainingOutcome? = null,
     val rewards: HarnessRewardSnapshotDto,
+    /**
+     * Live menu family for [legalRows] (null when the menu is empty / terminal).
+     * Peer of the list — not repeated on each row.
+     */
+    val policyHead: AiPolicyHead? = null,
     val legalRows: List<AiLegalChoiceDto>,
 ) {
     init {

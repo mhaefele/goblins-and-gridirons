@@ -55,12 +55,11 @@ fixed **or** accepted with one line here.
 
 ### Action space / routing
 
-- [ ] **Land H2/H3 split** — separate Claim vs Replace bands (+15 each);
-  `GYM_CATALOG_N` **1855 → 1870**; sync Kotlin `AiPolicyHeadAxes` + Python `heads.py` +
-  HEADS scoreboard. Decided: [PLAN decisions #2](PLAN.md#decisions--single-discrete--mask).
+- [x] **Land H2/H3 split** — separate Claim vs Replace bands; `GYM_CATALOG_N` **1870**.
+  [PLAN #2](PLAN.md#decisions--single-discrete--mask).
 - H4≠H5 kept; H4 width-3 co-list hack **accepted for now** — [PLAN #6](PLAN.md#decisions--single-discrete--mask). Reopen only with explicit ask.
 - **Decline per menu family** (not one global Decline index) — [PLAN #7](PLAN.md#decisions--single-discrete--mask).
-- [ ] Route vs assigner-only (Kotlin stamps `policyHead` / menu family; Python trusts `legalRows[0]`).
+- [x] Route vs assigner-only — `policyHead` is a peer of `legalRows` on the harness step.
 - [ ] Empty-menu assigner → `REGULAR_PLAYER_ACTION` fallback — make hard error if it fires.
 - [ ] Assigner priority order documented + tested for new co-lists.
 - Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
@@ -151,8 +150,13 @@ Related Discrete width choice: [Settled S4](#s4-h1--h1e--actordest--escape-atom-
 
 ### Catalog / mirrors
 
-- [ ] Drop or **explicitly accept** Python `AiPolicyHead` IntEnum mirror.
-- [ ] Drop or accept `HEAD_ACTION_NVEC` ↔ Kotlin `NVEC` duplicate (band constants today).
+- [x] **Kotlin stamps `catalogIndex` (gym Discrete index) on each `legalRows` entry** —
+  Python mask/resolve read the index; stop re-encoding bands in `heads.py`. Still need
+  `GYM_CATALOG_N` (or server metadata) for `Discrete(n)`. Aligns with no-mirrored-enums;
+  band layout stays server-owned (`AiPolicyHeadAxes.catalogIndex`).
+- [x] Dropped Python `AiPolicyHead` IntEnum + band-ladder / `encode_*` from `heads.py`
+  (live path reads `catalogIndex` only; fixture band math lives in `test_heads.py`).
+  Keep literal `GYM_CATALOG_N = 1870` until server metadata owns Discrete(n).
 - [ ] H7 leftover list: Kotlin-only (no Python catalog mirror).
 - [ ] `ATOMIC_ACTION_COUNT` / other enum-size mirrors — audit vs no-mirrored-enums rule.
 
@@ -172,7 +176,7 @@ What is parked is **multi-head as policy architecture**.
 
 | Parked idea | Why it looked good | Why not now |
 |-------------|-------------------|-------------|
-| True per-family `Discrete(n)` swap (H7=`13`, H1=`1650`, …) | Pure index meaning; no idle bands | Vec-env wants one fixed space; **one Discrete(1855)+mask already works** |
+| True per-family `Discrete(n)` swap (H7=`13`, H1=`1650`, …) | Pure index meaning; no idle bands | Vec-env wants one fixed space; **one Discrete(1870)+mask already works** |
 | Separate neural towers / `ModuleDict` | No shared Linear cross-talk across families | Wiring, ONNX seats, checkpoint versioning; hard mask already blocks sampling pollution |
 | Treating “heads” as the product | Matched H1–H8 inventory | Conflates **menu families** with ≤15 assemble-a-move “heads” |
 | Bundling catalog + multi-head as one initiative | Bands fell out of the inventory | Catalog alone was the win; specialization is optional |
@@ -206,23 +210,26 @@ Accepted single-Discrete knobs: [PLAN decisions #1–5](PLAN.md#decisions--singl
 | Complete-move catalog | **Live** — the win |
 | Menu families H1–H8 | **Live** — how we name regions / menus |
 | Multi-head policy (spaces / towers) | **Deferred** |
-| Split H2/H3 catalog bands | **Decided** — Must land (1855 → 1870) |
+| Split H2/H3 catalog bands | **Done** — live **1870** |
 
-### S1. Partitioned bands — one gym `Discrete(1855)`
+### S1. Partitioned bands — one gym `Discrete(1870)`
 
 **Decision today:** non-overlapping bands in one fixed gym width (`GYM_CATALOG_N` =
-**1855**). Index meaning is stable **per band**. Still not true per-head `Discrete(n)`.
+**1870**). Index meaning is stable **per band**. Multi-head per-family spaces deferred.
 
-| Band | Offset | Width | Heads |
-|------|-------:|------:|-------|
-| Geometry actor×dest | 0 | **1650** | H1 + H1e takes (**shared**) |
-| Escape slot | 1650 | **1** | Any escape user (H1e today) (**shared**) |
-| Challenge type (live) | 1651 | **15** | H2 + H3 **shared** — split decided → two ×15, gym **1870** |
-| H4 binary | 1666 | **3** | H4 (co-list width — PLAN #6 open) |
-| H5 binary | 1669 | **2** | H5 |
-| H6 faces | 1671 | **6** | H6 |
-| H7 play/decline | 1677 | **13** | H7 |
-| H8 dest-linear | 1690 | **165** | H8 |
+| Band | Gym range | Width | Menu family |
+|------|-----------|------:|-------------|
+| Geometry actor×dest | **`[0, 1650)`** | **1650** | H1 + H1e takes (**shared**) |
+| Escape slot | **`[1650, 1651)`** | **1** | H1e escape (**shared** slot) |
+| Claim challenge type | **`[1651, 1666)`** | **15** | H2 |
+| Replace challenge type | **`[1666, 1681)`** | **15** | H3 |
+| H4 binary | **`[1681, 1684)`** | **3** | H4 (co-list — PLAN #6) |
+| H5 binary | **`[1684, 1686)`** | **2** | H5 |
+| H6 faces | **`[1686, 1692)`** | **6** | H6 |
+| H7 play/decline | **`[1692, 1705)`** | **13** | H7 |
+| H8 dest-linear | **`[1705, 1870)`** | **165** | H8 |
+
+Canonical copy: [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running) **Gym range** column.
 
 **History:** overlapped pad-to-max (`Discrete(3300)`, index `k` meaning depends on head)
 **retired**. Schema ≤15 = MultiDiscrete factor bundle. Join-score = `Discrete(1024)`.
@@ -235,7 +242,7 @@ Accepted single-Discrete knobs: [PLAN decisions #1–5](PLAN.md#decisions--singl
 |-----|-----|
 | Stock MaskablePPO + SubprocVecEnv: one fixed `action_space` forever | Idle bands unused most steps; still better than overlapped 3300 |
 | Simple env wiring; no space swap / policy branch | Replay / BC / ONNX / debug must carry `policyHead` or labels are lies |
-| One `action_net` Linear → 1855 | Shared trunk→logit map can still cross-talk across bands |
+| One `action_net` Linear → 1870 | Shared trunk→logit map can still cross-talk across bands |
 | Stable index **within** a band (unlike overlapped pad) | Not the product goal’s ideal “when H7 live, space is Discrete(13)” |
 
 **True per-family spaces (deferred — was preferred long-term):**
@@ -391,7 +398,7 @@ Listed so they are not “fixed” by accident.
 - [x] Pin simple roster for v1 (`client.py` DEVIATION / AI2.5)
 - [x] Human/GUI leftovers stay in action-type-menu / AI2.33–34 (not this catalog work)
 - [x] Kill shared concat MultiDiscrete `nvec` / factor margins
-- [x] Partitioned bands (`Discrete(1855)`) — non-overlapping index meanings (settled S1; true per-head still Must)
+- [x] Partitioned bands (`Discrete(1870)`) — non-overlapping index meanings (settled S1; true per-head still Must)
 - [x] H1/H1e share geometry; shared escape; H2/H3 share challenge (settled S2)
 - [x] Dest linear uses `constants.PLAY_WIDTH`
 - [x] PLAN Goals (one maskable set) + cross-product scoreboard
@@ -408,13 +415,9 @@ Every weird/join/overnight thing found in a pass. **Bucket** = Must section or S
 
 | Leftover | Where | Bucket |
 |----------|-------|--------|
-| Shared additive `HEAD_ACTION_NVEC` / Kotlin `NVEC` | `heads.py`, `AiPolicyHeadAxes` | Must · mirrors / Settled S1 |
-| Inactive axes masked to 0 | `heads.py` | Settled S1 (bands) |
-| Independent actor/dest margin masks | `build_head_action_mask` | Must · spaces (should be joint product mask) |
 | Pick-first on collisions | `resolve_head_action`, mapper | Must · resolve |
 | H4+H5 binary width 3 | `AiPolicyHeadAxes.BINARY` | Must · spaces |
-| H8 shares dest 165 | mask/resolve H1 path | Settled S3 |
-| Python `AiPolicyHead` IntEnum | `heads.py` | Must · mirrors |
+| H8 shares dest 165 | Kotlin H8 band | Settled S3 |
 | Empty `net_arch` pi/vf | `multi_head_policy.py` | Must · policy |
 | `soft_mask_strength` unused | `multi_head_policy.py` | Must · soft-mask |
 | Soft-mask TODO / no logit bias | `heads.py`, `constants.py` | Must · soft-mask |
@@ -424,7 +427,6 @@ Every weird/join/overnight thing found in a pass. **Bucket** = Must section or S
 | Retired constants `= 0` / empty | `constants.py` | Must · stubs |
 | Retired obs key strings | `constants.py` | Must · stubs |
 | `slice_packed_step` ignored kwargs | `obs.py` | Must · stubs |
-| Deprecated action raise-stubs | `actions.py` | Must · stubs |
 | Sidecar TODO | `AiLegalActorDest`, PLAN | Must · sidecars |
 | TT actor TODO | `AiLegalChoiceDto` | Must · resolve |
 | Expert BC TODO | `ExpertStepRecord`, recorder | Must · ONNX/BC |

@@ -44,23 +44,25 @@ H7 = **13**, H8 dest **165**) instead of one giant all-factor space. The unit of
 Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests
 `PITCH_SQUARE_COUNT` = **165** (11×15). Challenge types: `ChallengeClaimCondition` = **15**.
 
-| Family | Free axes | Product | Live band Δ | Notes |
-|------|-----------|-------:|------------:|-------|
-| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | **+1650** | Geometry band; shared with H1e takes. Pick-one on collisions. |
-| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | **+1** | Escape slot only; takes reuse H1’s **1650** (not +3300). |
-| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | **+15** | Own band (decided; live still shares H3 until Must lands). |
-| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | **+15** | Own band (decided; live **+0** share until split → gym **1870**). |
-| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** (ideal) | **2** | **+3** | Live co-list width **3** — [PLAN #6](PLAN.md#open-6--why-h4-is-width-3-plain-english) open. |
-| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | **+2** | Own band. |
-| [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | **+6** | |
-| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover + decline | **13** | **+13** | |
-| [H8 Ball Guard](#h8--ball-guard) | dest **165** | **165** | **+165** | By **coordinate**, not direction ([S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction)). |
-| **Sum of products** (if every head had its own full Discrete) | | **~5011** | — | Informative only — menus never co-load all heads. |
-| **Live gym `GYM_CATALOG_N`** | partitioned bands | — | **1855** | Today: 1650+1+15+3+2+6+13+165 (H2/H3 still share). |
-| **Target after H2/H3 split** | | — | **1870** | +15 for Replace’s own band. [PLAN #2](PLAN.md#decisions--single-discrete--mask). |
+| Family | Free axes | Product | Live band Δ | Gym range | Notes |
+|--------|-----------|-------:|------------:|-----------|-------|
+| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | **+1650** | **`[0, 1650)`** | Geometry; shared with H1e takes. Pick-one on collisions. |
+| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | **+1** | takes → H1 range; escape **`[1650, 1651)`** | Escape slot only; takes reuse H1’s **1650**. |
+| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | **+15** | **`[1651, 1666)`** | Own band. |
+| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | **+15** | **`[1666, 1681)`** | Own band (not shared with H2). |
+| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** (ideal) | **2** | **+3** | **`[1681, 1684)`** | Co-list width **3** — [PLAN #6](PLAN.md#decisions--single-discrete--mask). |
+| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | **+2** | **`[1684, 1686)`** | Own band. |
+| [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | **+6** | **`[1686, 1692)`** | |
+| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover + decline | **13** | **+13** | **`[1692, 1705)`** | Decline = local index 12. |
+| [H8 Ball Guard](#h8--ball-guard) | dest **165** | **165** | **+165** | **`[1705, 1870)`** | By **coordinate**, not direction ([S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction)). |
+| **Sum of products** (if every family had a full private Discrete) | | **~5011** | — | — | Informative only — menus never co-load all families. |
+| **Live gym `GYM_CATALOG_N`** | partitioned bands | — | **1870** | **`[0, 1870)`** | 1650+1+15+15+3+2+6+13+165. [BACKLOG S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1870). |
 
-Sharing vs full private products is mostly H1e’s second 1650. Kotlin `policyHead` + hard
-mask selects the live menu family.
+Gym width is `GYM_CATALOG_N=1870` in Python; band layout lives in Kotlin
+`AiPolicyHeadAxes`. Each harness `legalRows` entry carries server-stamped
+`catalogIndex` (Python mask/resolve reads it — no client re-encode).
+`policyHead` is a peer of `legalRows` on the step (not per row). Sharing vs
+full private products is mostly H1e’s second 1650; hard mask selects the live band.
 
 ---
 
