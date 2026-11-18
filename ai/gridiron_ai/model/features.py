@@ -2,7 +2,7 @@
 
 Kotlin packs the board + cards; ``obs.py`` slices into a Dict. This module
 embeds cells, runs a pitch CNN, GAP-pools for the SB3 critic features vector.
-Multi-head policy uses the same extractor (no legal-row join / cross-attn).
+Policy finish-B consumes the pre-GAP spatial map via ``consume_pitch_map``.
 
 See ``ai/PPO_STRATEGY.md`` and ``ai/OWNERSHIP.md``.
 
@@ -164,9 +164,11 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
         self.pitch_gap = nn.AdaptiveAvgPool2d(1)
         self.proj = nn.Linear(_concat_width(), features_dim)
         self.proj_act = nn.ReLU()
+        # Stashed by ``_encode_pitch`` for policy gather (finish-B); cleared by ``consume_pitch_map``.
+        self._pitch_map: th.Tensor | None = None
 
     def forward(self, observations: TensorDict) -> th.Tensor:
-        """Encode the Dict obs into SB3's single value-features vector."""
+        """Encode the Dict obs into SB3's single value-features vector (GAP ‖ non-pitch → 512)."""
         scalars = self._encode_scalars(observations[OBS_KEY_SCALARS].float())
         challenges = self._encode_challenges(observations[OBS_KEY_CHALLENGES].float())
         deck = self._encode_deck(observations[OBS_KEY_DECK].float())
@@ -176,6 +178,13 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
         benches = self._encode_benches(observations[OBS_KEY_BENCHES].float())
         return self.proj_act(self.proj(th.cat([scalars, challenges, deck, hand, held, pitch_gap, benches], dim=1)))
 
+    def consume_pitch_map(self) -> th.Tensor:
+        """Return the stashed CNN map ``(N, C, H, W)`` and clear it. Requires a prior ``forward``."""
+        if self._pitch_map is None:
+            raise RuntimeError("no pitch map stashed — features forward must run first")
+        pitch_map = self._pitch_map
+        self._pitch_map = None
+        return pitch_map
 
 
     def _encode_scalars(self, scalars: th.Tensor) -> th.Tensor:
@@ -232,7 +241,7 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
         return th.cat([kind, d6, faces], dim=1)
 
     def _encode_pitch(self, pitch: th.Tensor) -> th.Tensor:
-        """Run the pitch through embeddings + CNN; return GAP summary for the value trunk."""
+        """Run the pitch through embeddings + CNN; stash map, return GAP for the value trunk."""
         if pitch.shape[1] != NUMBERS_PER_BOARD_CELL:
             raise ValueError(f"pitch channel count {pitch.shape[1]} != {NUMBERS_PER_BOARD_CELL}")
         if pitch.shape[2] != PLAY_HEIGHT or pitch.shape[3] != PLAY_WIDTH:
@@ -241,6 +250,7 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
             )
         emb = self._encode_occupants(pitch.permute(0, 2, 3, 1))
         spatial = self.pitch_cnn(emb.permute(0, 3, 1, 2).contiguous())
+        self._pitch_map = spatial
         return self.pitch_gap(spatial).flatten(1)
 
     def _encode_benches(self, benches: th.Tensor) -> th.Tensor:

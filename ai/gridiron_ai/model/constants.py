@@ -106,6 +106,14 @@ OBS_KEY_PASSING_LEGAL = "passing_legal"
 OBS_KEY_SOFT_MASK_LEGAL = "soft_mask_legal"
 SOFT_MASK_LOGIT_BIAS = 2.5
 
+# Spatial finish-B gather keys (pad covers expert max menu ~835). Not an annotation
+# sidecar — policy gathers CNN map @ pitchActorLin/pitchDestLin for geometry cells.
+LEGAL_GATHER_PAD = 1024
+OBS_KEY_LEGAL_CATALOG_INDEX = "legal_catalog_index"
+OBS_KEY_LEGAL_PITCH_ACTOR_LIN = "legal_pitch_actor_lin"
+OBS_KEY_LEGAL_PITCH_DEST_LIN = "legal_pitch_dest_lin"
+OBS_KEY_LEGAL_GATHER_COUNT = "legal_gather_count"
+
 # Gym keys the feature extractor reads.
 OBS_KEYS_GAME_STATE = (
     OBS_KEY_SCALARS,

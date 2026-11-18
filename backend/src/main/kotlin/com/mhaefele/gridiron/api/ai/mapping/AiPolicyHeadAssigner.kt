@@ -25,10 +25,9 @@ object AiPolicyHeadAssigner {
     )
 
     fun assign(actions: List<LegalAction>): AiPolicyHead {
-        if (actions.isEmpty()) {
-            // Terminal / empty — unused; callers should not map empty live menus.
-            return AiPolicyHead.REGULAR_PLAYER_ACTION
-        }
+        // Live menus only — empty → hard error (R2). Terminal empty is handled in AiStepMapper
+        // without calling assign. Do not fall back to REGULAR_PLAYER_ACTION (hides bugs).
+        require(actions.isNotEmpty()) { "AiPolicyHeadAssigner.assign requires a non-empty legal menu" }
         val atoms = actions.map { it.actionType.atomicAction }.toSet()
         return when {
             AtomicAction.FaceOrder in atoms        -> AiPolicyHead.BLOCK_FACE_ORDER

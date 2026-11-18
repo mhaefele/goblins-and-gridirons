@@ -243,10 +243,11 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 ### H4 — Keep or reroll
 
 **Status:** sketched · **not implemented**  
-**Size:** **2** (`keep` | `reroll`)  
+**Size:** ideal **2** (`keep` | `reroll`); live band width **3** when co-listed with Do-Over ([PLAN #6](PLAN.md#decisions--single-discrete--mask) / R5).  
 **Owns menus:** [shape §7](inventory-by-shape.md#7-keep-vs-reroll-held-check) — Pinpoint Passer ([pending H2](inventory-by-pending.md#h-throwcontinuation-input-stages)) / Second Swing ([I4](inventory-by-pending.md#i-blockcontinuation-input-stages)).  
 **Obs deps:** non-empty `heldCheck` — `kind` (throw D6 / block faces) + current `d6` or `blockFaces`. Ability availability is pending/legal-list (mask). May co-list with Do-Over ([H5](#h5--do-over-or-decline)).  
-**Policy:** binary (`keep` | `reroll`); roll type and values are **read** from heldCheck, not sampled.
+**Policy:** binary axis; roll type and values are **read** from heldCheck, not sampled.  
+**Binary encode (R5 — keep; revisit unify in D0c):** catalog slot **0 = keep (Decline)**, **1 = reroll**, **2 = Do-Over** when co-listed. Alone, only 0/1 appear.
 
 ---
 
@@ -256,7 +257,8 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 **Size:** **2** (`adjust` | `decline`)  
 **Owns menus:** [shape §8](inventory-by-shape.md#8-change-a-roll-do-over-or-declinebonus) — throw / block / armour Do-Over.  
 **Obs deps:** non-empty `heldCheck` (`kind` = throw / block faces / armour + current `d6` or faces); Do-Over in own hand (hand emb). Which check is pending — do not add a “roll type” head axis.  
-**Policy:** binary (`adjust` | `decline`); decide from held dice + hand, then resolve to the live row.
+**Policy:** binary (`adjust` | `decline`); decide from held dice + hand, then resolve to the live row.  
+**Binary encode (R5 — differs from H4 on purpose):** catalog slot **0 = Do-Over (adjust)**, **1 = decline**. Do **not** assume H4’s 0=keep.
 
 ---
 

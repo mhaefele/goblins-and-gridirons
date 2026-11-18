@@ -28,6 +28,8 @@ def _row(**kwargs):
     base = {
         "action": {"id": "a1", "kind": "run"},
         "catalogIndex": 0,
+        "pitchActorLin": -1,
+        "pitchDestLin": -1,
         "passingLegal": False,
         "softMaskLegal": False,
     }

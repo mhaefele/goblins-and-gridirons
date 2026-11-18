@@ -1,4 +1,4 @@
-"""Load Kotlin expert JSONL dumps into gym Dict + ragged legals for clone.
+"""Load Kotlin expert JSONL dumps into gym Dict + gather keys for clone.
 
 Owner: dump line → npz tensors (``scripts/import_expert``). Kotlin writes packed
 ``ExpertStepRecord`` lines; clone pads per minibatch. No HTTP. See ``ai/OWNERSHIP.md``.
@@ -19,12 +19,12 @@ from typing import Any, Iterator
 
 import numpy as np
 
-from gridiron_ai.model.actions import match_legal_row_index
 from gridiron_ai.model.constants import (
-    FACTORS_PER_LEGAL_MOVE,
-    MAX_LEGAL_MOVES,
-    OBS_KEY_LEGAL_MOVE_COUNT,
-    OBS_KEY_LEGAL_MOVES,
+    LEGAL_GATHER_PAD,
+    OBS_KEY_LEGAL_CATALOG_INDEX,
+    OBS_KEY_LEGAL_GATHER_COUNT,
+    OBS_KEY_LEGAL_PITCH_ACTOR_LIN,
+    OBS_KEY_LEGAL_PITCH_DEST_LIN,
     OBS_KEY_PITCH,
     OBS_KEY_SOFT_MASK_LEGAL,
     OBS_KEYS_GAME_STATE,
@@ -45,11 +45,11 @@ logger = logging.getLogger(__name__)
 
 NPZ_KEY_ACTION = "action"
 NPZ_KEY_SCHEMA_VERSION = "schema_version"
-# Ragged legal rows: flat[offset[i]:offset[i+1]] belongs to step i.
-NPZ_KEY_LEGAL_MOVES_FLAT = "legal_moves_flat"
-# Legacy npz key — ignored on load; clone never applies soft-mask from the dump.
-NPZ_KEY_SOFT_MASK_LEGAL_FLAT = "preferred_legal_flat"
+# Ragged gather: flat[offset[i]:offset[i+1]] = (catalogIndex, pitchActorLin, pitchDestLin).
+NPZ_KEY_LEGAL_GATHER_FLAT = "legal_gather_flat"
 NPZ_KEY_LEGAL_ROW_OFFSET = "legal_row_offset"
+# Legacy join-era keys — load rejects dumps that still only have these.
+NPZ_KEY_LEGAL_MOVES_FLAT = "legal_moves_flat"
 
 
 def load_jsonl_records(path: Path) -> Iterator[dict[str, Any]]:
@@ -70,7 +70,7 @@ def load_jsonl_records(path: Path) -> Iterator[dict[str, Any]]:
 
 
 def pack_record(record: dict[str, Any]) -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray]:
-    """One dump line → (game-state Dict, ragged legal rows, chosen row index)."""
+    """One dump line → (game-state Dict, ragged gather rows ``(n, 3)``, chosen catalog index)."""
     schema = int(record.get("schemaVersion") or 0)
     if schema != SCHEMA_VERSION:
         raise ValueError(f"expert schemaVersion={schema} (harness expects {SCHEMA_VERSION})")
@@ -79,13 +79,17 @@ def pack_record(record: dict[str, Any]) -> tuple[dict[str, np.ndarray], np.ndarr
             "expert JSONL is nested (pre-packed-dump format); re-run --export-expert after the "
             "packed ExpertStepRecord change"
         )
+    if "chosenCatalogIndex" not in record:
+        raise ValueError("expert record missing chosenCatalogIndex")
     game_obs = obs_flat_to_dict(record["obs"])
-    legal_rows = _ragged_legals(record)
-    factors = np.asarray(record["chosenFactors"], dtype=np.int64).reshape(-1)
-    if factors.size != FACTORS_PER_LEGAL_MOVE:
-        raise ValueError(f"chosenFactors length {factors.size} != {FACTORS_PER_LEGAL_MOVE}")
-    action = np.asarray([match_legal_row_index(factors, legal_rows)], dtype=np.int64)
-    return game_obs, legal_rows, action
+    gather = _ragged_gather(record)
+    chosen = int(record["chosenCatalogIndex"])
+    if not 0 <= chosen < GYM_CATALOG_N:
+        raise ValueError(f"chosenCatalogIndex {chosen} out of range 0..{GYM_CATALOG_N - 1}")
+    if chosen not in gather[:, 0]:
+        raise ValueError(f"chosenCatalogIndex {chosen} not in legalCatalogIndex")
+    action = np.asarray([chosen], dtype=np.int64)
+    return game_obs, gather, action
 
 
 def count_dump(path: Path) -> tuple[int, int]:
@@ -98,11 +102,11 @@ def count_dump(path: Path) -> tuple[int, int]:
                 "expert JSONL is nested (pre-packed-dump format); re-run --export-expert after the "
                 "packed ExpertStepRecord change"
             )
-        moves = record.get("legalMoves")
-        if not isinstance(moves, list):
-            raise ValueError("expert record missing legalMoves list")
+        catalog = record.get("legalCatalogIndex")
+        if not isinstance(catalog, list):
+            raise ValueError("expert record missing legalCatalogIndex list")
         n_steps += 1
-        n_rows += len(moves)
+        n_rows += len(catalog)
         if n_steps % 50_000 == 0:
             logger.info("counted %s expert steps (%s legal rows)", n_steps, n_rows)
     if n_steps == 0:
@@ -112,7 +116,7 @@ def count_dump(path: Path) -> tuple[int, int]:
 
 
 def records_to_arrays(jsonl_path: Path) -> tuple[dict[str, np.ndarray], dict[str, Counter[str]]]:
-    """Two-pass pack: preallocate game-state + ragged legal flats, then fill.
+    """Two-pass pack: preallocate game-state + ragged gather flats, then fill.
 
     Also tallies chosen-move wire kinds into scenarios / games / total for pack summary.
     """
@@ -122,20 +126,20 @@ def records_to_arrays(jsonl_path: Path) -> tuple[dict[str, np.ndarray], dict[str
         key: np.empty((n_steps, *space.spaces[key].shape), dtype=space.spaces[key].dtype)
         for key in OBS_KEYS_GAME_STATE
     }
-    legal_flat = np.empty((n_rows, FACTORS_PER_LEGAL_MOVE), dtype=np.int64)
+    gather_flat = np.empty((n_rows, 3), dtype=np.int32)
     offsets = np.empty((n_steps + 1,), dtype=np.int64)
     actions = np.empty((n_steps,), dtype=np.int64)
     kind_breakdown = empty_kind_breakdown()
     offsets[0] = 0
     row_cursor = 0
     for index, record in enumerate(load_jsonl_records(jsonl_path)):
-        game_obs, legal_rows, action = pack_record(record)
+        game_obs, gather, action = pack_record(record)
         for key in OBS_KEYS_GAME_STATE:
             arrays[key][index] = game_obs[key]
-        n = int(legal_rows.shape[0])
+        n = int(gather.shape[0])
         end = row_cursor + n
         if n:
-            legal_flat[row_cursor:end] = legal_rows
+            gather_flat[row_cursor:end] = gather
         row_cursor = end
         offsets[index + 1] = row_cursor
         actions[index] = int(action.reshape(-1)[0])
@@ -148,7 +152,7 @@ def records_to_arrays(jsonl_path: Path) -> tuple[dict[str, np.ndarray], dict[str
             logger.info("packed %s / %s expert steps", index + 1, n_steps)
     if row_cursor != n_rows:
         raise RuntimeError(f"legal row count drifted: filled {row_cursor} vs counted {n_rows}")
-    arrays[NPZ_KEY_LEGAL_MOVES_FLAT] = legal_flat
+    arrays[NPZ_KEY_LEGAL_GATHER_FLAT] = gather_flat
     arrays[NPZ_KEY_LEGAL_ROW_OFFSET] = offsets
     arrays[NPZ_KEY_ACTION] = actions
     arrays[NPZ_KEY_SCHEMA_VERSION] = np.int32(SCHEMA_VERSION)
@@ -173,7 +177,7 @@ def jsonl_to_npz(jsonl_path: Path, npz_path: Path) -> dict[str, np.ndarray]:
     np.savez_compressed(npz_path, **arrays)
     n = int(arrays[NPZ_KEY_ACTION].shape[0])
     pitch = arrays[OBS_KEY_PITCH].shape
-    n_rows = int(arrays[NPZ_KEY_LEGAL_MOVES_FLAT].shape[0])
+    n_rows = int(arrays[NPZ_KEY_LEGAL_GATHER_FLAT].shape[0])
     logger.info(
         "wrote %s steps pitch=%s legal_rows=%s action=%s → %s",
         n,
@@ -189,7 +193,7 @@ def jsonl_to_npz(jsonl_path: Path, npz_path: Path) -> dict[str, np.ndarray]:
 
 
 def load_npz(path: Path) -> dict[str, np.ndarray]:
-    """Read an import_expert npz (ragged legals). Validates schema_version and keys."""
+    """Read an import_expert npz (ragged gather). Validates schema_version and keys."""
     with np.load(path) as packed:
         arrays = {key: packed[key] for key in packed.files}
     schema = int(arrays[NPZ_KEY_SCHEMA_VERSION])
@@ -197,60 +201,75 @@ def load_npz(path: Path) -> dict[str, np.ndarray]:
         raise ValueError(f"{path} schema_version={schema} (harness expects {SCHEMA_VERSION})")
     if "board" in arrays and "pitch" not in arrays:
         raise ValueError(f"{path} is a pre-split 2067-vector dump; re-run import_expert")
-    if OBS_KEY_LEGAL_MOVES in arrays and NPZ_KEY_LEGAL_MOVES_FLAT not in arrays:
-        raise ValueError(f"{path} has padded legal_moves; re-run import_expert for ragged legals")
+    if NPZ_KEY_LEGAL_MOVES_FLAT in arrays and NPZ_KEY_LEGAL_GATHER_FLAT not in arrays:
+        raise ValueError(f"{path} has join-era legal_moves_flat; re-run import_expert for catalog gather")
     missing_game = [key for key in OBS_KEYS_GAME_STATE if key not in arrays]
     if missing_game:
         raise ValueError(f"{path} missing game-state keys {missing_game}")
-    for key in (NPZ_KEY_LEGAL_MOVES_FLAT, NPZ_KEY_LEGAL_ROW_OFFSET, NPZ_KEY_ACTION):
+    for key in (NPZ_KEY_LEGAL_GATHER_FLAT, NPZ_KEY_LEGAL_ROW_OFFSET, NPZ_KEY_ACTION):
         if key not in arrays:
-            raise ValueError(f"{path} missing ragged-legal key {key!r}; re-run import_expert")
+            raise ValueError(f"{path} missing gather key {key!r}; re-run import_expert")
     n = int(arrays[NPZ_KEY_ACTION].shape[0])
     offsets = arrays[NPZ_KEY_LEGAL_ROW_OFFSET]
     if offsets.shape != (n + 1,):
         raise ValueError(f"{path} legal_row_offset shape {offsets.shape} != ({n + 1},)")
-    if int(offsets[0]) != 0 or int(offsets[-1]) != int(arrays[NPZ_KEY_LEGAL_MOVES_FLAT].shape[0]):
-        raise ValueError(f"{path} legal_row_offset does not cover legal_moves_flat")
+    flat = arrays[NPZ_KEY_LEGAL_GATHER_FLAT]
+    if flat.ndim != 2 or flat.shape[1] != 3:
+        raise ValueError(f"{path} legal_gather_flat shape {flat.shape} != (n, 3)")
+    if int(offsets[0]) != 0 or int(offsets[-1]) != int(flat.shape[0]):
+        raise ValueError(f"{path} legal_row_offset does not cover legal_gather_flat")
     return arrays
 
 
 def batch_gym_obs(arrays: dict[str, np.ndarray], idx: np.ndarray) -> dict[str, np.ndarray]:
-    """Index steps and pad ragged legals to ``MAX_LEGAL_MOVES`` for the policy Dict.
+    """Index steps and pad ragged gather to ``LEGAL_GATHER_PAD`` for the policy Dict.
 
     Soft-mask obs is always zeros — expert dumps do not carry preference flags into clone.
     """
     obs = {key: arrays[key][idx] for key in OBS_KEYS_GAME_STATE}
     offsets = arrays[NPZ_KEY_LEGAL_ROW_OFFSET]
-    flat = arrays[NPZ_KEY_LEGAL_MOVES_FLAT]
+    flat = arrays[NPZ_KEY_LEGAL_GATHER_FLAT]
     batch = int(idx.shape[0])
-    legal = np.full((batch, MAX_LEGAL_MOVES, FACTORS_PER_LEGAL_MOVE), -1, dtype=np.int64)
+    catalog = np.full((batch, LEGAL_GATHER_PAD), -1, dtype=np.int32)
+    actor = np.full((batch, LEGAL_GATHER_PAD), -1, dtype=np.int32)
+    dest = np.full((batch, LEGAL_GATHER_PAD), -1, dtype=np.int32)
     counts = np.zeros((batch, 1), dtype=np.int32)
     for j, step_i in enumerate(idx):
         start = int(offsets[step_i])
         end = int(offsets[step_i + 1])
         n = end - start
-        if n > MAX_LEGAL_MOVES:
-            raise ValueError(f"step {int(step_i)} has {n} legal rows > MAX_LEGAL_MOVES={MAX_LEGAL_MOVES}")
+        if n > LEGAL_GATHER_PAD:
+            raise ValueError(f"step {int(step_i)} has {n} legal rows > LEGAL_GATHER_PAD={LEGAL_GATHER_PAD}")
         if n:
-            legal[j, :n] = flat[start:end]
+            rows = flat[start:end]
+            catalog[j, :n] = rows[:, 0]
+            actor[j, :n] = rows[:, 1]
+            dest[j, :n] = rows[:, 2]
         counts[j, 0] = n
-    obs[OBS_KEY_LEGAL_MOVES] = legal
+    obs[OBS_KEY_LEGAL_CATALOG_INDEX] = catalog
+    obs[OBS_KEY_LEGAL_PITCH_ACTOR_LIN] = actor
+    obs[OBS_KEY_LEGAL_PITCH_DEST_LIN] = dest
+    obs[OBS_KEY_LEGAL_GATHER_COUNT] = counts
     # Clone always zeros soft-mask — plain logits; shape matches live catalog obs.
     obs[OBS_KEY_SOFT_MASK_LEGAL] = np.zeros((batch, GYM_CATALOG_N), dtype=np.int8)
-    obs[OBS_KEY_LEGAL_MOVE_COUNT] = counts
     return obs
 
 
-def _ragged_legals(record: dict[str, Any]) -> np.ndarray:
-    encoded = np.asarray(record["legalMoves"], dtype=np.int64).reshape(-1, FACTORS_PER_LEGAL_MOVE)
-    if encoded.shape[0] == 0:
-        raise ValueError("expert step has zero legal moves")
-    if encoded.shape[0] > MAX_LEGAL_MOVES:
+def _ragged_gather(record: dict[str, Any]) -> np.ndarray:
+    catalog = np.asarray(record["legalCatalogIndex"], dtype=np.int32).reshape(-1)
+    actor = np.asarray(record["legalPitchActorLin"], dtype=np.int32).reshape(-1)
+    dest = np.asarray(record["legalPitchDestLin"], dtype=np.int32).reshape(-1)
+    if catalog.size == 0:
+        raise ValueError("expert step has zero legal gather rows")
+    if not (catalog.size == actor.size == dest.size):
         raise ValueError(
-            f"Step has {encoded.shape[0]} legal moves > MAX_LEGAL_MOVES={MAX_LEGAL_MOVES}"
+            f"legal gather size mismatch catalog={catalog.size} actor={actor.size} dest={dest.size}"
         )
-    # Old dumps may still include softMaskLegal; ignore — not used for clone.
-    return encoded
+    if catalog.size > LEGAL_GATHER_PAD:
+        raise ValueError(
+            f"Step has {catalog.size} legal gather rows > LEGAL_GATHER_PAD={LEGAL_GATHER_PAD}"
+        )
+    return np.stack([catalog, actor, dest], axis=1)
 
 
 def _is_gzip(path: Path) -> bool:

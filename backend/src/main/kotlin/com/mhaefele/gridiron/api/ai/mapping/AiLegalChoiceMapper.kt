@@ -38,9 +38,18 @@ class AiLegalChoiceMapper(
         val choices = actions.map { action ->
             val catalogIndex = catalogIndex(action, head, perspectiveSeat)
             check(catalogIndex in 0 until AiPolicyHeadAxes.GYM_CATALOG_N) { "catalogIndex=$catalogIndex out of 0..${AiPolicyHeadAxes.GYM_CATALOG_N - 1} id=${action.id}" }
+            val actorId = AiLegalActorDest.actorPlayerId(action)
+            val destAbs = AiLegalActorDest.destCoordinate(action)
+            val pitchActorLin = actorId?.let { id ->
+                val idx = gameState.perspectiveBoardIndexOf(state.board, id, perspectiveSeat)
+                if (idx in 0 until AiPolicyHeadAxes.DEST) idx else -1
+            } ?: -1
+            val pitchDestLin = destAbs?.let { AiPolicyHeadAxes.destLinearIndex(gameState.perspectivePitchXy0(it, perspectiveSeat)) } ?: -1
             AiLegalChoiceDto(
                 action = action,
                 catalogIndex = catalogIndex,
+                pitchActorLin = pitchActorLin,
+                pitchDestLin = pitchDestLin,
                 passingLegal = trainingScenarios.isPassingScenarioMove(action, state),
                 softMaskLegal = action.id in softIds,
             )

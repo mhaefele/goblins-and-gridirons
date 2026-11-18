@@ -59,6 +59,8 @@ def _legal_row(*, action_id: str = "a") -> dict:
     return {
         "action": {"kind": "run", "id": action_id},
         "catalogIndex": 0,
+        "pitchActorLin": -1,
+        "pitchDestLin": -1,
         "softMaskLegal": False,
         "passingLegal": False,
     }
@@ -137,6 +139,17 @@ def test_assert_packed_step_requires_catalog_index() -> None:
     step = _minimal_step()
     del step["legalRows"][0]["catalogIndex"]
     with pytest.raises(GridironApiError, match="missing catalogIndex"):
+        _assert_packed_step(step)
+
+
+def test_assert_packed_step_requires_pitch_gather_lins() -> None:
+    step = _minimal_step()
+    del step["legalRows"][0]["pitchActorLin"]
+    with pytest.raises(GridironApiError, match="missing pitchActorLin"):
+        _assert_packed_step(step)
+    step = _minimal_step()
+    del step["legalRows"][0]["pitchDestLin"]
+    with pytest.raises(GridironApiError, match="missing pitchDestLin"):
         _assert_packed_step(step)
 
 

@@ -42,13 +42,15 @@ class ExpertExportStepRecorder(
     override fun recordStep(state: MatchState, legal: List<LegalAction>, chosen: LegalAction, acting: TeamSide, events: List<StoredDomainEvent>): ExpertStepRecord {
         // [legal] is already the AI pick-one menu ([ExpertGameExporter]); chosen is on that list.
         val step = steps.toAiStepDto(state, legal, perspectiveSeat = acting)
-        check(step.harness.legalRows.any { it.action.id == chosen.id }) {
-            "chosen ${chosen.id.value} missing from AI legalRows (export must pick from pick-one menu)"
-        }
-        // TODO(multi-head clone): also dump head-axis sample for BC labels.
+        val rows = step.harness.legalRows
+        val chosenRow = rows.firstOrNull { it.action.id == chosen.id } ?: error("chosen ${chosen.id.value} missing from AI legalRows (export must pick from pick-one menu)")
         return ExpertStepRecord(
             policy = packed.pack(step).policy,
             chosenLegalActionId = chosen.id,
+            chosenCatalogIndex = chosenRow.catalogIndex,
+            legalCatalogIndex = rows.map { it.catalogIndex },
+            legalPitchActorLin = rows.map { it.pitchActorLin },
+            legalPitchDestLin = rows.map { it.pitchDestLin },
             episodeFamily = episodeFamily.get(),
         )
     }

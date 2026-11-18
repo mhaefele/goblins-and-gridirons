@@ -71,6 +71,8 @@ _HARNESS_META_KEYS = (
 _HARNESS_LEGAL_ROW_KEYS = (
     "action",
     "catalogIndex",
+    "pitchActorLin",
+    "pitchDestLin",
     "softMaskLegal",
     "passingLegal",
 )
@@ -87,6 +89,10 @@ def _assert_packed_legal_row(row: object, *, label: str) -> None:
         raise GridironApiError(f"{label} passingLegal must be a bool")
     if not isinstance(row["catalogIndex"], int) or isinstance(row["catalogIndex"], bool):
         raise GridironApiError(f"{label} catalogIndex must be an int")
+    if not isinstance(row["pitchActorLin"], int) or isinstance(row["pitchActorLin"], bool):
+        raise GridironApiError(f"{label} pitchActorLin must be an int")
+    if not isinstance(row["pitchDestLin"], int) or isinstance(row["pitchDestLin"], bool):
+        raise GridironApiError(f"{label} pitchDestLin must be an int")
     action = row["action"]
     if not isinstance(action, dict):
         raise GridironApiError(f"{label} action must be an object")

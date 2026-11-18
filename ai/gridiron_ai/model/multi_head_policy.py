@@ -4,7 +4,9 @@ Mental model: logits are over **real moves** in partitioned bands (actor×dest,
 challenge type, …), not factor axes and not anonymous legal-row slots. Env hard
 mask keeps the live Kotlin head's legal cells. Soft-mask adds a fixed logit bias
 on catalog cells flagged in obs (train sampling tilt — not a feature / not reward).
-See ``ai/action-heads/PLAN.md`` § Gym space + ``ai/PPO_STRATEGY.md``.
+Geometry cells (pitchDestLin ≥ 0) replace action_net scores with a gather-at-dest
+(+ actor) MLP over the CNN map — finish-B interim (D0b). See
+``ai/action-heads/PLAN.md`` § Gym space + ``ai/PPO_STRATEGY.md``.
 
 Owner: board features → Discrete(GYM_CATALOG_N) logits. Replaces join-score and
 the franken MultiDiscrete.
@@ -26,13 +28,23 @@ from sb3_contrib.common.maskable.distributions import MaskableDistribution
 from sb3_contrib.common.maskable.policies import MaskableActorCriticPolicy
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from stable_baselines3.common.type_aliases import PyTorchObs
+from torch import nn
 
-from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL, SOFT_MASK_LOGIT_BIAS
-from gridiron_ai.model.features import GridironFeaturesExtractor, _PROJECTED_FEATURES
+from gridiron_ai.model.constants import (
+    OBS_KEY_LEGAL_CATALOG_INDEX,
+    OBS_KEY_LEGAL_GATHER_COUNT,
+    OBS_KEY_LEGAL_PITCH_ACTOR_LIN,
+    OBS_KEY_LEGAL_PITCH_DEST_LIN,
+    OBS_KEY_SOFT_MASK_LEGAL,
+    PITCH_SQUARE_COUNT,
+    SOFT_MASK_LOGIT_BIAS,
+)
+from gridiron_ai.model.features import GridironFeaturesExtractor, _PITCH_CNN_OUT, _PROJECTED_FEATURES
 from gridiron_ai.model.heads import GYM_CATALOG_N
 
 # DEVIATION: stock SB3 ``net_arch`` is ``pi/vf=[64,64]``; empty keeps value features intact.
 POLICY_NET_ARCH: dict[str, list[int]] = dict(pi=[], vf=[])
+_GATHER_MLP_HIDDEN = 128
 
 
 def maskable_ppo_policy_kwargs() -> dict[str, Any]:
@@ -84,11 +96,23 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
                 "MultiHeadActorCriticPolicy requires GridironFeaturesExtractor "
                 f"(got {type(self.features_extractor)})"
             )
+        # dest ‖ actor CNN features → one catalog logit (geometry cells only).
+        # Rebuild optimizer after super() so these params are included (SB3 opts in _build).
+        self.spatial_gather_mlp = nn.Sequential(
+            nn.Linear(2 * _PITCH_CNN_OUT, _GATHER_MLP_HIDDEN),
+            nn.ReLU(),
+            nn.Linear(_GATHER_MLP_HIDDEN, 1),
+        )
+        self.optimizer = self.optimizer_class(
+            self.parameters(),
+            lr=lr_schedule(1),
+            **self.optimizer_kwargs,
+        )
 
     def extract_features(
         self, obs: PyTorchObs, features_extractor: BaseFeaturesExtractor | None = None
     ) -> th.Tensor | tuple[th.Tensor, th.Tensor]:
-        """Stash obs so ``_get_action_dist_from_latent`` can soft-mask (see that method)."""
+        """Stash obs so ``_get_action_dist_from_latent`` can soft-mask / gather (see that method)."""
         self._soft_mask_obs = obs
         return super().extract_features(obs, features_extractor)
 
@@ -100,21 +124,77 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
         return super().get_distribution(obs, action_masks)
 
     def _get_action_dist_from_latent(self, latent_pi: th.Tensor) -> MaskableDistribution:
-        """action_net logits + soft-mask bias.
+        """action_net logits, then spatial gather replace, then soft-mask bias.
 
         Why not the honest place: MaskableActorCriticPolicy builds the categorical from
         ``latent_pi`` only — ``_get_action_dist_from_latent`` never sees ``obs``, so it cannot
-        read ``soft_mask_legal``. What lies: we pretend the bias is part of the latent→logit
-        map, while the flags actually rode in on a stashed Dict obs from
-        ``extract_features`` / ``get_distribution``. Real signal: ``obs[soft_mask_legal]``
-        stamped by the env from harness rows (0 when eval / ``soft_mask_bias=False``).
+        read ``soft_mask_legal`` or gather keys. What lies: we pretend bias / gather are part
+        of the latent→logit map, while flags and pitch lins rode in on a stashed Dict obs from
+        ``extract_features`` / ``get_distribution``, and the CNN map was stashed inside the
+        features extractor. Real signal: env-stamped gather keys + ``obs[soft_mask_legal]``.
 
         # TODO(spidey): this stash is a lot of glue for “add bias to flagged logits” —
         # see BACKLOG Soft-mask · Spidey-sense.
         """
         logits = self.action_net(latent_pi)
+        pitch_map = self.features_extractor.consume_pitch_map()
+        logits = self._replace_geometry_logits_from_gather(logits, self._soft_mask_obs, pitch_map)
         logits = logits + self._soft_mask_logit_delta(self._soft_mask_obs, logits)
         return self.action_dist.proba_distribution(action_logits=logits)
+
+    def _replace_geometry_logits_from_gather(
+        self, logits: th.Tensor, obs: PyTorchObs | None, pitch_map: th.Tensor
+    ) -> th.Tensor:
+        """Replace catalog logits for geometry rows by gathering CNN features at dest (+ actor).
+
+        Why not the honest place: a true spatial policy would bind catalog cells inside a
+        head that already owns the map and the move product — SB3's action_net is a flat
+        Linear over GAP features and never sees squares. What lies: we overwrite action_net
+        scores for dest_lin≥0 cells as if the Discrete head had attended those squares,
+        while non-geometry keeps the GAP Linear and illegal cells stay whatever action_net
+        left (hard mask drops them). Real signal: Kotlin ``pitchActorLin`` / ``pitchDestLin``
+        on legal gather rows (−1 = no square). D0b interim — disliked gather; revisit plane /
+        named attn later (BACKLOG D0b).
+        """
+        if obs is None or not (isinstance(obs, dict) or hasattr(obs, "keys")):
+            return logits
+        try:
+            catalog = obs[OBS_KEY_LEGAL_CATALOG_INDEX]
+            actor_lin = obs[OBS_KEY_LEGAL_PITCH_ACTOR_LIN]
+            dest_lin = obs[OBS_KEY_LEGAL_PITCH_DEST_LIN]
+            count = obs[OBS_KEY_LEGAL_GATHER_COUNT]
+        except (KeyError, TypeError):
+            return logits
+        catalog = self._as_long(catalog, logits.device).reshape(logits.shape[0], -1)
+        actor_lin = self._as_long(actor_lin, logits.device).reshape(logits.shape[0], -1)
+        dest_lin = self._as_long(dest_lin, logits.device).reshape(logits.shape[0], -1)
+        count = self._as_long(count, logits.device).reshape(logits.shape[0])
+        n, channels, height, width = pitch_map.shape
+        if n != logits.shape[0]:
+            raise RuntimeError(f"pitch map batch {n} != logits batch {logits.shape[0]}")
+        if height * width != PITCH_SQUARE_COUNT:
+            raise RuntimeError(f"pitch map spatial {height}x{width} != {PITCH_SQUARE_COUNT}")
+        flat = pitch_map.reshape(n, channels, height * width)
+        pad = catalog.shape[1]
+        batch_idx = th.arange(n, device=logits.device).unsqueeze(1).expand(n, pad)
+        slot = th.arange(pad, device=logits.device).unsqueeze(0).expand(n, pad)
+        live = slot < count.unsqueeze(1)
+        geom = live & (dest_lin >= 0)
+        if not geom.any():
+            return logits
+        b_idx = batch_idx[geom]
+        d_idx = dest_lin[geom].clamp(0, PITCH_SQUARE_COUNT - 1)
+        dest_feat = flat[b_idx, :, d_idx]
+        a_raw = actor_lin[geom]
+        a_valid = a_raw >= 0
+        actor_feat = th.zeros_like(dest_feat)
+        if a_valid.any():
+            a_idx = a_raw.clamp(0, PITCH_SQUARE_COUNT - 1)
+            actor_feat[a_valid] = flat[b_idx[a_valid], :, a_idx[a_valid]]
+        scores = self.spatial_gather_mlp(th.cat([dest_feat, actor_feat], dim=-1)).squeeze(-1)
+        out = logits.clone()
+        out[b_idx, catalog[geom]] = scores
+        return out
 
     def _soft_mask_logit_delta(self, obs: PyTorchObs | None, logits: th.Tensor) -> th.Tensor:
         """``SOFT_MASK_LOGIT_BIAS × strength`` on flagged catalog cells; else zeros."""
@@ -135,6 +215,12 @@ class MultiHeadActorCriticPolicy(MaskableActorCriticPolicy):
                 f"soft_mask_legal width {soft.shape[1]} != catalog logits {logits.shape[1]}"
             )
         return soft * (SOFT_MASK_LOGIT_BIAS * strength)
+
+    @staticmethod
+    def _as_long(value: Any, device: th.device) -> th.Tensor:
+        if isinstance(value, th.Tensor):
+            return value.to(device=device, dtype=th.long)
+        return th.as_tensor(value, device=device, dtype=th.long)
 
 
 # Back-compat alias while train scripts / docs migrate.

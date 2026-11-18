@@ -17,6 +17,7 @@ from gridiron_ai.model.constants import (
     BOARD_SLOT_COUNT,
     DECK_FIELD_COUNT,
     HELD_CHECK_FIELD_COUNT,
+    LEGAL_GATHER_PAD,
     MISSING_OPTIONAL_FIELD,
     NUMBERS_PER_BOARD_CELL,
     OBSERVATION_VECTOR_LENGTH,
@@ -25,6 +26,10 @@ from gridiron_ai.model.constants import (
     OBS_KEY_DECK,
     OBS_KEY_HAND,
     OBS_KEY_HELD_CHECK,
+    OBS_KEY_LEGAL_CATALOG_INDEX,
+    OBS_KEY_LEGAL_GATHER_COUNT,
+    OBS_KEY_LEGAL_PITCH_ACTOR_LIN,
+    OBS_KEY_LEGAL_PITCH_DEST_LIN,
     OBS_KEY_PITCH,
     OBS_KEY_SCALARS,
     OBS_KEY_SOFT_MASK_LEGAL,
@@ -37,10 +42,13 @@ from gridiron_ai.model.heads import GYM_CATALOG_N
 
 
 def dict_observation_space() -> spaces.Dict:
-    """Board / hand Dict + catalog soft-mask flags for MaskablePPO.
+    """Board / hand Dict + soft-mask + spatial gather keys for MaskablePPO.
 
     Soft-mask Box is train sampling juice (policy logit bias), not a board feature —
     the features extractor ignores it. Strength stays on ``policy.soft_mask_strength``.
+
+    Gather keys (``legal_*`` pad) are finish-B spatial bind inputs — not an annotation
+    sidecar. FE ignores them; policy gathers the CNN map at stamped pitch lins.
 
     # DEVIATION / DO NOT: SB3 pickles this entire Dict into every model zip. Treat shapes/dtypes
     # as a frozen wire schema. Strength / curriculum knobs stay off this Box.
@@ -73,6 +81,19 @@ def dict_observation_space() -> spaces.Dict:
             OBS_KEY_SOFT_MASK_LEGAL: spaces.Box(
                 low=0, high=1, shape=(GYM_CATALOG_N,), dtype=np.int8
             ),
+            # Finish-B gather (spatial B) — pad unused slots with -1; count is live length.
+            OBS_KEY_LEGAL_CATALOG_INDEX: spaces.Box(
+                low=-1, high=GYM_CATALOG_N, shape=(LEGAL_GATHER_PAD,), dtype=np.int32
+            ),
+            OBS_KEY_LEGAL_PITCH_ACTOR_LIN: spaces.Box(
+                low=-1, high=PITCH_SQUARE_COUNT, shape=(LEGAL_GATHER_PAD,), dtype=np.int32
+            ),
+            OBS_KEY_LEGAL_PITCH_DEST_LIN: spaces.Box(
+                low=-1, high=PITCH_SQUARE_COUNT, shape=(LEGAL_GATHER_PAD,), dtype=np.int32
+            ),
+            OBS_KEY_LEGAL_GATHER_COUNT: spaces.Box(
+                low=0, high=LEGAL_GATHER_PAD, shape=(1,), dtype=np.int32
+            ),
         }
     )
 
@@ -84,6 +105,10 @@ def empty_step_observation() -> dict[str, np.ndarray]:
     for key, box in space.spaces.items():
         assert isinstance(box, spaces.Box)
         packed[key] = np.zeros(box.shape, dtype=box.dtype)
+    # Unused gather slots are SENTINEL (-1); count stays 0.
+    packed[OBS_KEY_LEGAL_CATALOG_INDEX].fill(-1)
+    packed[OBS_KEY_LEGAL_PITCH_ACTOR_LIN].fill(-1)
+    packed[OBS_KEY_LEGAL_PITCH_DEST_LIN].fill(-1)
     return packed
 
 

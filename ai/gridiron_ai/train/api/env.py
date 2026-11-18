@@ -23,7 +23,15 @@ import numpy as np
 from gymnasium import spaces
 
 from gridiron_ai.model.actions import ResolvedAction, resolve_head_sample
-from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL, SCHEMA_VERSION
+from gridiron_ai.model.constants import (
+    LEGAL_GATHER_PAD,
+    OBS_KEY_LEGAL_CATALOG_INDEX,
+    OBS_KEY_LEGAL_GATHER_COUNT,
+    OBS_KEY_LEGAL_PITCH_ACTOR_LIN,
+    OBS_KEY_LEGAL_PITCH_DEST_LIN,
+    OBS_KEY_SOFT_MASK_LEGAL,
+    SCHEMA_VERSION,
+)
 from gridiron_ai.model.heads import build_catalog_soft_mask, build_head_action_mask, head_action_space
 from gridiron_ai.train.api.client import GridironApiError, GridironClient, flatten_packed_submit, submit_rewards_after, submit_scoring, submit_terminal_meta
 from gridiron_ai.debug.eval_debug import ScenarioEvalDebug, append_scenario_draw_log
@@ -393,7 +401,28 @@ class GridironEnv(gym.Env):
         assert self._current_step_dto is not None
         obs = slice_packed_step(obs_flat=self._current_step_dto["obs"])
         obs[OBS_KEY_SOFT_MASK_LEGAL] = self._catalog_soft_mask_legal()
+        obs.update(self._pack_legal_gather())
         return obs
+
+    def _pack_legal_gather(self) -> dict[str, np.ndarray]:
+        """Pad stamped gather keys from ``legalRows`` (finish-B spatial bind, not sidecar)."""
+        rows = self._legal_rows
+        n = len(rows)
+        if n > LEGAL_GATHER_PAD:
+            raise RuntimeError(f"legal gather count {n} > LEGAL_GATHER_PAD={LEGAL_GATHER_PAD}")
+        catalog = np.full(LEGAL_GATHER_PAD, -1, dtype=np.int32)
+        actor = np.full(LEGAL_GATHER_PAD, -1, dtype=np.int32)
+        dest = np.full(LEGAL_GATHER_PAD, -1, dtype=np.int32)
+        for i, row in enumerate(rows):
+            catalog[i] = int(row["catalogIndex"])
+            actor[i] = int(row["pitchActorLin"])
+            dest[i] = int(row["pitchDestLin"])
+        return {
+            OBS_KEY_LEGAL_CATALOG_INDEX: catalog,
+            OBS_KEY_LEGAL_PITCH_ACTOR_LIN: actor,
+            OBS_KEY_LEGAL_PITCH_DEST_LIN: dest,
+            OBS_KEY_LEGAL_GATHER_COUNT: np.asarray([n], dtype=np.int32),
+        }
 
     def _start_new_match_on_server(self, options: dict[str, Any]) -> None:
         self._release_match()

@@ -17,6 +17,13 @@ data class AiLegalChoiceDto(
      */
     val catalogIndex: Int,
     /**
+     * Perspective pitch linear `0 .. 164` for spatial gather (finish-B); **-1** = no square
+     * (bench / non-geometry). Not a padded-menu annotation sidecar — gather keys only.
+     */
+    val pitchActorLin: Int = -1,
+    /** Perspective pitch linear for dest / Ball Guard; **-1** when the move has no board dest. */
+    val pitchDestLin: Int = -1,
+    /**
      * Would grade [TrainingDrillStatus.PASS] on the opening coach turn.
      * Choice drills may flag a strict PASS subset while [softMaskLegal] covers a wider class.
      */

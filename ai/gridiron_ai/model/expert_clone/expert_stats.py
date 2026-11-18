@@ -1,7 +1,8 @@
 """Chosen-move kind tallies for expert dumps (pack summary / summarize_expert).
 
 Owner: count from JSONL ``chosenLegalActionId`` wire prefixes (not a mirrored AiLegalKind
-catalog). NPZ fallback uses ``chosenFactors[kind]`` as ``kind_{ord}``. See ``ai/OWNERSHIP.md``.
+catalog). Packed npz no longer stores kind ordinals — summarize from JSONL. See
+``ai/OWNERSHIP.md``.
 
 Breakdown buckets: ``scenarios`` / ``games`` / ``total`` from dump ``episodeFamily``
 (``scenario`` | ``regular``). Untagged legacy lines contribute to ``total`` only.
@@ -84,25 +85,15 @@ def count_kinds_from_jsonl(path: Path) -> Counter[str]:
 
 
 def count_kinds_from_npz(path: Path) -> Counter[str]:
-    """Tally packed kind ordinals as ``kind_{ord}`` (no AiLegalKind name mirror; total only)."""
-    from gridiron_ai.model.actions import FACTOR_KIND
-    from gridiron_ai.model.expert_clone.expert import (
-        NPZ_KEY_ACTION,
-        NPZ_KEY_LEGAL_MOVES_FLAT,
-        NPZ_KEY_LEGAL_ROW_OFFSET,
-        load_npz,
-    )
+    """Join-era npz kind ordinals are gone — pack stores catalog gather only.
 
-    arrays = load_npz(path)
-    actions = arrays[NPZ_KEY_ACTION]
-    offsets = arrays[NPZ_KEY_LEGAL_ROW_OFFSET]
-    flat = arrays[NPZ_KEY_LEGAL_MOVES_FLAT]
-    counts: Counter[str] = Counter()
-    for i in range(int(actions.shape[0])):
-        start = int(offsets[i])
-        row = start + int(actions[i])
-        counts[f"kind_{int(flat[row, FACTOR_KIND])}"] += 1
-    return counts
+    Raise so summarize_expert / callers use the JSONL dump (``chosenLegalActionId``).
+    """
+    del path
+    raise ValueError(
+        "packed npz no longer stores kind ordinals (catalog gather only); "
+        "summarize kinds from the expert JSONL instead"
+    )
 
 
 def format_kind_table(counts: Counter[str], *, title: str | None = None) -> str:

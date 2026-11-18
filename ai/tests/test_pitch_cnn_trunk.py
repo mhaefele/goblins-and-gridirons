@@ -1,7 +1,8 @@
-"""Pitch CNN GAP still feeds the value trunk after join-score removal."""
+"""Pitch CNN GAP still feeds the value trunk; map is stashed for finish-B gather."""
 
 from __future__ import annotations
 
+import pytest
 import torch as th
 
 from gridiron_ai.model.constants import (
@@ -32,3 +33,14 @@ def test_pitch_cnn_gap_and_value_features() -> None:
     step = empty_step_observation()
     out = fe({k: th.as_tensor(step[k]).unsqueeze(0) for k in OBS_KEYS_GAME_STATE})
     assert out.shape == (1, _PROJECTED_FEATURES)
+
+
+def test_consume_pitch_map_returns_cnn_spatial() -> None:
+    obs_space = dict_observation_space()
+    fe = GridironFeaturesExtractor(obs_space)
+    step = empty_step_observation()
+    _ = fe({k: th.as_tensor(step[k]).unsqueeze(0) for k in OBS_KEYS_GAME_STATE})
+    pitch_map = fe.consume_pitch_map()
+    assert pitch_map.shape == (1, _PITCH_CNN_OUT, PLAY_HEIGHT, PLAY_WIDTH)
+    with pytest.raises(RuntimeError, match="no pitch map stashed"):
+        fe.consume_pitch_map()

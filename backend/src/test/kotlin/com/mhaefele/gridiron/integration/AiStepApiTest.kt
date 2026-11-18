@@ -352,7 +352,9 @@ class AiStepApiTest : BaseApiTest() {
         val rows = raw["legalRows"] as List<Map<String, Any?>>
         assertThat(rows).isNotEmpty
         val first = rows.first()
-        assertThat(first).containsKeys("action", "catalogIndex", "passingLegal", "softMaskLegal")
+        assertThat(first).containsKeys(
+            "action", "catalogIndex", "pitchActorLin", "pitchDestLin", "passingLegal", "softMaskLegal",
+        )
         assertThat(first).doesNotContainKeys(
             "policyHead", "atomicAction", "actorIndex", "dest", "escape",
             "challengeType", "binaryChoice", "faceOrderIndex", "playBonusIndex",

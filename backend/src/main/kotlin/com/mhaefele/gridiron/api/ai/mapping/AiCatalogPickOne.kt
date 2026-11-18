@@ -8,7 +8,12 @@ import com.mhaefele.gridiron.shared.AtomicAction
  * never sees collisions (BACKLOG S4b).
  *
  * Engine menus may still list twins (Run vs Mark, Sprint vs Weave, …). Keep one row
- * per [AiLegalChoiceDto.catalogIndex]: bare > bonus, Mark > Run, lower BonusPlay.ordinal.
+ * per [AiLegalChoiceDto.catalogIndex]: bare > bonus, Mark > ThrowTeammate > Run,
+ * lower BonusPlay.ordinal.
+ *
+ * Why ThrowTeammate is in the twin set: H1 actor = **thrown** (PLAN settled), so a
+ * one-shot TT landing can share `(actor, dest)` with that teammate’s own Run/Mark.
+ * (Thrower’s path actions stay on a different actor axis.)
  *
  * GUI `/legal-actions` is unchanged — only [AiLegalChoiceMapper] / harness `legalRows`.
  */
@@ -20,16 +25,24 @@ object AiCatalogPickOne {
             group.minWith(
                 compareBy(
                     { if (it.action.requiredBonusCard == null) 0 else 1 },
-                    { if (it.action.actionType.atomicAction == AtomicAction.Mark) 0 else 1 },
+                    { pathTwinRank(it.action.actionType.atomicAction) },
                     { it.action.requiredBonusCard?.ordinal ?: Int.MAX_VALUE },
                 ),
             )
         }
 
-    /** Collisions are Mark/Run ± bonus twins on the same catalog cell — nothing else. */
+    /** Mark > ThrowTeammate > Run; other atoms should not share a cell. */
+    private fun pathTwinRank(atom: AtomicAction): Int = when (atom) {
+        AtomicAction.Mark          -> 0
+        AtomicAction.ThrowTeammate -> 1
+        AtomicAction.Run           -> 2
+        else                       -> 3
+    }
+
+    /** Collisions: Mark/Run/ThrowTeammate ± bonus on the same catalog cell — nothing else. */
     private fun checkExpectedTwins(rows: List<AiLegalChoiceDto>) {
         if (rows.size <= 1) return
         val atoms = rows.map { it.action.actionType.atomicAction }.toSet()
-        check(atoms.all { it == AtomicAction.Mark || it == AtomicAction.Run }) { "unexpected catalog collision atoms=$atoms ids=${rows.map { it.action.id }}" }
+        check(atoms.all { it == AtomicAction.Mark || it == AtomicAction.Run || it == AtomicAction.ThrowTeammate }) { "unexpected catalog collision atoms=$atoms ids=${rows.map { it.action.id }}" }
     }
 }

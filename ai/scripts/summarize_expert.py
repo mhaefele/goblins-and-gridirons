@@ -2,7 +2,7 @@
 """Print chosen-move kind counts (%) for an expert JSONL dump or packed npz.
 
 JSONL: wire kinds from ``chosenLegalActionId`` prefixes, split by ``episodeFamily``
-into scenarios / games / total. NPZ: ``kind_{ordinal}`` under total only (family not packed).
+into scenarios / games / total. NPZ: no longer carries kinds — use the JSONL dump.
 
 Usage (from ai/ — also runs automatically at the end of pack / import_expert):
   .venv/bin/python -m scripts.summarize_expert

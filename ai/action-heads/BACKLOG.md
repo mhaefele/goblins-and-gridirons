@@ -60,19 +60,19 @@ fixed **or** accepted with one line here.
 - H4≠H5 kept; H4 width-3 co-list hack **accepted for now** — [PLAN #6](PLAN.md#decisions--single-discrete--mask). Reopen only with explicit ask.
 - **Decline per menu family** (not one global Decline index) — [PLAN #7](PLAN.md#decisions--single-discrete--mask).
 - [x] Route vs assigner-only — `policyHead` is a peer of `legalRows` on the harness step.
-- [ ] Empty-menu assigner → **hard error** (no `REGULAR_PLAYER_ACTION` fallback) — default R2; revisit D0c.
+- [x] Empty-menu assigner → **hard error** (no `REGULAR_PLAYER_ACTION` fallback) — default R2; revisit D0c.
 - [ ] Assigner priority order documented + tested for new co-lists.
 - Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
 
 ### Resolve / collisions / TT
 
 - [x] **Pick-one in Kotlin AI API** — [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
-  (no bonus → Mark over Run → lower `BonusPlay.ordinal`). [S4b](#s4b-pick-one--model-sees-no-collisions).
+  (bare > bonus; Mark > ThrowTeammate > Run; lower `BonusPlay.ordinal`). [S4b](#s4b-pick-one--model-sees-no-collisions).
 - [x] **Disambig / tie-break head** — **no** for now (R3 / S4b); reopen only if ~2.6% floor hurts (D0c).
 - [x] H1 TT actor = **thrown** (`playerId`); `throwerId` = budget only.
 - [ ] Re-run actor×dest collision dumps (optional sanity after TT lock).
 - [x] H1e escape×geometry illegal cells — **OK under product mask** (R4); revisit D0c if mask lies.
-- [ ] Binary H4 vs H5 (0=keep vs 0=DoOver) — **keep + document in HEADS** (R5); revisit unify D0c.
+- [x] Binary H4 vs H5 (0=keep vs 0=DoOver) — **keep + document in HEADS** (R5); revisit unify D0c.
 
 ### Soft-mask / curriculum (join-era carry)
 
@@ -95,7 +95,7 @@ fixed **or** accepted with one line here.
       ([PLAN](PLAN.md#spatial-cnn--finish-b-locked) · rule `spatial-legal-join.mdc`).
 - [x] **B variant for first implement = gather-at-dest (+ actor)** on geometry heads;
       non-geometry keep a thin non-spatial path. **Disliked** — see Deferred **D0b**.
-- [ ] Implement B gather (after remaining decisions).
+- [x] Implement B gather (geometry gather MLP; non-geometry `action_net`; D0b revisit).
 - [x] `share_features_extractor=True` — **keep** (R1); split = D0c revisit.
 - [ ] Delete `LegalRowActorCriticPolicy` alias.
 - [ ] Delete `legal_row_policy.py` shim module (re-export only).
@@ -128,10 +128,10 @@ named design (catalog-sparse / chosen-only / board / S4 widen) — not padded `l
 
 - [x] Shelve padded legal-row sidecar (PLAN #1–7 parked; #8–9 stay S4b).
 - [x] Lock ONNX truths (15 stays; 26 seat later + then SCHEMA15_DELETE; expert/clone → catalog).
-- [ ] Expert dump: chosen **catalogIndex** (or resolve keys) on `ExpertStepRecord` / exporter.
-- [ ] Rewrite `expert_clone/expert.py` for catalog (drop `MAX_LEGAL_MOVES` factor pad).
-- [ ] Rewrite `expert_clone/clone.py` for `MultiHeadActorCriticPolicy` + Discrete(1870).
-- [ ] Re-export expert JSONL under live schema after dump contract lands.
+- [x] Expert dump: `chosenCatalogIndex` + legal gather lins on `ExpertStepRecord`.
+- [x] Rewrite `expert_clone/expert.py` for catalog (factor pad deleted).
+- [x] Rewrite `expert_clone/clone.py` for `MultiHeadActorCriticPolicy` + Discrete(1870).
+- [ ] Re-export expert JSONL under live schema (ops — after dump contract; old npz unusable).
 - [ ] Schema **26** ONNX export + Kotlin seat — **later** (not blocking train/BC).
 - [ ] Then SCHEMA15_DELETE entire `schema15/` package + factory arms.
 - [ ] Rewrite `export_onnx.py` with that 26 seat (join `encode_legal_rows` stays broken until then).

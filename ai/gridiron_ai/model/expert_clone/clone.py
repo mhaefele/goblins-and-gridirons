@@ -29,9 +29,13 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from gridiron_ai.model.heads import GYM_CATALOG_N
 from gridiron_ai.train.checkpoints import atomic_model_save
-from gridiron_ai.model.constants import OBS_KEY_SOFT_MASK_LEGAL
+from gridiron_ai.model.constants import (
+    OBS_KEY_LEGAL_CATALOG_INDEX,
+    OBS_KEY_LEGAL_GATHER_COUNT,
+    OBS_KEY_SOFT_MASK_LEGAL,
+)
 from gridiron_ai.model.expert_clone.expert import NPZ_KEY_ACTION, batch_gym_obs, load_npz
-from gridiron_ai.model.legal_row_policy import LegalRowActorCriticPolicy, maskable_ppo_policy_kwargs
+from gridiron_ai.model.multi_head_policy import MultiHeadActorCriticPolicy, maskable_ppo_policy_kwargs
 from gridiron_ai.model.obs import dict_observation_space, empty_step_observation
 
 logger = logging.getLogger(__name__)
@@ -271,7 +275,7 @@ def clone_arrays_into_checkpoint(
         model = MaskablePPO.load(str(load_zip), env=bootstrap, device=device)
     else:
         model = MaskablePPO(
-            LegalRowActorCriticPolicy,
+            MultiHeadActorCriticPolicy,
             bootstrap,
             n_steps=_CLONE_N_STEPS,
             batch_size=_CLONE_BATCH_SIZE,
@@ -419,8 +423,26 @@ def _batch_nll(model: MaskablePPO, arrays: dict[str, np.ndarray], idx: np.ndarra
     assert not np.any(obs_np[OBS_KEY_SOFT_MASK_LEGAL])
     obs_tensor, _ = model.policy.obs_to_tensor(obs_np)
     actions = th.as_tensor(arrays[NPZ_KEY_ACTION][idx], device=model.device)
-    _values, log_prob, _entropy = model.policy.evaluate_actions(obs_tensor, actions)
+    action_masks = th.as_tensor(_action_masks_from_gather(obs_np), device=model.device)
+    _values, log_prob, _entropy = model.policy.evaluate_actions(obs_tensor, actions, action_masks)
     return -log_prob.mean()
+
+
+def _action_masks_from_gather(obs_np: dict[str, np.ndarray]) -> np.ndarray:
+    """Bool catalog mask from padded legal gather catalog indices (clone / BC)."""
+    catalog = np.asarray(obs_np[OBS_KEY_LEGAL_CATALOG_INDEX])
+    counts = np.asarray(obs_np[OBS_KEY_LEGAL_GATHER_COUNT]).reshape(-1)
+    batch = int(catalog.shape[0])
+    masks = np.zeros((batch, GYM_CATALOG_N), dtype=np.bool_)
+    for j in range(batch):
+        n = int(counts[j])
+        for i in range(n):
+            cat = int(catalog[j, i])
+            if 0 <= cat < GYM_CATALOG_N:
+                masks[j, cat] = True
+        if not masks[j].any():
+            masks[j, 0] = True
+    return masks
 
 
 def _policy_spaces_vec_env() -> DummyVecEnv:

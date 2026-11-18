@@ -153,6 +153,8 @@ class AiLegalChoiceDict(TypedDict, total=False):
 
     action: LegalActionDict
     catalogIndex: int
+    pitchActorLin: int
+    pitchDestLin: int
     passingLegal: bool
     softMaskLegal: bool
 
