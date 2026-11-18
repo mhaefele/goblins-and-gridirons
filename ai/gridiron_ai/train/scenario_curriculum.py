@@ -14,9 +14,6 @@ recover); ``.scenario_drill_stats.json`` (per-phase ``cycles`` / ``d5_demotes``;
 ``training_phases.load_drill_stats_cumulative``); ``.scenario_last_eval.json`` (up to 4 slim
 snapshots per drill@d — ``history`` plus ``current``/``prior`` mirrors — for deltas / rank trails).
 Phases (scenario_a board→d4 / scenario_b all→d5 / profiles games): ``training_phases``.
-While ``LOOSE_BALL_RUN`` is below ``LOOSE_BALL_FOCUS_UNTIL`` (d4), the cycle keeps only that
-drill (and bounce once past ``LOOSE_BALL_BOUNCE_PAUSE_THROUGH``) — other openings pause.
-Bounce itself stays out through LBR d2 (contested exposure poisons free-pickup learning).
 8× train units use ``SCENARIO_EVAL_GAMES_HEAVY`` (100) after-evals with scaled pass/demote.
 Drills with fails at their **current** difficulty get ``SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER``×
 train budget below d5 (gating drills only — ``gatesProgress=false`` never multiplies; d5 gate
@@ -91,13 +88,6 @@ MAX_DIFFICULTY = 5
 # Claims stay out until every board drill is ≥ this level (scenario_a gate). Why: TRAINING_ROADMAP
 # “Why board before claims” — shared heads; establish core openings before claim dialects.
 CLAIM_UNLOCK_BOARD_DIFFICULTY = 4
-# While LOOSE_BALL_RUN is below this, pause every other drill in the cycle (bounce may stay —
-# see LOOSE_BALL_BOUNCE_PAUSE_THROUGH). Also skips full-game HEURISTIC/LOOKAHEAD/ONNX eval seats
-# in train_self_play (scenario climbing only). Harness policy — not catalog membership.
-LOOSE_BALL_FOCUS_UNTIL = CLAIM_UNLOCK_BOARD_DIFFICULTY
-LOOSE_BALL_FOCUS_TARGET = "LOOSE_BALL_RUN"
-# Inclusive: pause LOOSE_BALL_RUN difficultyProxy drills (bounce) while LBR is at this level or below.
-LOOSE_BALL_BOUNCE_PAUSE_THROUGH = 2
 # No heuristic/lookahead full-game train until every catalog drill is at MAX (scenario_b gate).
 # Alias kept so callers/docs can say "full-game unlock == all mastered".
 FULL_GAME_UNLOCK_DIFFICULTY = MAX_DIFFICULTY
@@ -1044,51 +1034,13 @@ def scenarios_for_cycle(
     scenario_names: list[str],
     gate_failures: dict[str, dict[str, int]] | None = None,
 ) -> list[str]:
-    """Drills to train/eval this cycle (after claim deferral + loose-ball focus).
+    """Drills to train/eval this cycle (after claim deferral).
 
     Every active drill runs — nothing is skipped for being ahead of the pack.
     Order: ascending curriculum difficulty (d0 first), catalog order within a level.
     """
     active = active_scenario_catalog(levels, scenario_names, gate_failures)
     return sorted(active, key=lambda name: (get_difficulty(levels, name), scenario_names.index(name)))
-
-
-def loose_ball_focus_active(
-    levels: dict[str, int],
-    scenario_names: list[str],
-) -> bool:
-    """True while ``LOOSE_BALL_FOCUS_TARGET`` is in the catalog and below ``LOOSE_BALL_FOCUS_UNTIL``."""
-    if LOOSE_BALL_FOCUS_TARGET not in scenario_names:
-        return False
-    return get_difficulty(levels, LOOSE_BALL_FOCUS_TARGET) < LOOSE_BALL_FOCUS_UNTIL
-
-
-def suppress_full_game_eval_for_loose_ball_focus(
-    levels: dict[str, int],
-    scenario_names: list[str],
-    *,
-    game_phase: bool,
-    eval_only: bool,
-) -> bool:
-    """Skip HEURISTIC/LOOKAHEAD/ONNX eval seats while climbing under LBR-only focus.
-
-    Full-game train is already gated off until scenario_b unlock; the eval seats still
-    burned ~400 games every few cycles. Not worth it until the catalog opens past focus.
-    Explicit ``--eval-only`` and unlocked game phase keep the seats.
-    """
-    if game_phase or eval_only:
-        return False
-    return loose_ball_focus_active(levels, scenario_names)
-
-
-def loose_ball_bounce_paused(
-    levels: dict[str, int],
-    scenario_names: list[str],
-) -> bool:
-    """True while LBR is in the catalog and at ``LOOSE_BALL_BOUNCE_PAUSE_THROUGH`` or below."""
-    if LOOSE_BALL_FOCUS_TARGET not in scenario_names:
-        return False
-    return get_difficulty(levels, LOOSE_BALL_FOCUS_TARGET) <= LOOSE_BALL_BOUNCE_PAUSE_THROUGH
 
 
 def active_scenario_catalog(
@@ -1100,36 +1052,15 @@ def active_scenario_catalog(
 
     Optional board drills (``gatesProgress=false``) train from d0 alongside gating board drills.
     Every ``family=CLAIM`` drill waits for [claims_unlocked] — optional claims are not special-cased.
-
-    While [loose_ball_focus_active], only ``LOOSE_BALL_FOCUS_TARGET`` and drills whose
-    catalog ``difficultyProxy`` points at it stay in the cycle — pause everything else so
-    shared heads learn ball location before other openings fight the prior.
-
-    While [loose_ball_bounce_paused], drop LBR difficultyProxy drills (bounce) even under focus —
-    contested exposure without a PASS/soft-mask lesson flattens free-pickup learning at d0–d2.
     """
     catalog = require_catalog()
     claims_ok = claims_unlocked(levels, scenario_names, gate_failures)
-    active = [
+    return [
         name
         for name in scenario_names
         if catalog.is_board(name)
         or (catalog.is_claim(name) and claims_ok)
     ]
-    if loose_ball_focus_active(levels, scenario_names):
-        active = [
-            name
-            for name in active
-            if catalog.curriculum_key(name) == LOOSE_BALL_FOCUS_TARGET
-        ]
-    if loose_ball_bounce_paused(levels, scenario_names):
-        active = [
-            name
-            for name in active
-            if catalog.curriculum_key(name) != LOOSE_BALL_FOCUS_TARGET
-            or name == LOOSE_BALL_FOCUS_TARGET
-        ]
-    return active
 
 
 def full_game_train_timesteps(

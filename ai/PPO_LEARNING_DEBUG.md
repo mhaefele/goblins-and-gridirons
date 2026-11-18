@@ -1,5 +1,10 @@
 # PPO learning debug — LOOSE_BALL_RUN (plain English)
 
+**Historical.** Join-era LBR hedges (focus-until, d0–d1 one-shot, empty-EZ soft-mask distractors)
+were stripped once catalog train looked healthy — `LooseBallRunTrainingScenario` is a normal
+pickup→Run-TD drill again. Keep this file as the postmortem; do not re-apply the knobs from
+memory.
+
 What we *thought* was happening, what the `--verbose` evidence actually shows, and what to try next.
 
 Related code: rewards in `gridiron_ai/model/reward.py`, soft-mask in `ACTION_SAMPLING.md`, verbose evidence sidecar in `gridiron_ai/debug/ppo_update_evidence.py` (only runs with `--verbose`).

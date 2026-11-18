@@ -121,8 +121,8 @@ class AiMatchController(
         val timing = submitTiming.startTiming(matchId)
         val afterState = timing.engine { matchGame.submitActionOutcome(matchId, legalActionId).newState }
         val scoring = scoringDelta(beforeState.progress, afterState.progress, seat)
-        // # DEVIATION: use trainingEpisodeEnded (window + LOOSE d0–d1 first-step), not window alone —
-        // otherwise early-end still packs a live menu and fails "terminal step must have empty legals".
+        // # DEVIATION: use trainingEpisodeEnded (coach window), not match-ended alone —
+        // otherwise window-end still packs a live menu and fails "terminal step must have empty legals".
         val handedOff = !afterState.harnessEpisodeOver() && afterState.actingSeat() != seat
         val afterWait = timing.turnWait { if (handedOff) turnWait.untilSeatOrTerminal(matchId, seat) else null }
         val latest = afterWait ?: afterState
@@ -190,6 +190,6 @@ private fun challengeCardsRelative(progress: MatchProgress, perspective: TeamSid
         TeamSide.AWAY -> progress.awayChallengeCards to progress.homeChallengeCards
     }
 
-/** Match over, coach-window over, or scenario early-end (e.g. LOOSE_BALL_RUN d0–d1 first step). */
+/** Match over or scenario coach-window over. */
 private fun MatchState.harnessEpisodeOver(): Boolean =
     isGameEnded() || TrainingEpisodeEnd.trainingEpisodeEnded(this)

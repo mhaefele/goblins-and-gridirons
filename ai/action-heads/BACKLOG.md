@@ -87,12 +87,8 @@ fixed **or** accepted with one line here.
 - [x] Remap `softMaskLegal` → catalog **move** logit bias (`build_catalog_soft_mask` → obs → policy).
 - [x] `policy.soft_mask_strength` + env `soft_mask_bias` wire the bias path (EVAL zeros channel).
 - [x] Soft-mask obs stash glue — **accept for now** (R8); revisit D0c / prior spidey TODO.
-- [x] LBR empty-EZ soft-mask distractors — **defer** (`BAD_SOFT_MASK_COUNT = 0` stays). Catalog bias
-      path is live; do not retune exposure until catalog train has a pulse.
-- [ ] **Follow-up (post-catalog pulse):** undo / revisit the pile of LBR “make pickup work” knobs
-      (empty-EZ soft-mask count, focus-until gates, d0–d1 one-shot end, baseline-vs-shaped slap,
-      related curriculum hedges in `PPO_LEARNING_DEBUG` / `LooseBallRunTrainingScenario`) — many were
-      join-era experiments; strip or re-justify once the new action space is the variable.
+- [x] LBR “make pickup work” hedges stripped — regular multi-step run drill (soft-mask == PASS ==
+      pickup then EZ; no focus-until / bounce-pause / d0–d1 one-shot / empty-EZ soft-mask count).
 - Soft-mask ≠ reward / `passingLegal` grades — **keep** unless changing curriculum (listed under Accept).
 
 ### Policy / features cleanup

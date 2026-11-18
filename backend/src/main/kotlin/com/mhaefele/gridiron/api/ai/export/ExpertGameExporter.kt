@@ -47,8 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * gets the same drill count per block. Scale `--games` with [exportGamesPreservingLegacyBoardCoverage]
  * when the enum grows so board-drill totals match a pre-claim dump.
  * Scenario games truncate after [scenarioCoachTurnWindow] coach turns (same window as PPO training),
- * or earlier when [TrainingEpisodeEnd.trainingEpisodeEnded] (e.g. LOOSE_BALL_RUN d0–d1 after the
- * first opening action — match may still have RUN_CONTINUE legals; HTTP empties them, export must stop).
+ * via [TrainingEpisodeEnd.trainingEpisodeEnded] (match may still have live legals; HTTP empties them).
  * Slots with [AbstractTrainingScenario.lookaheadSolveEval] true retry until Lookahead grades
  * [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS] attempts); exhausting retries fails the export.
  * Exposure-only slots (`lookaheadSolveEval=false`) write one Lookahead play regardless of drill grade
@@ -343,7 +342,7 @@ class ExpertGameExporter(
         var actions = 0
         while (!current.isGameEnded() && actions < maxActions) {
             // Same terminal set as AiMatchController.harnessEpisodeOver — do not pack a live menu
-            // after LOOSE d0–d1 one-shot (PASS leaves RUN_CONTINUE legals; checkLiveAiLegals would fire).
+            // after the coach window (PASS can leave RUN_CONTINUE legals; checkLiveAiLegals would fire).
             if (slot != null && TrainingEpisodeEnd.trainingEpisodeEnded(current)) break
             // TODO(pending): export loop assumes pending always non-null between submits — same settle
             // contract as LookaheadSearch; should share one "must have coach-facing pending" helper.

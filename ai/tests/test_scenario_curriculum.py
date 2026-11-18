@@ -5,8 +5,6 @@ from gridiron_ai.train.scenario_curriculum import (
     DEFAULT_SCENARIO_TRAIN_MAINTENANCE,
     FULL_GAME_UNLOCK_DIFFICULTY,
     GATE_PROGRESS_WAIVE_FAILURES,
-    LOOSE_BALL_BOUNCE_PAUSE_THROUGH,
-    LOOSE_BALL_FOCUS_UNTIL,
     MAX_DIFFICULTY,
     SCENARIO_EVAL_GAMES,
     SCENARIO_EVAL_GAMES_HEAVY,
@@ -15,9 +13,6 @@ from gridiron_ai.train.scenario_curriculum import (
     SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER,
     SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD,
     active_scenario_catalog,
-    loose_ball_bounce_paused,
-    loose_ball_focus_active,
-    suppress_full_game_eval_for_loose_ball_focus,
     all_scenarios_mastered,
     apply_after_eval_curriculum,
     claims_unlocked,
@@ -189,8 +184,6 @@ def test_full_game_on_after_gating_drills_at_max() -> None:
 
 def test_claims_deferred_until_board_d4() -> None:
     levels = {name: 3 for name in BOARD_NAMES}
-    # Lift loose-ball focus so this asserts claim deferral alone.
-    levels["LOOSE_BALL_RUN"] = LOOSE_BALL_FOCUS_UNTIL
     assert not claims_unlocked(levels, _FULL)
     active = active_scenario_catalog(levels, _FULL)
     assert all(not name.startswith("CLAIM_") for name in active)
@@ -205,8 +198,7 @@ def test_claims_enter_catalog_at_board_d4() -> None:
 
 
 def test_scenarios_for_cycle_runs_all_active_even_when_spread() -> None:
-    # LBR at focus-until so the full catalog stays in cycle.
-    levels = {"TD_RUN": 0, "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL, "MARKED_RUN": 5}
+    levels = {"TD_RUN": 0, "LOOSE_BALL_RUN": 4, "MARKED_RUN": 5}
     cycle = scenarios_for_cycle(levels, _CATALOG)
     assert set(cycle) == set(_CATALOG)
     assert cycle == sorted(cycle, key=lambda name: (get_difficulty(levels, name), _CATALOG.index(name)))
@@ -216,7 +208,7 @@ def test_scenarios_for_cycle_orders_by_ascending_difficulty() -> None:
     levels = {
         "TD_RUN": 2,
         "MARKED_RUN": 0,
-        "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL,
+        "LOOSE_BALL_RUN": 4,
         "THROW_TO_ENDZONE": 2,
     }
     cycle = scenarios_for_cycle(levels, _CATALOG)
@@ -226,56 +218,16 @@ def test_scenarios_for_cycle_orders_by_ascending_difficulty() -> None:
     assert cycle.index("TD_RUN") < cycle.index("LOOSE_BALL_RUN")
 
 
-def test_loose_ball_bounce_paused_through_d2() -> None:
+def test_proxy_bounce_stays_in_cycle_with_peers() -> None:
+    levels = {"TD_RUN": 3, "LOOSE_BALL_RUN": 0, "MARKED_RUN": 5}
     catalog = ["TD_RUN", "LOOSE_BALL_RUN", "MARKED_RUN", "LOOSE_BALL_BOUNCE"]
-    for difficulty in range(LOOSE_BALL_BOUNCE_PAUSE_THROUGH + 1):
-        levels = {"TD_RUN": 3, "LOOSE_BALL_RUN": difficulty, "MARKED_RUN": 5}
-        assert loose_ball_bounce_paused(levels, catalog)
-        assert active_scenario_catalog(levels, catalog) == ["LOOSE_BALL_RUN"]
-        assert scenarios_for_cycle(levels, catalog) == ["LOOSE_BALL_RUN"]
-
-
-def test_loose_ball_focus_keeps_run_and_bounce_at_d3() -> None:
-    """Past bounce pause, focus still keeps LBR + bounce only until d4."""
-    levels = {"TD_RUN": 3, "LOOSE_BALL_RUN": LOOSE_BALL_BOUNCE_PAUSE_THROUGH + 1, "MARKED_RUN": 5}
-    catalog = ["TD_RUN", "LOOSE_BALL_RUN", "MARKED_RUN", "LOOSE_BALL_BOUNCE"]
-    assert loose_ball_focus_active(levels, catalog)
-    assert not loose_ball_bounce_paused(levels, catalog)
-    assert active_scenario_catalog(levels, catalog) == ["LOOSE_BALL_RUN", "LOOSE_BALL_BOUNCE"]
-    assert scenarios_for_cycle(levels, catalog) == ["LOOSE_BALL_RUN", "LOOSE_BALL_BOUNCE"]
-    assert scenarios_for_eval(levels, catalog) == ["LOOSE_BALL_RUN"]
-
-
-def test_loose_ball_focus_lifts_at_d4() -> None:
-    levels = {"TD_RUN": 1, "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL, "MARKED_RUN": 0}
-    catalog = ["TD_RUN", "LOOSE_BALL_RUN", "MARKED_RUN"]
-    assert not loose_ball_focus_active(levels, catalog)
-    assert set(scenarios_for_cycle(levels, catalog)) == set(catalog)
-
-
-def test_suppress_full_game_eval_during_lbr_focus_only() -> None:
-    catalog = ["TD_RUN", "LOOSE_BALL_RUN", "MARKED_RUN"]
-    focused = {"TD_RUN": 0, "LOOSE_BALL_RUN": 0, "MARKED_RUN": 0}
-    past = {"TD_RUN": 1, "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL, "MARKED_RUN": 0}
-    assert suppress_full_game_eval_for_loose_ball_focus(
-        focused, catalog, game_phase=False, eval_only=False
-    )
-    assert not suppress_full_game_eval_for_loose_ball_focus(
-        past, catalog, game_phase=False, eval_only=False
-    )
-    assert not suppress_full_game_eval_for_loose_ball_focus(
-        focused, catalog, game_phase=True, eval_only=False
-    )
-    assert not suppress_full_game_eval_for_loose_ball_focus(
-        focused, catalog, game_phase=False, eval_only=True
-    )
-
-
-def test_loose_ball_focus_skips_when_target_absent() -> None:
-    levels = {"TD_RUN": 0, "MARKED_RUN": 0}
-    catalog = ["TD_RUN", "MARKED_RUN"]
-    assert not loose_ball_focus_active(levels, catalog)
-    assert set(scenarios_for_cycle(levels, catalog)) == set(catalog)
+    assert active_scenario_catalog(levels, catalog) == [
+        "TD_RUN",
+        "LOOSE_BALL_RUN",
+        "MARKED_RUN",
+        "LOOSE_BALL_BOUNCE",
+    ]
+    assert scenarios_for_eval(levels, catalog) == ["LOOSE_BALL_RUN", "TD_RUN", "MARKED_RUN"]
 
 
 def test_train_timesteps_zero_knobs_skip() -> None:
@@ -418,7 +370,7 @@ def test_new_catalog_name_starts_at_difficulty_zero() -> None:
 
 def test_eval_replaces_bounce_with_loose_ball_run() -> None:
     catalog = ["TD_RUN", "LOOSE_BALL_RUN", "LOOSE_BALL_BOUNCE"]
-    levels = {"TD_RUN": 0, "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL}
+    levels = {"TD_RUN": 0, "LOOSE_BALL_RUN": 4}
     assert scenarios_for_eval(levels, catalog) == ["TD_RUN", "LOOSE_BALL_RUN"]
     assert scenarios_for_eval(levels, ["LOOSE_BALL_BOUNCE"]) == ["LOOSE_BALL_RUN"]
 
@@ -459,10 +411,9 @@ def test_non_gating_drill_stays_in_cycle() -> None:
         ]
     )
     set_catalog(catalog)
-    # Past loose-ball focus so optional board drills share the cycle.
     levels = {
         "TD_RUN": 0,
-        "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL,
+        "LOOSE_BALL_RUN": 4,
         "HELD_SS_REROLL": 5,
     }
     assert scenarios_for_cycle(levels, catalog.names()) == [
@@ -743,10 +694,9 @@ def test_train_timesteps_no_double_on_d5_gate_fails() -> None:
 
 
 def test_train_timesteps_climbing_healthy_d5_skipped() -> None:
-    # LBR past focus-until so pack-relative 2× still applies to the opening behind d5 peers.
     levels = {
         "TD_RUN": MAX_DIFFICULTY,
-        "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL,
+        "LOOSE_BALL_RUN": 4,
         "MARKED_RUN": MAX_DIFFICULTY,
     }
     assert train_timesteps_for_scenario("TD_RUN", levels, _CATALOG) == 0
@@ -756,19 +706,18 @@ def test_train_timesteps_climbing_healthy_d5_skipped() -> None:
     )
 
 
-def test_train_timesteps_during_loose_ball_focus_is_plain_1x() -> None:
-    """While focus pauses peers, LBR is the whole gating pack — no below-pack 2×."""
+def test_train_timesteps_behind_pack_doubles_at_d0() -> None:
     levels = {"TD_RUN": MAX_DIFFICULTY, "LOOSE_BALL_RUN": 0, "MARKED_RUN": MAX_DIFFICULTY}
     assert train_timesteps_for_scenario("LOOSE_BALL_RUN", levels, _CATALOG) == (
-        DEFAULT_SCENARIO_TRAIN_LEARNING
+        DEFAULT_SCENARIO_TRAIN_LEARNING * 2
     )
-    assert scenario_train_budget_units("LOOSE_BALL_RUN", levels, _CATALOG) == 1
+    assert scenario_train_budget_units("LOOSE_BALL_RUN", levels, _CATALOG) == 2
 
 
 def test_train_timesteps_climbing_soft_d5_gets_maintenance() -> None:
     levels = {
         "TD_RUN": MAX_DIFFICULTY,
-        "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL,
+        "LOOSE_BALL_RUN": 4,
         "MARKED_RUN": MAX_DIFFICULTY,
     }
     failures = record_gate_failure({}, "TD_RUN", MAX_DIFFICULTY)
@@ -781,7 +730,7 @@ def test_train_timesteps_climbing_soft_d5_gets_maintenance() -> None:
 def test_scenario_train_budget_units_matches_timesteps() -> None:
     levels = {
         "TD_RUN": MAX_DIFFICULTY,
-        "LOOSE_BALL_RUN": LOOSE_BALL_FOCUS_UNTIL,
+        "LOOSE_BALL_RUN": 4,
         "MARKED_RUN": MAX_DIFFICULTY,
     }
     assert scenario_train_budget_units("TD_RUN", levels, _CATALOG) == 0
@@ -815,8 +764,7 @@ def test_train_multiplier_summary_lines_empty_when_nothing_trains() -> None:
 
 def test_train_multiplier_summary_lines_notes_soft_and_proxy() -> None:
     levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
-    # At focus-until so bounce stays in cycle beside soft-d5 peers (not focus-paused).
-    levels["LOOSE_BALL_RUN"] = LOOSE_BALL_FOCUS_UNTIL
+    levels["LOOSE_BALL_RUN"] = 4
     failures = record_gate_failure({}, "THROW_TO_ENDZONE", MAX_DIFFICULTY)
     lines = train_multiplier_summary_lines(levels, FULL_NAMES, failures, {}, game_phase=False)
     joined = "\n".join(lines)

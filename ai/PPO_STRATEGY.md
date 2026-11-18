@@ -325,7 +325,7 @@ not re-litigate them. Incident detail for stuck openings:
 | **Additive “head size” (`10+165=175`)** | Confused gym `nvec` sum with complete-move **product** (`10×165=1650`). Doc bug; corrected in HEADS. |
 | **Hard-removing distractors** from the legal set (train on preferred-only menus) | Broke transfer: eval / live still see the full menu; the net never practiced ranking among junk. Soft-mask tilts sampling instead. |
 | **Soft-mask as a grade** (“preferred = correct / pays”) | Soft-mask only raises try rate. Same bias on pickup *and* empty-EZ leaves their relative softmax order unchanged; only reward separates them. |
-| **Equal soft-mask on LBR pickup and every empty-EZ** | Same +2.5 on both → TD_RUN endzone prior stays hot; train US rate stayed ~6%. Empty-EZ soft-mask is probabilistic exposure now, not a second “correct” flag. |
+| **Equal soft-mask on LBR pickup and every empty-EZ** | Same +2.5 on both → TD_RUN endzone prior stays hot; train US rate stayed ~6%. Dropped with other LBR hedges — soft-mask == PASS == lesson again. |
 | **Naive flat MultiDiscrete catalog** of all factor combos | Softmax over ~millions of pad products; never the live action space. |
 
 ### Board ↔ move representation
