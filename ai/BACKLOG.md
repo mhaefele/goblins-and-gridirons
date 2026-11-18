@@ -594,7 +594,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 - [ ] **Reroll — no boolean.** Split keep vs spend: spend stays a reroll action; keep becomes the shared don’t-atom (`skip` / unified decline). Drop `reroll: Boolean` on `Choose*Reroll`.
 - [ ] **One ActionType for all don’ts.** Merge `SKIP` / continue-block / decline-bonus into one ActionType (name TBD). Prefer one LegalAction shape if pending can disambiguate resolve. TT mind-change is **not** a special don’t — see cancel TODO below and [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus).
-- [ ] **Remove `cancelThrowTeammate` once undo exists.** Until then humans may keep cancel (or equivalent). After undo: delete ActionType / LegalAction / generators / resolvers / GUI; landing mind-change = undo, not a TT-specific decline.
+- [ ] **Remove `cancelThrowTeammate` once undo exists.** Gated on undo landing elsewhere — this track does **not** build undo. Until then humans may keep cancel (or equivalent). After undo: delete ActionType / LegalAction / generators / resolvers / GUI; landing mind-change = undo, not a TT-specific decline.
 
 **Caveats (don’t skip when designing):**
 
@@ -618,9 +618,10 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 - [ ] **Consumer-specific menus:**
   - **Human:** keep select-then-landing (cancel until undo lands per AI2.34).
   - **Non-human** (AI / computer / integration bots): **no select step** — offer one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu**, carrying thrower + teammate + landing dest (teammate choice folded into the row). Same beat as other RPA geometry.
-- [ ] **Dedupe `(actor, dest)`:** one-shot TT landing dest may collide with other ways that thrower (or menu) can target the same square (run/mark/…). Policy/resolve pick-one (or explicit disambig) must cover those groups — note on H1 collision list when implementing.
 
-| **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers; collision/dedupe called out. |
+`(actor, dest)` collisions once one-shot TT is on open RPA: heads / H1 pick-one — [`action-heads/HEADS.md`](action-heads/HEADS.md), not this checklist.
+
+| **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers. |
 
 ---
 

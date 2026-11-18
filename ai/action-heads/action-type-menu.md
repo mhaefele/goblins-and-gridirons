@@ -14,15 +14,12 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 | **One don’t ActionType** | `skip` / `declineBonus` / `continueBlock` / keep-offer → shared **Decline** |
 | **`ContinueBlock` → Decline** | QR chooser is the **block target** declining a free throw |
 | **Reroll — no boolean** | Spend-reroll vs Decline (keep) as distinct rows/types |
-| **Cancel TT → undo** | Remove `cancelThrowTeammate` after undo; until then humans may keep cancel; policy never needs it |
 | **TT ActionTypes** | Split: `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE` (landing / one-shot) |
-| **Dedupe `(actor, dest)`** | One-shot TT vs other open-RPA ways to that square (pick-one / resolve) |
 | **Grant → Dance-Step menus** | Cut Off → `mark`+`skip`; Slip Away → `sidestep`+`skip`; Momentum alone / All-In alone → `block`+`skip`; both offered → card context on Block rows |
-| **Explicit GUI offer cue** | e.g. `playerActionRequired.bonusPlay` — not sniff legals; no legal-actions wrap for now |
 | **GUI facade** | No → skip; Yes → show geometry from the same list |
 | **Merge wire `quickReleaseThrow` into `throw`** | One LegalAction / wire kind; QR only as pending/context (who may throw, HANDLE_QUICK_RELEASE). Atomic **throw** already unifies |
 
-BACKLOG: [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) (decline / reroll / cancel), [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) (TT), [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) (grants + GUI).
+BACKLOG (not duplicated above): [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) cancel TT once undo exists; [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) explicit GUI offer cue; [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) consumer menus. One-shot TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md) H1 pick-one.
 
 ---
 
@@ -44,7 +41,7 @@ These are real ideas from the same thread — **not** scheduled. Short “what /
 
 **Idea:** Envelope the list (`menuKind`, offer card ids, …) so consumers don’t sniff.
 
-**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` (Definitely doing). Revisit wrap if cue isn’t enough.
+**Parked:** Breaking API for little gain right now. Prefer the smaller **explicit GUI offer cue** on `playerActionRequired` ([AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game)). Revisit wrap if cue isn’t enough.
 
 ### Separate `ActionType` for DeclareRun vs path Run
 

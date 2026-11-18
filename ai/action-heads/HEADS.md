@@ -72,7 +72,9 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 | **Run + Weave** vs **Run + Sprint** | Same verb; Weave vs Sprint geometry modifiers | 17 320 |
 | **Run + Sprint** vs **Mark + Press** | Sprint-tagged Run vs Press-tagged Mark on same dest | 10 |
 
-A fixed resolve rule must cover **only** these four. Policy cannot choose among them until a disambig head is added later.
+A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later.
+
+**When [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) lands:** non-human one-shot `THROW_TEAMMATE` on open RPA can share `(actor, dest)` with run/mark/…. Extend pick-one (or a later disambig) to those groups — not an ActionType/menu-plan item.
 
 **Wording (abilities vs bonus cards):**
 

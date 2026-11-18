@@ -44,7 +44,7 @@ Engine checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35 (same work as [`
 
 ### ActionType / menu
 
-Full list: [`action-type-menu.md`](action-type-menu.md) — `AtomicAction`, Decline unify, reroll split, TT ActionTypes, QR wire→`throw`, grant→Dance-Step + GUI cue/facade. Consumer menus (human select→land vs non-human one-shot): [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus).
+Full list: [`action-type-menu.md`](action-type-menu.md) — `AtomicAction`, Decline unify, reroll split, TT ActionTypes, QR wire→`throw`, grant→Dance-Step + GUI facade. Todos only: cancel TT (AI2.34), GUI offer cue (AI2.33), consumer menus (AI2.35). TT `(actor, dest)` collisions → [`HEADS.md`](HEADS.md).
 
 ### Multi-head rewrite (after / with the above)
 
