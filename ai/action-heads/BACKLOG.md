@@ -63,13 +63,19 @@ fixed **or** accepted with one line here.
 - [x] Empty-menu assigner → **hard error** (no `REGULAR_PLAYER_ACTION` fallback) — default R2; revisit D0c.
 - [x] **H1 from pending type** (RPA / placement / emergency reserves); other heads still
       atom heuristic until full pending→head map (R11). Tested in `AiPolicyHeadAssignerTest`.
+- [x] H4 owns Do-Over (alone or co-listed) via width-3; **H5 exception** only
+      `ARMOUR_CHECK_CONTINUE` (PLAN #6). Nested-under-parent armour still R11.
 - [ ] Assigner priority / full pending→head map for H1e–H8 (R11 reopen).
+      Draft for review: [`AiPolicyHeadPendingMap`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiPolicyHeadPendingMap.kt) (not wired; H1 set shared with assigner).
 - Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
 
 ### Resolve / collisions / TT
 
 - [x] **Pick-one in Kotlin AI API** — [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
-  (bare > bonus; Mark > ThrowTeammate > Run; lower `BonusPlay.ordinal`). [S4b](#s4b-pick-one--model-sees-no-collisions).
+  (bare > bonus; Block > Foul > Mark > Throw > ThrowTeammate > Run > Sidestep; lower `BonusPlay.ordinal`;
+  H2/H3 same-title → lower slotIndex). TT×Block = occupied landing under H1 actor=thrown;
+  TT×Throw = thrown player also ball-throws to same dest; H2/H3 twins = duplicate
+  `ChallengeClaimCondition` on the tableau. [S4b](#s4b-pick-one--model-sees-no-collisions).
 - [x] **Disambig / tie-break head** — **no** for now (R3 / S4b); reopen only if ~2.6% floor hurts (D0c).
 - [x] H1 TT actor = **thrown** (`playerId`); `throwerId` = budget only.
 - [ ] Re-run actor×dest collision dumps (optional sanity after TT lock).

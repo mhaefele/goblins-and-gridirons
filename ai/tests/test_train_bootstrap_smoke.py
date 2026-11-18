@@ -62,3 +62,12 @@ def test_make_vec_env_signature_accepts_verbose() -> None:
     assert "verbose" in inspect.signature(make_vec_env).parameters
     assert "verbose" in inspect.signature(make_bootstrap_vec_env).parameters
     assert DEFAULT_N_ENVS >= 1
+
+
+def test_eval_loop_passes_action_masks_to_predict() -> None:
+    """Manual eval predict must mask — learn() gets masks via ActionMasker; eval does not."""
+    import scripts.train_self_play as tsp
+
+    src = inspect.getsource(tsp._eval_segment)
+    assert "_vec_action_masks" in src
+    assert "action_masks=" in src

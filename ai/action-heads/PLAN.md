@@ -225,8 +225,9 @@ collisions prove too lossy.
 
 **H1 / TT actor — settled:** one-shot `throwTeammate` H1 actor = **thrown** (`playerId`);
 `throwerId` still spends the action budget. Matches pack / `AiLegalActorDest`. Keeps TT out of
-the thrower’s Run/Mark soup; **can** twin with the **thrown** player’s own Run/Mark to the
-landing square — pick-one allows Mark > ThrowTeammate > Run on that cell.
+the thrower’s Run/Mark soup; **can** twin with the **thrown** player’s own Run/Mark (empty
+landing) **or** Block/Foul (occupied landing — throw onto a foe they could also Block).
+Pick-one: Block > Foul > Mark > ThrowTeammate > Run > Sidestep ([`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)).
 
 **Not settled yet:** route-vs-pending only (optional) — see [`HEADS.md` Not yet assigned](HEADS.md#not-yet-assigned). AI coach menus are otherwise stamped H1–H8 + H1e.
 

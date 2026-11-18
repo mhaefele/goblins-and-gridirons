@@ -6,6 +6,7 @@ import com.mhaefele.gridiron.model.pending.PlayerDecisionType
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.Path
 import com.mhaefele.gridiron.shared.PlayerId
+import com.mhaefele.gridiron.shared.ThrowRange
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -13,8 +14,23 @@ import org.junit.jupiter.api.Test
 class AiPolicyHeadAssignerTest {
 
     private val player = PlayerId("h3")
-    private val path = Path(listOf(Coordinate(3, 4), Coordinate(3, 5)))
+    private val dest = Coordinate(3, 5)
+    private val path = Path(listOf(Coordinate(3, 4), dest))
     private val run = LegalAction.Run(playerId = player, path = path)
+    private val throwDoOver = LegalAction.AdjustThrowByDoOver(
+        playerId = player,
+        destination = dest,
+        naturalRoll = 3,
+        range = ThrowRange.SHORT,
+        obstructed = false,
+    )
+    private val throwReroll = LegalAction.ChooseThrowReroll(
+        playerId = player,
+        destination = dest,
+        naturalRoll = 3,
+        range = ThrowRange.SHORT,
+        obstructed = false,
+    )
 
     @Test
     fun `H1 pending types stamp REGULAR_PLAYER_ACTION from state`() {
@@ -79,5 +95,35 @@ class AiPolicyHeadAssignerTest {
     fun `non-H1 geometry-only menu does not fall back to H1`() {
         assertThatThrownBy { AiPolicyHeadAssigner.assign(listOf(run), PlayerDecisionType.RUN_CONTINUE) }.isInstanceOf(IllegalStateException::class.java)
             .hasMessageContaining("no heuristic head")
+    }
+
+    @Test
+    fun `Do-Over alone on throw continue is H4 not H5`() {
+        assertThat(
+            AiPolicyHeadAssigner.assign(
+                listOf(throwDoOver, LegalAction.DeclineBonus),
+                PlayerDecisionType.THROW_CONTINUE,
+            ),
+        ).isEqualTo(AiPolicyHead.KEEP_OR_REROLL)
+    }
+
+    @Test
+    fun `reroll plus Do-Over co-list is H4`() {
+        assertThat(
+            AiPolicyHeadAssigner.assign(
+                listOf(throwReroll, throwDoOver, LegalAction.DeclineBonus),
+                PlayerDecisionType.THROW_CONTINUE,
+            ),
+        ).isEqualTo(AiPolicyHead.KEEP_OR_REROLL)
+    }
+
+    @Test
+    fun `armour Do-Over alone is H5 exception`() {
+        assertThat(
+            AiPolicyHeadAssigner.assign(
+                listOf(LegalAction.AdjustArmourByDoOver(targetId = player, naturalRoll = 2), LegalAction.DeclineBonus),
+                PlayerDecisionType.ARMOUR_CHECK_CONTINUE,
+            ),
+        ).isEqualTo(AiPolicyHead.DO_OVER_OR_DECLINE)
     }
 }

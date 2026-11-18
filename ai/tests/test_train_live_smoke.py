@@ -1,6 +1,7 @@
 """Live harness smoke — Spring Boot ``BaseApiTest`` analogue for the Python train path.
 
-Requires ``./dev.sh`` on ``:18080`` and ``output/expert/maskable_ppo_seed.zip``.
+Requires ``./dev.sh`` on ``:18080`` and a catalog Discrete policy zip
+(``output/expert/maskable_ppo_seed.zip`` or ``checkpoints/scenario_a/…final.zip``).
 Skips when either is missing so offline unit runs stay green.
 
 Exercises the real product loop once: catalog refresh → Subproc worker → load policy →
@@ -19,7 +20,7 @@ from gridiron_ai.train.api.client import GridironClient
 from gridiron_ai.train.api.scenarios import refresh_catalog
 from gridiron_ai.train.checkpoints import atomic_model_save
 from gridiron_ai.train.dev_stack import DEFAULT_BASE_URL, url_reachable
-from gridiron_ai.train.paths import EXPERT_SEED_ZIP
+from gridiron_ai.train.paths import CHECKPOINT_DIR, EXPERT_SEED_ZIP
 from gridiron_ai.model.reward import RewardConfig
 from scripts.train_self_play import (
     DEFAULT_MAX_EPISODE_STEPS,
@@ -31,6 +32,10 @@ from scripts.train_self_play import (
     make_vec_env,
 )
 
+# Prefer the expert seed; fall back to the live scenario_a zip (catalog Discrete) when
+# dump/pack/clone has not been re-run after the schema-26 cut.
+_SCENARIO_A_ZIP = CHECKPOINT_DIR / "scenario_a" / "maskable_ppo_selfplay_final.zip"
+
 
 def _require_live_backend() -> str:
     base = DEFAULT_BASE_URL.rstrip("/")
@@ -39,10 +44,15 @@ def _require_live_backend() -> str:
     return base
 
 
-def _require_seed_zip() -> Path:
-    if not EXPERT_SEED_ZIP.is_file():
-        pytest.skip(f"missing seed zip {EXPERT_SEED_ZIP} — run ./train.sh dump/pack/seed first")
-    return EXPERT_SEED_ZIP
+def _require_policy_zip() -> Path:
+    if EXPERT_SEED_ZIP.is_file():
+        return EXPERT_SEED_ZIP
+    if _SCENARIO_A_ZIP.is_file():
+        return _SCENARIO_A_ZIP
+    pytest.skip(
+        f"missing policy zip ({EXPERT_SEED_ZIP.name} or {_SCENARIO_A_ZIP}) — "
+        "run ./train.sh dump/pack/seed or keep a scenario_a checkpoint"
+    )
 
 
 def test_live_train_harness_boots_steps_and_learns_once(
@@ -51,7 +61,7 @@ def test_live_train_harness_boots_steps_and_learns_once(
 ) -> None:
     """One thin slice of ``train_self_play`` against the live API (n_envs=1)."""
     base_url = _require_live_backend()
-    seed_zip = _require_seed_zip()
+    policy_zip = _require_policy_zip()
 
     # Do not clobber the developer's real catalog cache during the smoke.
     catalog_path = tmp_path / "scenario_catalog.json"
@@ -71,7 +81,7 @@ def test_live_train_harness_boots_steps_and_learns_once(
         base_url,
         DEFAULT_MAX_EPISODE_STEPS,
         n_envs=1,
-        continue_on_submit_error=True,
+        continue_on_submit_error=False,
         reward_config=RewardConfig(),
         scenario=scenario,
         scenario_difficulty=0,
@@ -81,7 +91,7 @@ def test_live_train_harness_boots_steps_and_learns_once(
     )
     model: MaskablePPO | None = None
     try:
-        model = MaskablePPO.load(str(seed_zip), env=env, device="cpu")
+        model = MaskablePPO.load(str(policy_zip), env=env, device="cpu")
         _set_learning_rate(model, _DEFAULT_LEARNING_RATE)
         _set_ent_coef(model)
         _set_vf_coef(model)

@@ -289,19 +289,34 @@ ensure_train_prereqs() {
   esac
 
   if [[ ! -f "$SEED_ZIP" ]]; then
-    if [[ ! -f "$NPZ" ]]; then
+    if [[ -f "$NPZ" ]]; then
+      require_expert_npz_schema_current "$NPZ"
+      log "Reusing packed expert $NPZ"
+    else
       if [[ ! -f "$JSONL" ]]; then
         step_dump
       else
         log "Reusing expert dump $JSONL"
       fi
       step_pack
-    else
-      log "Reusing packed expert $NPZ"
     fi
     step_clone_seed
   else
     log "Reusing seed zip $SEED_ZIP"
+  fi
+}
+
+# Join-era schema-23 npz still sits on disk after the catalog cut; refuse reuse so
+# ``./train.sh`` does not spend a clone epoch then die mid-import.
+require_expert_npz_schema_current() {
+  local npz="$1"
+  ensure_python
+  local schema=""
+  if ! schema="$(
+    cd "$AI_ROOT"
+    "$PYTHON" -c "import numpy as np,sys; from gridiron_ai.model.constants import SCHEMA_VERSION; d=np.load(sys.argv[1], allow_pickle=False); s=int(d['schema_version']); print(s); raise SystemExit(0 if s==SCHEMA_VERSION else 1)" "$npz"
+  )"; then
+    die "stale expert npz schema=${schema:-?} at $npz (harness wants current SCHEMA_VERSION) — delete/park $NPZ and $JSONL then re-dump, or pass --from-scratch"
   fi
 }
 

@@ -376,6 +376,11 @@ def _mask_fn(env: Any) -> Any:
     return env.unwrapped.action_masks()
 
 
+def _vec_action_masks(env: VecEnv) -> np.ndarray:
+    """Stack per-worker ``action_masks()`` for MaskablePPO.predict (learn() gets these via ActionMasker)."""
+    return np.asarray(env.env_method("action_masks"), dtype=bool)
+
+
 class _PoolWorkerRoot(gym.Wrapper):
     """Outermost worker env so SubprocVecEnv.env_method reaches segment reconfigure."""
 
@@ -1855,7 +1860,11 @@ def _eval_segment(
         reset_s = clk.lap(f"reset {workers} matches", echo=echo_laps, indent=1)
         completions = 0
         while completions < games:
-            actions, _states = model.predict(obs, deterministic=True)
+            actions, _states = model.predict(
+                obs,
+                deterministic=True,
+                action_masks=_vec_action_masks(env),
+            )
             obs, _rewards, dones, infos = env.step(actions)
             for info, done in zip(infos, dones):
                 if not done:

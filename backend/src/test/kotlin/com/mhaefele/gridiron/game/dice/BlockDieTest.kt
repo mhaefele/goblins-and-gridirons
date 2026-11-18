@@ -50,12 +50,17 @@ class BlockDieTest {
     }
 
     @Test
-    fun `distinct face orders for miss smash`() {
-        assertThat(distinctFaceOrders(listOf(BlockDieFace.MISS, BlockDieFace.SMASH)))
-            .containsExactly(
-                listOf(BlockDieFace.MISS, BlockDieFace.SMASH),
-                listOf(BlockDieFace.SMASH, BlockDieFace.MISS),
-            )
+    fun `distinct face orders are stable for the same multiset`() {
+        val fromMissFirst = distinctFaceOrders(listOf(BlockDieFace.MISS, BlockDieFace.SMASH))
+        val fromSmashFirst = distinctFaceOrders(listOf(BlockDieFace.SMASH, BlockDieFace.MISS))
+        assertThat(fromMissFirst).isEqualTo(fromSmashFirst)
+        // Canonical start = ordinal order (SMASH before MISS).
+        assertThat(fromMissFirst).containsExactly(
+            listOf(BlockDieFace.SMASH, BlockDieFace.MISS),
+            listOf(BlockDieFace.MISS, BlockDieFace.SMASH),
+        )
+        assertThat(fromMissFirst.indexOf(listOf(BlockDieFace.SMASH, BlockDieFace.MISS))).isEqualTo(0)
+        assertThat(fromMissFirst.indexOf(listOf(BlockDieFace.MISS, BlockDieFace.SMASH))).isEqualTo(1)
     }
 
     @Test

@@ -121,6 +121,10 @@ signatures today. Disambig / widen atom·bonus = low-priority reopen if that flo
 
 **One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** H1 actor =
 **thrown** (`playerId`); `throwerId` spends the action. Settled in [`PLAN.md` Progress](PLAN.md#progress-settled-heads).
+Beyond the four dump signatures above: TT can also twin with that player’s **Block**/**Foul** when
+landing on an occupied foe square (same `(actor, dest)`), or with **Throw** when the thrown player
+also has a ball-throw to that square. Pick-one prefers Block > Foul > Mark > Throw > ThrowTeammate >
+Run > Sidestep — dump table above is still the empty-dest Mark/Run/bonus set.
 
 **Wording (abilities vs bonus cards):**
 
@@ -227,6 +231,8 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 **Owns menus:** [D2](inventory-by-pending.md#d2-claimchallenge-player_action--claim) / [shape §10](inventory-by-shape.md#10-challenge-pick-by-card-type) claim window only.  
 **Obs deps:** active challenge tableau (`challenges` — condition / points per slot); eligibility mask from live `ClaimChallenge` rows (which conditions are claimable now). Board context for “why claimable” is already in the trunk; do not emit slot.  
 **Policy:** one discrete **challenge type** → resolve to the live `ClaimChallenge` row (slot at resolve). Disjoint from pitch / H1e. ≤3 eligible.
+Duplicate titles on the tableau (deck has multiple cards per condition) share one catalog cell —
+[`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt) keeps the lower slotIndex (obs packs condition/points only).
 
 ---
 
@@ -237,6 +243,7 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 **Owns menus:** [D1](inventory-by-pending.md#d1-replacechallenge-pre_turn-replace-beat) / [shape §10](inventory-by-shape.md#10-challenge-pick-by-card-type) replace window only.  
 **Obs deps:** same tableau as H2 (occupied slots / conditions); optional deck-top cue if we expose it for “what I’m fishing for.” Mask to occupied cards.  
 **Policy:** same type axis, mask to occupied tableau cards → `ReplaceChallenge`. Never co-appears with Claim.
+Same duplicate-title pick-one as H2 (lower slotIndex).
 
 ---
 
@@ -264,11 +271,12 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 
 ### H6 — Block face order
 
-**Status:** sketched · **not implemented**  
+**Status:** live (catalog band)  
 **Size:** **6** (3! permutations of three faces)  
 **Owns menus:** [shape §9](inventory-by-shape.md#9-order-block-faces) — Enforcer `ChooseBlockFaceOrder`.  
 **Obs deps:** `heldCheck.kind` = block faces with the three rolled `blockFaces` filled (order before coach pick). Mask to legal permutations on the wire.  
-**Policy:** pick permutation among those faces. Disjoint specialist.
+**Policy:** pick permutation among those faces. Disjoint specialist.  
+**Index stability:** `distinctFaceOrders` canonicalizes by `BlockDieFace.ordinal` before permuting so every live order of the same multiset shares one index list (H6 `indexOf`); otherwise each row was “index 0 of a list that starts with itself.”
 
 ---
 

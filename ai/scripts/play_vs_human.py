@@ -107,7 +107,12 @@ def main() -> None:
     step = 0
     try:
         while True:
-            action, _state = model.predict(obs, deterministic=not args.stochastic)
+            masks = env.unwrapped.action_masks()
+            action, _state = model.predict(
+                obs,
+                deterministic=not args.stochastic,
+                action_masks=masks,
+            )
             obs, _reward, terminated, truncated, info = env.step(action)
             step += 1
             kind = info.get("result_kind")

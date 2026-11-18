@@ -5,6 +5,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 
+/**
+ * Short arena smoke — also asserts every live menu encodes through [AiStepMapper.toAiStepDto]
+ * (wired in [SingleGameArenaRunner]).
+ *
+ * `mvn test -Dtest=OpponentArenaSmoke5Test -Dsurefire.useFile=false`
+ */
 class OpponentArenaSmoke5Test:BaseApiTest() {
     @Autowired
     lateinit var opponentArena: OpponentArena

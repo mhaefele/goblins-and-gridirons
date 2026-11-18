@@ -43,7 +43,14 @@ fun bestEnforcerOrder(faces: List<BlockDieFace>): List<BlockDieFace> {
     return listOf(best) + bestEnforcerOrder(rest)
 }
 
-/** Distinct face-order permutations (same multiset → unique orders only). */
+/**
+ * Distinct face-order permutations (same multiset → unique orders only).
+ *
+ * Starts from a **canonical** multiset order ([BlockDieFace.ordinal]) so the returned
+ * list — and thus `indexOf` for H6 catalog cells — is identical for every permutation
+ * of the same faces. Without that, each live order was index 0 of a list that started
+ * with itself → every Enforcer row shared one catalogIndex.
+ */
 fun distinctFaceOrders(faces: List<BlockDieFace>): List<List<BlockDieFace>> {
     if (faces.isEmpty()) return listOf(emptyList())
     val result = linkedSetOf<List<BlockDieFace>>()
@@ -56,7 +63,7 @@ fun distinctFaceOrders(faces: List<BlockDieFace>): List<List<BlockDieFace>> {
             permute(remaining.filterIndexed { idx, _ -> idx != i }, prefix + remaining[i])
         }
     }
-    permute(faces, emptyList())
+    permute(faces.sortedBy { it.ordinal }, emptyList())
     return result.toList()
 }
 
