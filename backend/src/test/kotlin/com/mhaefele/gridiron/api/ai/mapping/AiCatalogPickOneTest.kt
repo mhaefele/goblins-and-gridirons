@@ -77,6 +77,8 @@ class AiCatalogPickOneTest {
                 AiPolicyHeadAxes.actorAxisIndex(1),
                 AiPolicyHeadAxes.destLinearIndex(dest),
             ),
+            pitchActorLin = -1,
+            pitchDestLin = AiPolicyHeadAxes.destLinearIndex(dest),
         )
     }
 }

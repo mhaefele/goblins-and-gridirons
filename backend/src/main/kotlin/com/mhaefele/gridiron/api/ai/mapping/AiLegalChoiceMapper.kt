@@ -33,7 +33,7 @@ class AiLegalChoiceMapper(
         state: MatchState,
     ): AiLegalMenu {
         require(actions.isNotEmpty()) { "toLegalMenu requires a live non-empty legal menu" }
-        val head = AiPolicyHeadAssigner.assign(actions)
+        val head = AiPolicyHeadAssigner.assign(actions, state)
         val softIds = trainingScenarios.softMaskLegalIdsForMenu(state, actions)
         val choices = actions.map { action ->
             val catalogIndex = catalogIndex(action, head, perspectiveSeat)

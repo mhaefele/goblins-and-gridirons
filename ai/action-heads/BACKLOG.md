@@ -61,7 +61,9 @@ fixed **or** accepted with one line here.
 - **Decline per menu family** (not one global Decline index) — [PLAN #7](PLAN.md#decisions--single-discrete--mask).
 - [x] Route vs assigner-only — `policyHead` is a peer of `legalRows` on the harness step.
 - [x] Empty-menu assigner → **hard error** (no `REGULAR_PLAYER_ACTION` fallback) — default R2; revisit D0c.
-- [ ] Assigner priority order documented + tested for new co-lists.
+- [x] **H1 from pending type** (RPA / placement / emergency reserves); other heads still
+      atom heuristic until full pending→head map (R11). Tested in `AiPolicyHeadAssignerTest`.
+- [ ] Assigner priority / full pending→head map for H1e–H8 (R11 reopen).
 - Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
 
 ### Resolve / collisions / TT
