@@ -63,8 +63,10 @@ fixed **or** accepted with one line here.
 
 ### Resolve / collisions / TT
 
-- [ ] **Pick-one rule** (not generator-first) — real collision policy.
-- [ ] Optional disambig head later (grows product — explicit ask).
+- [x] **Pick-one in Kotlin AI API** — [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
+  (no bonus → Mark over Run → lower `BonusPlay.ordinal`). [S4b](#s4b-pick-one--model-sees-no-collisions).
+- [ ] **Disambig / tie-break head** (optional, **low priority**) — only if pick-one’s
+  ~2.6% silent loses hurt eval. Explicit ask. PLAN sidecar #9.
 - [ ] H1 TT actor: thrown vs thrower (`AiLegalChoiceDto` TODO).
 - [ ] Re-run actor×dest collision dumps after TT decision.
 - [ ] H1e escape×geometry illegal cells — only OK under a real product mask.
@@ -104,9 +106,20 @@ fixed **or** accepted with one line here.
 
 ### Sidecars / ONNX / expert / BC
 
-- [ ] Move sidecars (bonus, throw%, block dice, ball encounter, TD bit, claim certainty, …).
-- [ ] Sidecar shape: pad-N vs id→features; value sees all vs chosen.
-- [ ] ONNX binds same sidecar without reintroducing join-score.
+Full decision table (coverage, pad N, interesting-only, vs atom/bonus in gym):
+[`PLAN` § Open decisions](PLAN.md#open-decisions-answer-before-implementing).
+Related Discrete width choice: [Settled S4](#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one).
+
+- [ ] Answer PLAN sidecar decisions **1–10** (or accept defaults with a one-line note).
+- [ ] **Coverage:** every legal vs interesting-only vs hybrid skinny+rich (PLAN #4–5) — lean hybrid if unsure.
+- [ ] **Pad N** from measured max legal rows (not `GYM_CATALOG_N`); length/mask channel.
+- [ ] **Indexing:** `legalRows` order vs `legalActionId` / catalog index (PLAN #3).
+- [ ] Move sidecar columns (bonus, throw%, block dice, ball encounter, TD bit, claim certainty, …) — skinny vs rich set (PLAN #6).
+- [ ] Value/policy: attend all candidates vs chosen-only (PLAN #7).
+- [ ] Confirm interaction with **atom/bonus in gym** (S4) **or** low-priority disambig head:
+  choice identity in Discrete **or** sidecar/pick-one/disambig — not a silent third path.
+  PLAN sidecar decisions #8–9.
+- [ ] ONNX binds same sidecar without reintroducing join-score (PLAN #9).
 - [ ] Multi-head / per-catalog ONNX export + seat (schema 26).
 - [ ] SCHEMA15_DELETE entire `schema15/` package + factory arms.
 - [ ] Update `Schema15Delete` text (still says “re-export at schema 16+” — wrong post-26).
@@ -247,8 +260,41 @@ Soft option: Discrete(~8) bounce targets — **may never change**.
 
 ### S4. H1 / H1e = actor×dest (± escape); atom / bonus on sidecar + pick-one
 
-**Decision today:** primary catalog does **not** free-axis kind or bonus. Collisions →
-pick-one (Must) or later disambig / widen product (nose below).
+**Decision today:** primary catalog does **not** free-axis kind or bonus. Engine may
+still emit multiple rows for one catalog cell; **resolve collapses to one**
+([S4b](#s4b-pick-one--model-sees-no-collisions)). Widen product or add a disambig
+head only if pick-one proves too lossy (nose below — low urgency given ~2.6%).
+
+**Coupled sidecar questions** (do not answer in isolation): under pick-one, the model
+never *chooses* among twins — sidecar is for outcome affordances (throw%, TD, ball),
+not a substitute Discrete for “which twin.” If we later **widen** the gym product
+with atom and/or bonus, choice identity moves into the Discrete cell. Either way
+sidecar ≠ `GYM_CATALOG_N`. See [PLAN sidecar #4–9](PLAN.md#open-decisions-answer-before-implementing).
+
+### S4b. Pick-one — model sees no collisions
+
+**Decision today:** from the **model’s** perspective there are **no collisions**.
+Each masked catalog index maps to **one** `legalActionId`. When the engine offered
+several rows for the same cell (Run vs Mark, bonus twins, … — ~**2.6%** of steps),
+the **Kotlin AI API** collapses to one row ([`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt))
+before `legalRows` leave the server. GUI `/legal-actions` stays full.
+
+**Named rule (stable):**
+
+1. Prefer **no** `requiredBonusCard`
+2. Prefer **Mark** over **Run** only when both are Mark/Run (do not demote TT / others under Run)
+3. Prefer lower `BonusPlay.ordinal` (“first” bonus index)
+4. Else keep earlier generator order
+
+Happy with that default: rare enough that silent pick-one is fine.
+
+| Keep pick-one (default) | Reopen later |
+|-------------------------|--------------|
+| Model API stays “one cell → one move”; catalog stays 1650 | Widen atom/bonus into Discrete ([S4](#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
+| No second head / no multi-step decode on collision steps | Low-priority **disambig** head (Must · resolve) |
+| ~2.6% steps may get a suboptimal twin | Only if eval shows that floor matters |
+
+**Not** “collisions don’t exist in the engine” — they do; we hide them on the AI harness path.
 
 **Axis widths (from PLAN progress):**
 
@@ -289,7 +335,8 @@ menu-local subsets only. Full-vocab ≈ 10×165×18×21 ≈ **623 700** (nonse
 - Sequential “pick dest, then kind, then bonus” = ≤15 assemble-a-move again.
 - Bonus as free axis when card isn’t in hand → mask must be airtight.
 - H1e often has a **fixed** grant atom — ×7 atom there is mostly dead; prefer H1 first.
-- Compact alternative: keep 1650 primary + **disambig only on colliding keys** (small *k*).
+- Compact alternative: keep 1650 primary + **disambig only on colliding keys** (small *k*) —
+  listed under Must · resolve as **low priority** (behind soft-mask / pick-one / spaces / ONNX).
 
 ### S5. H1 vs H1e — separate heads, shared geometry
 
@@ -312,6 +359,8 @@ if pitch encoding changes.
 
 Listed so they are not “fixed” by accident.
 
+- [x] **Pick-one on catalog collisions** — model sees no collisions (~2.6% hide a twin);
+  disambig / widen only if eval hurts ([S4b](#s4b-pick-one--model-sees-no-collisions))
 - [x] Soft-mask ≠ reward; `passingLegal` curriculum grade
 - [x] One HTTP submit per decision (reward frame) — `env.py` DEVIATION
 - [x] Dest = board key; challenge axis = type not slot

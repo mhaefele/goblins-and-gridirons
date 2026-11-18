@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component
  * Harness legal rows for multi-head policy: typed [LegalAction] + head resolve keys.
  *
  * No packed int-row matrix — Python masks/resolves from these fields.
+ * Catalog collisions are collapsed here ([AiCatalogPickOne]) so the model sees one
+ * row per complete-move cell (BACKLOG S4b).
  */
 @Component
 class AiLegalChoiceMapper(
@@ -25,6 +27,25 @@ class AiLegalChoiceMapper(
     private val gameState: AiGameStateMapper,
 ) {
     fun toLegalChoices(
+        actions: List<LegalAction>,
+        perspectiveSeat: TeamSide,
+        state: MatchState,
+    ): List<AiLegalChoiceDto> {
+        val choices = mapAll(actions, perspectiveSeat, state)
+        return AiCatalogPickOne.collapse(choices)
+    }
+
+    /**
+     * Pre-collapse rows (same head keys). Expert export / tests when a chosen twin
+     * may have been dropped by [AiCatalogPickOne].
+     */
+    fun toLegalChoicesUncollapsed(
+        actions: List<LegalAction>,
+        perspectiveSeat: TeamSide,
+        state: MatchState,
+    ): List<AiLegalChoiceDto> = mapAll(actions, perspectiveSeat, state)
+
+    private fun mapAll(
         actions: List<LegalAction>,
         perspectiveSeat: TeamSide,
         state: MatchState,
@@ -55,7 +76,6 @@ class AiLegalChoiceMapper(
             )
         }
         checkHeadKeys(choices, head)
-        // Keep generator order. TODO(pick-one): H1 (actor,dest) collisions — Python picks first.
         return choices
     }
 

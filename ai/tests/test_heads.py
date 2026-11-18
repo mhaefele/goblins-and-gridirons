@@ -35,10 +35,10 @@ def test_gym_catalog_width() -> None:
     assert H1E_ESCAPE_INDEX == 1650
 
 
-def test_h1_mask_and_resolve_pick_first() -> None:
+def test_h1_mask_and_resolve_unique_catalog_cell() -> None:
+    # Kotlin AiCatalogPickOne already collapses twins; Python sees one row per cell.
     rows = [
-        _row(action={"id": "first", "kind": "run"}, actorIndex=1, dest={"x": 2, "y": 3}),
-        _row(action={"id": "second", "kind": "mark"}, actorIndex=1, dest={"x": 2, "y": 3}),
+        _row(action={"id": "mark", "kind": "mark"}, actorIndex=1, dest={"x": 2, "y": 3}),
         _row(action={"id": "other", "kind": "run"}, actorIndex=2, dest={"x": 0, "y": 0}),
     ]
     mask = build_head_action_mask(rows)
@@ -52,8 +52,8 @@ def test_h1_mask_and_resolve_pick_first() -> None:
     assert not mask[BAND_H7]  # other bands stay cold
 
     action_id, kind, _ = resolve_head_action(idx, legal_rows=rows)
-    assert action_id == "first"
-    assert kind == "run"
+    assert action_id == "mark"
+    assert kind == "mark"
 
 
 def test_h1e_shares_geometry_band_and_escape_slot() -> None:

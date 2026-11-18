@@ -74,8 +74,9 @@ separable; see [`BACKLOG` S0](BACKLOG.md#s0-complete-move-catalogs-vs-multi-head
    specialist into one forever-`nvec`.
 4. **Board key is always dest**, never full path. Engine owns legality; policy resolves to
    a unique `legalActionId`.
-5. **Follow-up / disambig only when needed** — if the picked complete move still collides
-   (bonus twin, …), pick-one or a later specialist — not a default multi-step decode.
+5. **Collisions are resolve-side, not model-visible** — default **pick-one**: each catalog
+   cell → one submit id (~2.6% of steps hide a twin). Disambig head / widen atom·bonus
+   only if that floor hurts — **low priority**. Not a default multi-step decode.
 
 ### Working shape (C)
 
@@ -135,7 +136,7 @@ Revisit full merge/split — [`BACKLOG.md`](BACKLOG.md).
 
 | Head | Axes (product) | Size | Atoms | Bonus types | Still open |
 |------|----------------|-----:|------:|------------:|------------|
-| **H1** | actor **10** × dest **165** | **1650** | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | per-head Discrete(1650); **TT actor**; pick-one; disambig later |
+| **H1** | actor **10** × dest **165** | **1650** | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | per-head Discrete(1650); **TT actor**; **pick-one default** (model sees no collisions); disambig/widen low-pri |
 | **H1e** | actor **10** × dest **165** × escape **2** | **3300** | **7** — Run, Mark, Sidestep, Block, Throw, StandUp, Decline | **4\*\*** — Cut Off, Slip Away, Momentum, All-In | mask kills escape×geometry nonsense |
 | **H2 Claim** | challenge type **15** | **15** | **1** — ClaimChallenge | **0** | type axis; slot at resolve |
 | **H3 Replace** | challenge type **15** | **15** | **1** — ReplaceChallenge | **0** | same type width as H2; own menu |
@@ -197,7 +198,7 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 | Failure mode | How this plan can still hit it | How it avoids old failures |
 |--------------|--------------------------------|----------------------------|
 | **Assemble-a-move fuzz** (illegal actor×dest, kind after dest, …) | Returns if we sample **independent** factor margins or chain dest→kind→bonus heads | Joint product + hard mask; one index = one complete move |
-| **Pick-one silence** | ~**2.6%** steps have `(actor,dest)` collisions (Run/Mark/bonus twins); fixed resolve can pick the worse twin | Sidecar visibility + optional later disambig / widen product ([BACKLOG S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
+| **Pick-one silence** | ~**2.6%** steps hide a twin; model never sees the collision ([S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)) | **Accepted default**; reopen disambig / widen only if eval shows the floor ([S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
 | **Dest under-specified without join** | Policy must pick dest from trunk features alone (GAP is not a dest substitute) | Dest is *in* the product (H1/H1e/H8); soft-mask can force look-ats; watch opening mispicks |
 | **Bonus as emit vs read** | Turning full `BonusPlay` into an axis invites inventing spends | Sidecar-first; menu-local bonus width only if revisited |
 | **Soft-mask dead / confused with reward** | Bias unused today; fail soft-masks look like “preferred” if misread | Remap onto **move** logits; keep ≠ reward (BACKLOG C) |
@@ -296,13 +297,49 @@ The net can **attend or gather** row meta for the masked complete-move candidate
 
 ### When metadata is not enough
 
-If two live rows share `(actor, dest)` but differ only by annotation (Weave vs Sprint Run; bare Mark vs Mark+Press), pick-one / a later **disambig** head is the product fix — the sidecar still feeds that head so it isn’t guessing from board alone. See [`HEADS.md`](HEADS.md) H1 collisions.
+If two live rows share `(actor, dest)` but differ only by annotation (Weave vs Sprint Run; bare Mark vs Mark+Press):
+
+**Default (settled):** Kotlin [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
+collapses twins on harness `legalRows` — from the model’s perspective there are **no
+collisions**; each catalog index maps to one `legalActionId`. Rule: no bonus → Mark over
+Run (Mark/Run pair only) → lower `BonusPlay.ordinal`. ~**2.6%** of steps hide a twin
+([`BACKLOG` S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)).
+
+**Revisit only if that floor hurts (low priority):**
+
+1. **Widen** the gym product with atom and/or bonus ([`BACKLOG` S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)).
+2. **Disambig / tie-break head** — small follow-up Discrete on colliding keys only.
+
+Sidecar still useful for outcome bits (throw%, TD, ball) under pick-one — not required for
+the model to *choose* among twins (it cannot). See [`HEADS.md`](HEADS.md) H1 collisions.
+
+**Related gym-space choice (S4):** keep atom/bonus **off** the Discrete (pick-one default),
+**or** widen so the policy *chooses* the twin. Do not solve “twins invisible” by stuffing
+kind into obs while the Discrete still cannot express it.
 
 ### Relation to older packs / backlog
 
-Today’s join-score **legal-row int matrix** already packs several of these columns ([`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md)). Multi-head rewrite should **keep the idea** (per-move facts next to the menu) while dropping row-index-as-action. Prefer typed / named fields at the harness boundary ([AI2.32](../BACKLOG.md#ai232--reinvestigate-kotlinpython-legal-row-pack)); board-only affordance stuffing stays an [AI2.8](../BACKLOG.md#ai28--evaluate-obs-enrichment-vs-truncated-legals) evaluation, not a substitute for row meta.
+Today’s join-score **legal-row int matrix** already packs several of these columns ([`ACTION_SAMPLING.md`](../ACTION_SAMPLING.md)). Multi-head rewrite should **keep the idea** (per-move facts next to the menu) while dropping row-index-as-action. Prefer typed / named fields at the harness boundary ([AI2.32](../BACKLOG.md#ai232--reinvestigate-kotlinpython-legal-row-pack)); board-only affordance stuffing stays an [AI2.8](../BACKLOG.md#ai28--evaluate-obs-enrichment-vs-encoding-legals) evaluation, not a substitute for row meta.
 
-**Open design knobs (not decided):** pad-N table vs sparse id→feature map; whether value sees all rows or only the chosen one; how ONNX seats bind the same sidecar without reintroducing join-score.
+Open checklist + tradeoffs: [`BACKLOG` Must · sidecars](BACKLOG.md#sidecars--onnx--expert--bc). Decided answers land there and here.
+
+### Open decisions (answer before implementing)
+
+Gym `Dict` Boxes are **fixed shape** → if the sidecar is in obs, pick a pad. That pad is **not** `GYM_CATALOG_N` (1855). Catalog = choice space; sidecar = annotation budget.
+
+| # | Decision | Options / lean | Notes |
+|---|----------|----------------|-------|
+| 1 | **Where does sidecar live?** | Gym Dict Box vs train-only / debug vs value-after-chosen only | Dict ⇒ fixed pad (row 2). Off-Dict can stay ragged but ONNX/product seat still needs a shape. |
+| 2 | **Pad N** | Measure max legal rows/step; candidate 64 / 128 / 256 (join ceiling was 1024) | Size by “how fat are menus?”, not catalog width. Unused slots zero + length/mask. |
+| 3 | **Indexing** | Same order as `legalRows` vs key by `legalActionId` / catalog index | Must stay alignable with resolve. Sparse id→features still needs a fixed Box if in obs. |
+| 4 | **Coverage: every legal vs interesting-only** | **A** all live legal · **B** interesting only (bonus attached, collision key, …) · **C** hybrid: skinny always-on per legal + short rich pad | **Lean C** if cost matters. Interesting-only alone under-serves bare Run-to-ball if throw%/TD/ball live only on the rich pad. |
+| 5 | **What counts as interesting?** | Kotlin rule: bonus attached, multi-row same `(actor,dest)`, claim certainty, … | Define in one place; omitted ⇒ invisible. |
+| 6 | **Feature width F / channels** | bonus id, ball encounter, TD bit, throw%, block dice, claim certainty, … | Skinny F on all-legal; optional extra on interesting pad. Soft-mask ≠ a channel. |
+| 7 | **Who reads it?** | Policy+value before sample · value on chosen only · both | “Attend all options” needs pad over candidates (4A/C). Chosen-only cannot break ties *before* pick. |
+| 8 | **Atom / bonus in gym vs sidecar** | Keep Discrete = actor×dest (+escape); twins via pick-one / disambig + sidecar **or** widen product ([S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) | Widening moves choice identity into the catalog; sidecar still carries outcome affordances. |
+| 9 | **Disambig / tie-break head** | After primary catalog pick, small Discrete only on colliding keys | **Default = no** (pick-one / S4b). Revisit **low priority** if ~2.6% silent loses hurt. Alternative to widening S4. |
+| 10 | **ONNX / BC seat** | Same pad + columns as train; no join-score revival | Export must not reintroduce `Discrete(1024)` row scoring to “carry” meta. |
+| 11 | **Schema bump** | Bundle sidecar Boxes with the ready-to-test catalog cut | Stay on 26 until that cut — [`PLAN` schema versioning](#schema-versioning). |
 
 ---
 

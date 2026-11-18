@@ -40,7 +40,7 @@ Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitc
 
 | Head | Free axes | Product (head size) | Notes |
 |------|-----------|--------------------:|-------|
-| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | Collisions → pick-one (for now) |
+| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | Collisions → **pick-one** (model sees none; default) |
 | [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | Sibling menu; mask kills escape×geometry nonsense |
 | [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | Never co-appears with pitch heads |
 | [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | Same type width as H2; different window |
@@ -62,7 +62,8 @@ type; shared escape). Kotlin `policyHead` + mask selects the live band. See
 ### H1 — Regular player action
 
 **Status:** sketched · **not implemented** (engine menus already actor→dest; ActionType/TT split landed)  
-**Size:** **1650** (actor **10** × dest **165**) — **final for now** (no learned disambig head)
+**Size:** **1650** (actor **10** × dest **165**) — **final for now** (no learned disambig /
+tie-break head; that revisit is **low priority** — [`BACKLOG` resolve](BACKLOG.md#resolve--collisions--tt))
 
 **Owns menus:**
 
@@ -102,7 +103,12 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 | **Run + Weave** vs **Run + Sprint** | Same verb; Weave vs Sprint geometry modifiers | 17 320 |
 | **Run + Sprint** vs **Mark + Press** | Sprint-tagged Run vs Press-tagged Mark on same dest | 10 |
 
-A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s **1650** — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
+**Default:** Kotlin [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
+collapses twins on harness `legalRows` — from the model’s perspective there are no
+collisions (one catalog cell → one id). Rule: no bonus → Mark over Run → lower
+`BonusPlay.ordinal`. ~2.6% of steps hide a twin; accepted as rare enough
+([`BACKLOG` S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)). Covers these four
+signatures today. Disambig / widen atom·bonus = low-priority reopen if that floor hurts.
 
 **One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) + playerId=thrown landed):** pack actor/source = thrown teammate. Whether H1’s **actor** axis is that same id or `throwerId` is still open — see [`PLAN.md` Progress](PLAN.md#progress-settled-heads). Re-check collision dumps after that choice; the four Run/Mark/bonus signatures above are unchanged either way.
 

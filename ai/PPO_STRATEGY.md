@@ -122,7 +122,8 @@ POLICY (stock Maskable Discrete on 512-d):
   hard mask from build_head_action_mask(legalRows)
     # True = that complete move is legal this step (live band only)
   sample catalog index
-  resolve_head_action → legalActionId (+ pick-first on H1 collisions)
+  resolve_head_action → legalActionId
+    # pick-one on H1 collisions: model sees one cell → one id (S4b)
   # TODO: soft-mask logit bias on catalog indices (flags on rows today)
 ```
 
@@ -196,8 +197,10 @@ on a **legal-row sidecar** (not new Discrete heads) — see
 - Kotlin stamps one `policyHead` per menu + per-row keys (`actorIndex`, `dest`,
   `escape`, `challengeType`, `binaryChoice`, `faceOrderIndex`, `playBonusIndex`).
 - Python `resolve_head_action` matches the sampled axes to rows.
-- H1 `(actor, dest)` collisions → **pick-first** (generator order) until a fixed
-  pick-one rule / disambig head lands.
+- H1 `(actor, dest)` collisions → Kotlin **`AiCatalogPickOne`** on harness `legalRows`
+  (no bonus → Mark over Run → lower `BonusPlay.ordinal`). Model sees no collision;
+  ~2.6% hide a twin. Disambig / widen = low-priority reopen —
+  [`BACKLOG` S4b](action-heads/BACKLOG.md#s4b-pick-one--model-sees-no-collisions).
 - Dest is always the board key (perspective pitch); path stays engine detail.
 - Challenge axis = condition **type** ordinal; slot only at resolve.
 
@@ -218,8 +221,12 @@ Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-pre
 Join-score used a **15-int packed row** as both the action unit and the feature
 bag. Multi-head **deleted** that as the action; the *idea* of per-row annotation
 (bonus twin, throw%, block dice, ball encounter, …) remains as a **sidecar** —
-prefer obs tables aligned with `legalRows`, not new Discrete axes. Open knobs:
-[`PLAN.md` § Per-move metadata](action-heads/PLAN.md#per-move-metadata-without-growing-head-width).
+prefer obs tables aligned with `legalRows`, not new Discrete axes.
+
+Open decisions (pad N ≠ catalog width; every legal vs interesting-only; vs putting
+atom/bonus in the gym product): [`PLAN` § Open decisions](action-heads/PLAN.md#open-decisions-answer-before-implementing)
+· [`BACKLOG` Must · sidecars](action-heads/BACKLOG.md#sidecars--onnx--expert--bc)
+· Discrete width nose [`BACKLOG` S4](action-heads/BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one).
 
 | Signal | Today | Candidate? |
 |--------|-------|:----------:|
@@ -362,7 +369,7 @@ not re-litigate them. Incident detail for stuck openings:
 
 ## Next
 
-1. Soft-mask onto catalog logits; pick-one; sidecars; TT actor.
+1. Soft-mask onto catalog logits; stabilize named pick-one (S4b default); sidecars; TT actor.
 2. True per-head spaces / neural towers (bands are interim); H8~8 soft.
 3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 

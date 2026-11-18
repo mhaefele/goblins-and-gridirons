@@ -11,7 +11,7 @@ Owner: Kotlin ``AiPolicyHead`` chooses which catalog is live; gym samples one
 # DEVIATION: one gym ``Discrete(GYM_CATALOG_N)`` with **non-overlapping bands**
 # (H1/H1e share geometry; H2/H3 share challenge type; one shared escape slot).
 # Not true per-head ``Discrete(n)`` — BACKLOG Settled S1 / Must true per-head.
-# DEVIATION: H1 (actor,dest) collisions → first matching row (TODO pick-one).
+# Pick-one: Kotlin AiCatalogPickOne collapses twins on harness legalRows (S4b).
 # TODO(soft-mask): remap softMaskLegal onto catalog logit bias (not features).
 # TODO(move sidecars): bonus / throw% / block dice / ball encounter on rows.
 """
@@ -240,7 +240,8 @@ def resolve_head_action(
 ) -> tuple[str, str, LegalActionDict]:
     """Map Discrete band index → (legalActionId, kind, LegalAction dict).
 
-    TODO(pick-one): when several rows share the same catalog index, take the first.
+    Kotlin ``AiCatalogPickOne`` already collapses catalog twins on ``legalRows``;
+    at most one row per index is expected (defense: first match).
     """
     if not legal_rows:
         raise RuntimeError("No legal rows to resolve")
@@ -261,7 +262,6 @@ def resolve_head_action(
             f"No legal row for head={head.name} catalog_index={index} "
             f"(menu size={len(legal_rows)})"
         )
-    # TODO(pick-one): learned / rule-based disambiguation for H1 collisions.
     chosen = matches[0]
     action_obj = chosen.get("action")
     if not isinstance(action_obj, dict):

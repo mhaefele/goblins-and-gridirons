@@ -7,6 +7,7 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.BonusPlay
+import com.mhaefele.gridiron.api.ai.mapping.AiCatalogPickOne
 import com.mhaefele.gridiron.api.ai.mapping.AiLegalActorDest
 import com.mhaefele.gridiron.shared.AtomicAction
 import com.mhaefele.gridiron.shared.CoachControl
@@ -163,22 +164,25 @@ class AiStepApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `GUI legal-actions and AI step share the same LegalAction id set`() {
+    fun `AI legalRows are a pick-one subset of GUI legal-actions`() {
         dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
         val guiIds = api.legalActions(match).map { it.id }.toSet()
-        val aiIds = api.aiStep(match).harness.legalRows.map { it.action.id }.toSet()
-        assertThat(aiIds).isEqualTo(guiIds)
+        val aiRows = api.aiStep(match).harness.legalRows
+        val aiIds = aiRows.map { it.action.id }.toSet()
+        assertThat(guiIds).containsAll(aiIds)
+        assertThat(aiIds).isNotEmpty
+        val keys = aiRows.map { AiCatalogPickOne.catalogKey(it) }
+        assertThat(keys).hasSize(keys.distinct().size)
 
-        val guiRun = api.legalActions<LegalAction.Run>(match).first()
-        val aiRun = api.aiStep(match).harness.legalRows.first { it.action.id == guiRun.id }
-        assertThat(aiRun.action).isInstanceOf(LegalAction.Run::class.java)
+        val aiRun = aiRows.first { it.action is LegalAction.Run }
+        assertThat(guiIds).contains(aiRun.action.id)
     }
 
     @Test
-    fun `Sprint and Weave twins share actor dest keys but stay distinct rows`() {
+    fun `Sprint and Weave twins collapse to Weave on AI legalRows`() {
         val match = match {
             homeBonus(BonusPlay.Sprint, BonusPlay.Weave)
             actionsRemaining(2)
@@ -197,15 +201,11 @@ class AiStepApiTest : BaseApiTest() {
         val weaveRun = weaveRuns.first { it.targetCoordinate == shared }
         val step = api.aiStep(match)
         val sharedChoices = step.harness.legalRows.filter { it.action.id == sprintRun.id || it.action.id == weaveRun.id }
-        assertThat(sharedChoices).hasSize(2)
-        val byId = sharedChoices.associateBy { it.action.id }
-        val sprintChoice = byId.getValue(sprintRun.id)
-        val weaveChoice = byId.getValue(weaveRun.id)
-        assertThat(sprintChoice.action.requiredBonusCard).isEqualTo(BonusPlay.Sprint)
-        assertThat(weaveChoice.action.requiredBonusCard).isEqualTo(BonusPlay.Weave)
-        assertThat(sprintChoice.actorIndex).isEqualTo(weaveChoice.actorIndex)
-        assertThat(sprintChoice.dest).isEqualTo(weaveChoice.dest)
-        // TODO(pick-one / sidecars): bonus identity is on LegalAction until a disambig head.
+        // Pick-one: lower BonusPlay.ordinal wins → Weave over Sprint (no bare Run on that cell).
+        assertThat(sharedChoices).hasSize(1)
+        assertThat(sharedChoices.single().action.id).isEqualTo(weaveRun.id)
+        assertThat(sharedChoices.single().action.requiredBonusCard).isEqualTo(BonusPlay.Weave)
+        assertThat(BonusPlay.Weave.ordinal).isLessThan(BonusPlay.Sprint.ordinal)
     }
 
     @Test
