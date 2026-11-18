@@ -22,34 +22,57 @@ Engine still owns legality; policy outputs resolve to a unique `legalActionId` f
 
 | Doc | Organizes by |
 |-----|----------------|
-| [`HEADS.md`](HEADS.md) | Head catalog + **running size scoreboard** + per-head TODOs |
-| [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind; collapsible bonus grants; `continueBlock` |
-| [`inventory-by-pending.md`](inventory-by-pending.md) | Workflow / pending / stage — every independent coach ask, wide, no merges |
-| [`inventory-by-shape.md`](inventory-by-shape.md) | Shared **choice shape** (play-or-decline, geometry-or-skip, change-roll-or-decline, …) |
+| This file | Product direction + heads / multi-head **committed vs later** |
+| [`action-type-menu.md`](action-type-menu.md) | **ActionType / menu** definitely doing + later (AtomicAction, Decline, TT, grants) |
+| [`HEADS.md`](HEADS.md) | Head catalog + size scoreboard |
+| [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
+| [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
+| [`inventory-by-shape.md`](inventory-by-shape.md) | Asks by menu shape |
 
-Pending inventory = what exists. Shape inventory = grouping candidates. Heads = assigned contracts + sizes.
+Engine checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35 (same work as [`action-type-menu.md`](action-type-menu.md)).
 
-## Design implications (still open)
+---
 
-1. **Route vs phase:** pending/stage already partitions menus. A learned route head may be redundant if obs/phase (or richer pending cue) tells which family is live — decide after grouping.
-2. **Primary coverage:** open RPA is the main actor→dest win. Dest-only menus may reuse a dest head with actor sugar, or stay separate.
-3. **Challenge:** specialist outputs condition/type; resolve to `slotIndex` via `activeSlots`.
-4. **Soft-mask:** still exposure ≠ grade; map preferred legals into whichever heads are active after the rewrite.
+## Definitely doing
 
-## Work sequence
+### Heads (docs landed; implement with multi-head)
 
-1. **Accept inventories** — flag missing menus / wrong splits / wrong shape buckets.
-2. **Measure** — on open RPA: rates of `(actor,dest)` → multiple kinds / bonus twins (dest is the key; path is resolve detail).
-3. **Group** — which wide subgroups share a head vs stay specialists (apply provisional C).
-4. **Implement** — masks, resolve, conditioned heads, gym/ONNX/schema as needed.
-5. **Delete** — join-score / row-score path per addendum (same change set once the new path works).
+| Item | Where |
+|------|--------|
+| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1; Ball Guard out | [`HEADS.md`](HEADS.md) |
+| **H1e** sibling: geometry + escape; reuses H1 towers; size +2 | [`HEADS.md`](HEADS.md) |
+
+### ActionType / menu
+
+Full list: [`action-type-menu.md`](action-type-menu.md) — `AtomicAction`, Decline unify, reroll split, TT ActionTypes, QR wire→`throw`, grant→Dance-Step + GUI cue/facade. Consumer menus (human select→land vs non-human one-shot): [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus).
+
+### Multi-head rewrite (after / with the above)
+
+| Item | Notes |
+|------|--------|
+| Implement H1 / H1e masks + resolve | |
+| Delete join-score / Discrete-1024 path | [Addendum](#addendum-branch-salvage--delete-after-this-lands) |
+
+---
+
+## Later / open (not committed)
+
+Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#later--open-not-committed).
+
+| Item | Why parked |
+|------|------------|
+| **Ball Guard** head | Intentionally not H1 |
+| Challenge / keep-reroll / Do-Over / face-order heads | Assign when we get there |
+| Route head vs pending/phase | May be redundant |
+
+---
 
 ## Critical identity caveats
 
 - **Dest is always the board key** — never full path. Engine `LegalAction` may carry a path; heads choose dest and resolve to a legal row.
 - Card windows use **card type**, never hand slot; challenge wire slot is not the natural decision.
-- `Skip` (player-scoped) ≠ `DeclineBonus` (coach-level).
-- Shape inventories describe the **whole menu** (e.g. landing dests + cancel together).
+- Atomic **decline** unifies skip / declineBonus / continueBlock ([`action-type-menu.md`](action-type-menu.md)); wire may still differ until that lands.
+- Shape inventories describe the **whole menu** (e.g. geometry dests + don’t together).
 
 ---
 

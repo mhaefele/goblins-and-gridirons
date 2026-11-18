@@ -2,7 +2,7 @@
 
 Same domain surface as [`inventory-by-pending.md`](inventory-by-pending.md), reorganized by **what the coach is choosing among**. Pending IDs (A1, E2, …) cross-link to that file. This view is for later head grouping — buckets are still **wide** (similar shape ≠ must share a head yet).
 
-Product direction: [`PLAN.md`](PLAN.md). Assigned heads + sizes: [`HEADS.md`](HEADS.md).
+Product direction: [`PLAN.md`](PLAN.md). ActionType / menu: [`action-type-menu.md`](action-type-menu.md). Assigned heads + sizes: [`HEADS.md`](HEADS.md).
 
 ---
 
@@ -171,41 +171,33 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ---
 
-## 11. Quick Release: short throw / hand-off dests or continue block
+## 11. Quick Release: short throw / hand-off dests or decline
 
-**Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (escape → `continueBlock`)
+**Head:** [H1e](HEADS.md#h1e--geometry-or-escape) (escape → don’t-atom; today `continueBlock`)
 
-**Ask:** as the block target, take a free Quick Release pass, or resume the deferred block. **Whole menu** shape.
+**Ask:** as the **block target**, take a free Quick Release pass, or **decline** (block resumes). Not the blocker “continuing” anything.
 
 **Kinds in the menu:**
 
 | Wire kind | Atomic application | What it is |
 |-----------|-------------------|------------|
-| `quickReleaseThrow` | **throw** | Free Short Throw **or** Hand-off in range (QR context; not long bomb). |
-| `continueBlock` | **decline Quick Release** | Unary don’t — pass on the free throw; resume the **already-declared** block (not a new Block). See [`atomic-actions.md`](atomic-actions.md#continueblock-why-the-name-hurts). |
+| `quickReleaseThrow` | **throw** | Free Short Throw **or** Hand-off in range (QR context). |
+| `continueBlock` | **decline** | Misnamed don’t — [atomic-actions.md](atomic-actions.md#dont-atom-decline); [AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) → shared Decline |
 
 **Pending:** I1.
 
-**Natural params:** receiver dest among `quickReleaseThrow` rows, **or** `continueBlock`.
+**Natural params:** receiver dest among `quickReleaseThrow` rows, **or** decline.
 
 ---
 
-## 12. Throw-teammate landing (AI: dest-only)
+## 12. Throw-teammate landing (interim AI: dest-only)
 
-**Head (AI):** reuse H1/H1e **dest** tower (actor sugar); **take-only** — no escape axis.  
-**Human UI:** may still show `cancelThrowTeammate` (mind-change); **omit from AI legals** ([atomic-actions.md](atomic-actions.md#human-only--not-offered-to-the-policy)).
+**Interim (AI):** reuse dest tower; take-only; omit `cancelThrowTeammate`.  
+**Target ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** non-human one-shot TT on **open RPA** (H1); human select→land until cancel→undo.
 
-**Ask (policy):** land the selected teammate (must pick a dest).
+**Pending:** J1 (human / interim).
 
-**Kinds for policy:**
-
-| Kind | What it is |
-|------|------------|
-| `throwTeammate` | Landing square for the already-selected teammate |
-
-**Pending:** J1.
-
-**Natural params:** landing dest only.
+**Natural params (interim):** landing dest only.
 
 ---
 
@@ -222,5 +214,5 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 | 8 Do-Over or decline | **Specialist** binary (or share “spend card / decline” with §5 if grouped later) |
 | 9 Face order | **Specialist** permutation |
 | 10 Challenge | **Specialist** challenge type |
-| 11 Dest + unary escape (QR) | **H1e** (`continueBlock` = **decline**) |
-| 12 TT landing | Dest-only for AI (no cancel); human may still cancel |
+| 11 Dest + unary escape (QR) | **H1e** (don’t = **decline**; drop `continueBlock` name per AI2.34) |
+| 12 TT landing | Interim dest-only for AI; **AI2.35** → non-human one-shot on H1 |

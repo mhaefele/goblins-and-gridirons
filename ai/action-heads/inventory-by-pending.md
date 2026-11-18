@@ -2,7 +2,7 @@
 
 Wide inventory: **one subgroup per distinct ask**. Do not merge Play* offers, skip-vs-decline, claim-vs-replace, free-grant geometry with open RPA, or different ability grants — even if they might share a head later. Menus that **co-occur** in one legal list (e.g. Pinpoint + Do-Over) stay listed as separate asks.
 
-**Out of scope here:** AI pack columns, join-score, Discrete-1024. See [`inventory-by-shape.md`](inventory-by-shape.md) for choice shapes, [`HEADS.md`](HEADS.md) for assigned heads + sizes, [`PLAN.md`](PLAN.md) for product direction.
+**Out of scope here:** AI pack columns, join-score, Discrete-1024. See [`inventory-by-shape.md`](inventory-by-shape.md) for choice shapes, [`HEADS.md`](HEADS.md) for assigned heads + sizes, [`PLAN.md`](PLAN.md) for product direction, [`action-type-menu.md`](action-type-menu.md) for ActionType / menu work.
 
 Sources: [`LegalAction`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt), [`TurnPhase`](../../backend/src/main/kotlin/com/mhaefele/gridiron/shared/TurnPhase.kt), [`PlayerDecisionType`](../../backend/src/main/kotlin/com/mhaefele/gridiron/model/pending/PlayerDecisionType.kt), `*LegalMovesGenerator`, [`FreeAbilityGrantMoves`](../../backend/src/main/kotlin/com/mhaefele/gridiron/game/legalmoves/FreeAbilityGrantMoves.kt).
 
@@ -161,7 +161,7 @@ H2 and H3 can **co-occur** in one legal list; still two conceptual asks.
 
 | ID | Stage | Ask | Offers |
 |----|-------|-----|--------|
-| I1 | HANDLE_QUICK_RELEASE | Short throw/hand-off **or** continue block | `QuickReleaseThrow` + `ContinueBlock` |
+| I1 | HANDLE_QUICK_RELEASE | Short throw/hand-off **or decline** (target; wire still `ContinueBlock`) | `QuickReleaseThrow` + `ContinueBlock` |
 | I2 | HANDLE_BRACE | Play Brace or decline (defender) | `PlayBrace` / `DeclineBonus` |
 | I3 | HANDLE_UNDERDOG | Play Underdog or decline | `PlayUnderdog` / `DeclineBonus` |
 | I4 | HANDLE_POST_POOL — Second Swing | Keep vs reroll block faces | `ChooseBlockReroll(false\|true)` |
@@ -181,9 +181,9 @@ I4 and I5 may co-occur like H2/H3.
 
 ### J1. AWAITING_LANDING
 
-- **Head (AI):** dest-only (reuse H1/H1e dest); **never** offer `cancelThrowTeammate` to the policy ([atomic-actions.md](atomic-actions.md#human-only--not-offered-to-the-policy)).
-- **Ask (policy):** landing square (must land).
-- **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`; **AI legals:** `ThrowTeammate` only.
+- **Interim (AI):** dest-only; omit `cancelThrowTeammate`. **Target:** [AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) — non-human skips this step (one-shot on open RPA); humans keep select→land until cancel→undo ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
+- **Ask (human / interim AI):** landing square (must land).
+- **Offers (wire / human):** `ThrowTeammate` + `CancelThrowTeammate`; **AI legals today:** `ThrowTeammate` only.
 - **Identity:** landing dest (thrower + teammate fixed).
 
 Nested knockdown → Ball Guard / Armour (K, L). FoulContinuation: no post-declare menu.

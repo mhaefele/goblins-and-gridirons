@@ -5,10 +5,11 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 | Doc | Role |
 |-----|------|
 | This file | Head list + contracts + sizes + open TODOs |
-| [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind; collapsible Play/Decline grants; `continueBlock` |
+| [`action-type-menu.md`](action-type-menu.md) | ActionType / menu definitely doing + later |
+| [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
 | [`inventory-by-shape.md`](inventory-by-shape.md) | Asks by menu shape |
-| [`PLAN.md`](PLAN.md) | Product direction + delete addendum |
+| [`PLAN.md`](PLAN.md) | Product direction · heads / multi-head · delete addendum |
 
 ## Rules
 
@@ -139,22 +140,22 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 | **mark** | `mark` | Cut Off free Mark (E4); shove follow-up (I7) |
 | **sidestep** | `sidestep` | Slip Away (F2); Dance Step (C4) |
 | **block** | `block` | Relentless / Charge (F3a/b, I8a); mark-bonus free Block (F5) |
-| **throw** | `throw`, `quickReleaseThrow` | Pass on the Run (E5a); Quick Release (I1) — same application, QR = context |
+| **throw** | `throw`, `quickReleaseThrow` | Pass on the Run (E5a); Quick Release (I1) — same application, QR = context. Wire merge → one `throw`: [`action-type-menu.md`](action-type-menu.md) |
 | **standUp** | `standUp` | Rally (E5c, F3c, I8c); Undying (B3) |
-| **throwTeammate** | `throwTeammate` | TT landing (J1) — AI: dests only |
+| **throwTeammate** | `throwTeammate` | Interim: J1 landing dests only for AI. **Target ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** non-human one-shot on open RPA (H1), not a select→land chain |
 
-**Don’t on the wire** — all atomic **decline** (one live wire kind per pending; see [atomic-actions.md](atomic-actions.md#dont-atom-one-atomic-application)):
+**Don’t on the wire** — all atomic **decline** (see [atomic-actions.md](atomic-actions.md#dont-atom-decline)):
 
 | Wire kind | Pending flavor |
 |-----------|----------------|
 | `skip` | §4-style grants / continue + optional Undying |
-| `continueBlock` | I1 Quick Release — resume already-declared block |
+| `continueBlock` | I1 QR — target declines free throw ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt) → shared Decline) |
 
-**Never offer to the policy:** `cancelThrowTeammate` (human mind-change only).
+**`cancelThrowTeammate`:** omit for non-human; remove after undo ([AI2.34](../BACKLOG.md#ai234--actiontype-structure-decline-reroll-cancel-tt)).
 
-Collapsible Play/Decline → grant-or-don’t (Cut Off, Slip Away, Momentum/All-In): [atomic-actions.md](atomic-actions.md#play-bonus-windows-that-are-secretly-grant-or-dont). Prior coarse `declineOffer` (schema 9, undone 16) noted there.
+Grant→action/skip (Cut Off, …): [AI2.33](../BACKLOG.md#ai233--grant-bonus-offers-as-actionskip-basic-game) / [atomic-actions.md](atomic-actions.md#grant-or-dont-bonus-windows--actionskip).
 
-A given H1e live list strings **one geometry application** (many dests) **+** its matching **decline** wire kind — not open multi-verb RPA. (J1 TT landing is dest-only for AI — no decline offered.)
+A given H1e live list strings **one geometry application** (many dests) **+** its matching **decline** wire kind — not open multi-verb RPA.
 
 **Policy chain** (how we sample the string — still resolves to those atoms):
 

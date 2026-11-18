@@ -557,7 +557,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — product / domain; tracked from multi-head atomic-action work ([`action-heads/atomic-actions.md`](action-heads/atomic-actions.md)). |
+| **Status** | Open — product / domain; plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Problem** | Several cards use a **two-beat** wire: “play card?” / `DeclineBonus`, then a separate geometry + `skip` menu. Dance Step already uses one beat: geometry + `skip` (card spend on take). |
 | **Goal** | Basic game: one legal list = geometry rows (`requiredBonusCard` / spend-on-take) **+** `skip`. No AI-only routes. |
 | **GUI** | Keep “play this card?” yes/no **facade**: **No** → `skip`; **Yes** → show geometry from the same list. |
@@ -578,9 +578,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 **Exemplar (done):** Dance Step (C4) — already `sidestep` + `skip`.
 
-**Out (not this shape):** Extra Effort (yes → full open RPA); Stick Close (Play/Decline, auto-move, no dest menu); Back on Your Feet / Fresh Legs (convert slot); modifier cards (Sprint, Dead Eye, …); Do-Over.
-
-**Shelved — Extra Effort:** not an AI2.33 case for now. Accept opens full open-RPA (not one free verb). Also awkward for “tag every geometry row with `requiredBonusCard` = Extra Effort” across a whole team menu. Revisit later if ever; GUI can keep Play/Decline → then H1 as today.
+**Out / shelved:** Extra Effort (Accept → full open RPA; awkward to tag whole menu with required Extra Effort — keep Play/Decline → H1 for now); Stick Close (Play/Decline, auto-move); Back on Your Feet / Fresh Legs (convert slot); modifier cards (Sprint, Dead Eye, …); Do-Over.
 
 ---
 
@@ -588,7 +586,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — basic game `ActionType` / `LegalAction` (propagate AI pack only as needed). From multi-head / AtomicAction planning. |
+| **Status** | Open — basic game `ActionType` / `LegalAction` (propagate AI pack only as needed). Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Preference** | Change the normal match wire — not AI-only paths. |
 | **Rulebook** | n/a (choice representation). |
 
@@ -610,7 +608,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — basic game (propagate AI as needed). |
+| **Status** | Open — basic game (propagate AI as needed). Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
 | **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline/Skip** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
 | **Today** | Select and land both use `ActionType.THROW_TEAMMATE`; cancel is its own type. |
 
@@ -622,7 +620,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
   - **Non-human** (AI / computer / integration bots): **no select step** — offer one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu**, carrying thrower + teammate + landing dest (teammate choice folded into the row). Same beat as other RPA geometry.
 - [ ] **Dedupe `(actor, dest)`:** one-shot TT landing dest may collide with other ways that thrower (or menu) can target the same square (run/mark/…). Policy/resolve pick-one (or explicit disambig) must cover those groups — note on H1 collision list when implementing.
 
-**Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers; collision/dedupe called out.
+| **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers; collision/dedupe called out. |
 
 ---
 
