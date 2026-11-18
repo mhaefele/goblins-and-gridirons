@@ -5,18 +5,11 @@ Owner: ``SCHEMA_VERSION`` + obs / legal-row pack widths shared by ``obs`` / ``ac
 semantics: Kotlin DTOs. See ``ai/OWNERSHIP.md`` / ``DESIGN.md``.
 """
 
-# v25: cell pack drops menu-summary affordance/reach bbox; pitchX/Y/dist after hasBall;
-# legal-row cols: kind → aBall/srcXY/actor → tBall/tgtXY → block/throw → cards/faces
-# (rhymes with cell hasBall/pitch/playerIndex then blockDice/throwStat).
-# v24: throwSuccessChancePercent (0..100; 0 = non-throw) + blockDiceCount on legal rows;
-# categorical absent → SENTINEL (-1); enums pack raw ordinal. Folded before dump used 24.
-# v23: legal-row actorHasBall / targetHasBall metadata; bonus column = full BonusPlay vocab
-# for requiredBonusCard (geometry + Play*/Do-Over); per-play kinds unchanged.
-# (No dump/regen used prior 23 shapes — fold bonus widen into 23, do not bump.)
-# v22: cell pitchX / pitchY / distToBall on the wire (was Python feature synth).
-# v21: harness rewards.players + ballCoordinate (absolute); legal rows = LegalAction + flags.
-# Schema 15 is the only dual-path ONNX fork.
-SCHEMA_VERSION = 25
+# v26: multi-head — drop packed legalMoves / join-score Discrete(1024); harness legalRows
+# carry AiPolicyHead + typed resolve keys; AtomicAction (18) is the verb vocab.
+# v25: cell pack drops menu-summary affordance/reach bbox; pitchX/Y/dist after hasBall.
+# Schema 15 is the only dual-path ONNX fork (legacy).
+SCHEMA_VERSION = 26
 
 PLAY_WIDTH = 11
 PLAY_HEIGHT = 15
@@ -33,36 +26,18 @@ BLOCK_FACE_PACK_SIZE = 5  # live BlockDieFace ordinals; SENTINEL = unused
 BONUS_HAND_SLOTS = 6
 MISSING_OPTIONAL_FIELD = -1  # = Kotlin AiObsLayout.SENTINEL
 
-LEGAL_ACTION_KIND_COUNT = 41  # AiLegalKind.entries.size (must match Kotlin)
-# Pad legal row matrices in vec-env / rollout buffer. One route per destination (BFS), but
-# bonus-card twins (Sprint/Weave/…) multiply rows; live self-play has exceeded 512.
-MAX_LEGAL_MOVES = 1024
-
+ATOMIC_ACTION_COUNT = 18  # Kotlin AtomicAction.entries (must match)
 # Actor playerIndex: SENTINEL = unused; 1..MAX_PLAYERS_PER_TEAM = roster slot + 1.
 # Emb table still has a pad row at index 0 (wire -1 → emb 0).
 ACTOR_PLAYER_INDEX_COUNT = MAX_PLAYERS_PER_TEAM + 1  # emb rows: pad + 1..MAX
 
-# Legal-row factor packing (Kotlin AiLegalPacker) — live-value widths (SENTINEL outside).
-# Gym action is Discrete(MAX_LEGAL_MOVES) row index.
-ACTION_FACTOR_WIDTHS = [
-    LEGAL_ACTION_KIND_COUNT,
-    2,  # actorHasBall (0/1)
-    PLAY_WIDTH,  # sourceX 0-based (SENTINEL unused)
-    PLAY_HEIGHT,  # sourceY
-    MAX_PLAYERS_PER_TEAM,  # actor 1..MAX (SENTINEL unused)
-    2,  # targetHasBall (0/1)
-    PLAY_WIDTH,  # targetX
-    PLAY_HEIGHT,  # targetY
-    3,  # blockDiceCount 1..3 (SENTINEL non-block)
-    101,  # throwSuccessChancePercent 0 = non-throw; 1..100 = P(success)×100
-    ACTIVE_CHALLENGE_SLOTS,  # 0..2 (SENTINEL unused)
-    BONUS_PLAY_COUNT,  # BonusPlay ordinal (SENTINEL none)
-    BLOCK_FACE_PACK_SIZE,
-    BLOCK_FACE_PACK_SIZE,
-    BLOCK_FACE_PACK_SIZE,
-]
-# Policy / ONNX output width: one score per padded legal-row slot.
-LEGAL_ROW_SCORE_WIDTH = MAX_LEGAL_MOVES
+# Retired join-score / packed-row constants — kept as aliases so stray imports fail loudly
+# at use sites rather than silently wrong-shape. Prefer heads.HEAD_ACTION_NVEC.
+MAX_LEGAL_MOVES = 0  # retired
+LEGAL_ACTION_KIND_COUNT = ATOMIC_ACTION_COUNT
+ACTION_FACTOR_WIDTHS: list[int] = []
+LEGAL_ROW_SCORE_WIDTH = 0
+FACTORS_PER_LEGAL_MOVE = 0
 
 # terrain, hasBall, pitchX/Y, distToBall, then occupant (playerIndex … canThrowTeammate)
 NUMBERS_PER_BOARD_CELL = 15
@@ -115,7 +90,7 @@ PLAYER_INDEX_VOCAB = ACTOR_PLAYER_INDEX_COUNT
 AI_HELD_CHECK_KIND_VOCAB = 3 + 1  # BLOCK_FACES / THROW_D6 / ARMOUR_D6
 BLOCK_DIE_FACE_VOCAB = 5 + 1  # SMASH / FLATTEN / SHOVE / TACKLE / MISS
 
-# Dict observation keys (env → policy). Legal moves ride in obs so stock MaskablePPO replay works.
+# Dict observation keys (env → policy). Legal menus are harness-only (typed rows), not obs tensors.
 OBS_KEY_SCALARS = "scalars"
 OBS_KEY_CHALLENGES = "challenges"
 OBS_KEY_DECK = "deck"
@@ -123,16 +98,12 @@ OBS_KEY_HAND = "hand"
 OBS_KEY_HELD_CHECK = "held_check"
 OBS_KEY_PITCH = "pitch"
 OBS_KEY_BENCHES = "benches"
+# Retired join-score obs keys (kept for import compatibility in debug/expert stubs).
 OBS_KEY_LEGAL_MOVES = "legal_moves"
 OBS_KEY_LEGAL_MOVE_COUNT = "legal_move_count"
-# Parallel to legal_moves rows: 1 when server flagged softMaskScenarioMove (soft-mask bias).
-# Stable 0/1 flags only — do not encode train knobs here (SB3 saves observation_space in the zip).
 OBS_KEY_SOFT_MASK_LEGAL = "soft_mask_legal"
-# Parallel to legal_moves rows: 1 when server flagged passingScenarioMove (pass-grade solve; not soft-mask).
 OBS_KEY_PASSING_LEGAL = "passing_legal"
-FACTORS_PER_LEGAL_MOVE = len(ACTION_FACTOR_WIDTHS)  # 15
-# Logit bonus on preferred legal rows (soft preference, not hard mask).
-# Effective bias = SOFT_MASK_LOGIT_BIAS × policy.soft_mask_strength (train knob; not in obs).
+# TODO(soft-mask): remap softMaskLegal onto active head-axis logit bias (not obs features).
 SOFT_MASK_LOGIT_BIAS = 2.5
 
 # Gym keys the feature extractor reads.

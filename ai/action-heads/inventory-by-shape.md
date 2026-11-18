@@ -8,7 +8,7 @@ Product direction: [`PLAN.md`](PLAN.md). ActionType / menu: [`action-type-menu.m
 
 ## 1. Open regular action (multi-verb actor + geometry)
 
-**Head:** [H1 Regular player action](HEADS.md#h1--regular-player-action) · size **175** (actor 10 + dest 165 pitch-only; pick-one resolve on collisions)
+**Head:** [H1 Regular player action](HEADS.md#h1--regular-player-action) · size **1650** (actor 10 × dest 165; pick-one resolve on collisions)
 
 **Ask:** pick a full turn-slot (or Extra Effort fourth) action from the team menu.
 
@@ -51,7 +51,7 @@ Menus that add cancel / continue / skip are **not** this shape — see §4, §11
 
 ## 4. Geometry or Skip (free grant / interrupt / continue-path)
 
-**Head:** [H1e Geometry or escape](HEADS.md#h1e--geometry-or-escape) · size **2** (reuses H1 actor + dest)
+**Head:** [H1e Geometry or escape](HEADS.md#h1e--geometry-or-escape) · size **3300** (actor 10 × dest 165 × escape 2)
 
 **Ask:** take the offered free (or mid-run) geometry, or skip / end. **Whole menu** = geometry rows + `skip`.
 

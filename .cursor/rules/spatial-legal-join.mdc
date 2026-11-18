@@ -1,41 +1,33 @@
 ---
-description: Policy join must keep board×move useful — no silent worthless summaries
+description: Multi-head dest binding — do not revive join-score without an explicit ask
 alwaysApply: true
 ---
 
-# Board + move join (keep it useful)
+# Board × move (post join-score)
 
-**Intent:** the policy must still be able to bind a legal row to what is on the
-pitch (dest square, lanes, defenders). Do **not** quietly replace that with a
-lossy summary that makes the join useless.
+**Product target (schema 26+):** each head = **complete-move cross product** of its
+free axes (H1 = actor×dest = **1650**), masked to legal — see
+[`ai/action-heads/HEADS.md`](ai/action-heads/HEADS.md). Typed harness `legalRows`
+(`AiPolicyHead` + resolve keys). Pitch CNN + GAP = **value** / shared features;
+**no** evaluate-every-row cross-attn.
 
-**Not the intent:** a permanent ban on attention or any pooling. Named
-alternatives are fine when chosen explicitly — say so in the change / docs.
-
-## Live default
+**Live gym (temporary / wrong):** shared additive MultiDiscrete factor margins —
+[`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md).
 
 ```
-pitch CNN → map (N, C, H, W)
-non-pitch (benches / scalars / …) kept as-is
-row_emb = encode_legal_rows(full pack)
-ctx = cross_attn(Q=row_emb, K/V=map tokens)   # full 165-token grid
-row_scorer([ ctx ‖ non_pitch ‖ row_emb ])
+pitch CNN → GAP ‖ non_pitch → features_dim   # critic / stock extractor
+per-head Discrete(product) → mask legalRows → resolve → legalActionId   # target
 ```
-
-Value head may still GAP the pitch into the SB3 `features_dim` vector — that is
-for the critic / stock extractor contract, **not** a substitute for the join.
 
 ## Do not
 
-- Ship **GAP-only**, **endpoint-only**, or other joins that throw away the map
-  without an explicit product reason in the PR / chat
-- Defend “a global vibe / one gathered cell is enough” when the ask is board × move
-- Silently swap the live join and leave docs/rules claiming the old shape
+- Quietly reintroduce **join-score** / `Discrete(MAX_LEGAL_MOVES)` row scoring
+- Sample **independent** actor/dest factor spaces without the joint product (≤15 failure)
+- Treat GAP as a substitute for **dest** — dest is part of the move product (H1 / H1e / H8)
 
 ## Do
 
-- Flag in chat when this rule would block a **named** redesign — ask rather than
-  veto on autopilot
-- Keep the full legal-row encoding on the score path (no row stub / kind-only score)
+- Keep resolve keys typed from Kotlin (`actorIndex`, `dest`, …)
+- Flag if a named redesign wants board×move attention again (sidecar / candidate attn)
 
-See [`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md) (stock vs deviations).
+See [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md), [`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md).

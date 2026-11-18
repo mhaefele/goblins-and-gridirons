@@ -9,7 +9,8 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 | [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
 | [`inventory-by-shape.md`](inventory-by-shape.md) | Asks by menu shape |
-| [`PLAN.md`](PLAN.md) | Product direction · heads / multi-head · delete addendum |
+| [`PLAN.md`](PLAN.md) | Product direction · progress · delete addendum |
+| [`BACKLOG.md`](BACKLOG.md) | **Open queue** — P0 smells, TODOs, overnight inventory |
 
 ## Rules
 
@@ -21,24 +22,36 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 
 ## Size scoreboard (running)
 
-**Size** = sum of discrete **axis widths** for that head family (logits the policy emits for the chain). Masking does not shrink the width. Shared axes reused by a later head are **not** double-counted in the running total — note reuse explicitly.
+**Size** = **cross product** of that head’s free axes — the complete-move catalog you’d
+emit if only that menu were live (`Discrete(size)` or equivalent), then mask to legal.
+Masking does not shrink the width you chose.
 
-Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests `PITCH_SQUARE_COUNT` = **165** (11×15). Dest axis is **pitch only** — no “no target” / SENTINEL index (open-RPA kinds on this head all carry a real pitch `target`). Challenge types: `ChallengeClaimCondition` = **15**.
+**Why inventory the heads:** so each product stays reasonable (H1 = 10×165 = **1650**,
+H7 = **13**, H8 ≈ **8**) instead of one giant all-factor space. The unit of choice is a
+**whole move**, not independent factor samples.
 
-| Head | Axes (widths) | Head size | Notes |
-|------|---------------|----------:|-------|
-| [H1 Regular player action](#h1--regular-player-action) | actor **10** + dest **165** | **175** | Collisions → fixed pick-one resolve (no disambig head yet) |
-| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** + dest **165** + escape **2** | **2** | Reuses H1 actor + dest towers; only escape is new |
+**Do not:**
+- Add axis widths (`10+165=175`) — that was overnight MultiDiscrete-margin accounting, wrong
+- Concat every specialist into one shared `nvec` — [BACKLOG stamp](BACKLOG.md#stamp-shared-nvec-is-not-architecture)
+- Sample actor and dest as separate spaces without the joint product — ≤15 failure (bad combos)
+
+Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests
+`PITCH_SQUARE_COUNT` = **165** (11×15). Challenge types: `ChallengeClaimCondition` = **15**.
+
+| Head | Free axes | Product (head size) | Notes |
+|------|-----------|--------------------:|-------|
+| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | Collisions → pick-one (for now) |
+| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | Sibling menu; mask kills escape×geometry nonsense |
 | [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | Never co-appears with pitch heads |
-| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **0** | Reuses H2 type tower (Replace ≠ Claim window) |
-| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** | **2** | Pinpoint / Second Swing keep vs spend |
-| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | Adjust held check vs Decline |
+| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | Same type width as H2; different window |
+| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** | **2** | Pinpoint / Second Swing |
+| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | Adjust \| decline |
 | [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | Enforcer |
-| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | leftover card type **12** + decline **1** | **13** | Only leftover Play* menus — not full `BonusPlay` |
-| [H8 Ball Guard](#h8--ball-guard) | actor **10** + dest **165** | **0** | Own head; **reuses H1** actor + dest (bounce ask ≠ player action) |
-| **Running total (assigned)** | | **215** | vs live join-score `Discrete(1024)` |
+| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover types + decline | **13** | Flat choice set (not 12×2) |
+| [H8 Ball Guard](#h8--ball-guard) | bounce dests **~8** | **~8** | Place ball — **not** 10×165; [BACKLOG P0](BACKLOG.md#p0--wrong-vs-product-design-fix-these) |
+| **Sum of per-head products** | | **~5011** | Informative only — menus never co-load all heads |
 
-When adding a head: append a row, update **Running total**. If it reuses another head’s tower, put width in the Axes column but add **0** (or only the new axes) to Head size / total and say so.
+Live gym today still uses one shared additive MultiDiscrete (temporary, wrong) — not this table.
 
 ---
 
@@ -47,7 +60,7 @@ When adding a head: append a row, update **Running total**. If it reuses another
 ### H1 — Regular player action
 
 **Status:** sketched · **not implemented** (engine menus already actor→dest; ActionType/TT split landed)  
-**Size:** **175** (actor 10 + dest 165) — **final for now** (no learned disambig head)
+**Size:** **1650** (actor **10** × dest **165**) — **final for now** (no learned disambig head)
 
 **Owns menus:**
 
@@ -60,14 +73,19 @@ When adding a head: append a row, update **Running total**. If it reuses another
 
 **Obs deps:** pitch / benches / scalars; own hand; **per-row spend identity** for geometry twins (`requiredBonusCard` / attached bonus on the legal-row sidecar — not an H1 axis). Challenge claims only as row sidecar. Masks from the live legal set.
 
-**Policy chain:**
+**Move space:** complete moves = **actor × dest** (**1650**). Sample a joint `(actor, dest)`
+(mask illegal pairs) — **not** independent factor axes. Inventory kept this product
+tractable vs an all-kind catalog.
 
-1. **Actor** — width **10** (roster `1..10`); mask to players with ≥1 legal row (B1 usually a singleton — queued digout player).
-2. **Destination** — width **165** (pitch squares only); **conditioned on actor**; mask to legal dests for that actor. **No** “no target” / SENTINEL slot — every kind on this head packs a real pitch `target` (`declareRun` → declared square, `standUp` → stand square, …). True no-target rows (play-bonus, decline, …) are out of H1.
+**No** “no target” / SENTINEL dest — every kind on this head packs a real pitch `target`
+(`declareRun` → declared square, `standUp` → stand square, …). True no-target rows
+(play-bonus, decline, …) are out of H1. B1 usually a singleton actor (queued digout).
 
 **Not on this head:** Ball Guard (`placeLooseBall`) — different ask → [H8](#h8--ball-guard).
 
-**Resolve:** `(actor, dest)` → live legal rows for that pair → unique `legalActionId`. When more than one row matches, **pick one by a fixed rule** (not a learned follow-up). Path stays engine detail.
+**Resolve:** joint `(actor, dest)` → live legal rows for that pair → unique `legalActionId`.
+When more than one row matches, **pick one by a fixed rule** (not a learned follow-up).
+Path stays engine detail.
 
 #### Collisions under pick-one
 
@@ -82,7 +100,7 @@ The full open-RPA dump’s `(actor, dest)` collision set is **exactly** these fo
 | **Run + Weave** vs **Run + Sprint** | Same verb; Weave vs Sprint geometry modifiers | 17 320 |
 | **Run + Sprint** vs **Mark + Press** | Sprint-tagged Run vs Press-tagged Mark on same dest | 10 |
 
-A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s 175 — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
+A fixed resolve rule must cover **only** these four today. Policy cannot choose among them until a disambig head is added later. Row **sidecar metadata** (attached bonus, …) should still be on obs so pick-one / a future disambig can see the difference without growing H1’s **1650** — [`PLAN.md` § per-move metadata](PLAN.md#per-move-metadata-without-growing-head-width).
 
 **One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) + playerId=thrown landed):** pack actor/source = thrown teammate. Whether H1’s **actor** axis is that same id or `throwerId` is still open — see [`PLAN.md` Progress](PLAN.md#progress-settled-heads). Re-check collision dumps after that choice; the four Run/Mark/bonus signatures above are unchanged either way.
 
@@ -130,8 +148,8 @@ Default = open-RPA kinds only (H1). Reports under `output/expert/` (gitignored).
 ### H1e — Geometry or escape
 
 **Status:** sketched · **not implemented** — wire prep **landed** (Decline, Dance-Step grants, QR→`throw`; see [`PLAN.md`](PLAN.md) progress)  
-**Size:** **2** (escape only) · **reuses H1** actor **10** + dest **165** (add **0** to scoreboard)  
-**Relation:** **Sibling of H1** — same actor/dest towers; **not** the open-RPA menu. H1 is off in these windows.
+**Size:** **3300** (actor **10** × dest **165** × escape **2**)  
+**Relation:** **Sibling of H1** — same board axes + escape; **not** the open-RPA menu. H1 is off in these windows. Mask removes (escape=decline)×geometry cells that are not real moves.
 
 **Framing:** see [`atomic-actions.md`](atomic-actions.md).
 
@@ -171,11 +189,9 @@ A given H1e live list strings **one geometry application** (many dests) **+** it
 
 **Obs deps:** same board trunk as H1; **which bonus is spent on take** (`requiredBonusCard` / grant id on geometry rows — sidecar, not an escape axis) plus own hand (or pending cue) so decline vs spend is readable. Masks from the live geometry+decline list.
 
-**Policy chain** (how we sample the string — still resolves to those atoms):
-
-1. **Actor** — width **10**; **reuses H1 actor tower**. Mask to players with ≥1 geometry row. Almost always singleton (pending-fixed).
-2. **Destination** — width **165**; **reuses H1 dest tower**; conditioned on actor; mask to geometry dests only.
-3. **Escape** — width **2** (`take` | `escape`); `take` → `(actor, dest)` → geometry `legalActionId`; `escape` → the live don’t-atom’s `legalActionId`.
+**Move space:** complete moves = **actor × dest × escape** (**3300**), masked. `take` cells
+resolve `(actor, dest)` → geometry `legalActionId`; `escape` → the live don’t-atom’s id.
+Almost always singleton actor (pending-fixed). **Not** independent factor sampling.
 
 **Resolve:** never folds don’t-atoms into H1’s open-RPA kinds. Path still engine detail.
 
@@ -247,11 +263,11 @@ A given H1e live list strings **one geometry application** (many dests) **+** it
 
 ### H8 — Ball Guard
 
-**Status:** sketched · **not implemented**  
-**Size:** **0** new — **reuses H1** actor + dest towers (own head family; not open-RPA)  
+**Status:** own head family; **not** open-RPA · live gym still wrongly uses H1’s 165 dest axis (shared `nvec`)  
+**Size:** **~8** (bounce neighbors; actor usually singleton — product ≈ dest-only)  
 **Owns menus:** [K1](inventory-by-pending.md#k1-handle_place) / [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) Ball Guard rows only (`placeLooseBall`).  
-**Obs deps:** pitch (loose ball / knock context); live `PlaceLooseBall` rows (`from` fixed → `to`). Actor almost always singleton-masked.  
-**Policy:** actor → dest among ≤8 adjacent empty/legal bounce squares → resolve to `PlaceLooseBall`. **No** escape row. Not a player-action budget ask — do not fold into H1.
+**Obs deps:** pitch (loose ball / knock context); live `PlaceLooseBall` rows (`from` fixed → `to`).  
+**Policy:** choose among ≤8 adjacent empty/legal bounce squares → `PlaceLooseBall`. **No** escape / decline (forced place). Not a player-action budget ask — do not fold into H1.
 
 ---
 

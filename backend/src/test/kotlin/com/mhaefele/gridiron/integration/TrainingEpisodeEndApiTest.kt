@@ -76,6 +76,6 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
         val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
         assertThat(packed.harness.trainingEpisodeEnded).isTrue()
         assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DISTRACTED)
-        assertThat(packed.policy.legalMoves).isEmpty()
+        assertThat(packed.harness.legalRows).isEmpty()
     }
 }

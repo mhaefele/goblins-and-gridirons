@@ -18,10 +18,9 @@ import org.springframework.stereotype.Component
 class AiStepMapper(
     private val gameState: AiGameStateMapper,
     private val legalChoices: AiLegalChoiceMapper,
-    private val legalPacker: AiLegalPacker,
 ) {
     /**
-     * Full AI step envelope: policy obs + factor matrix + harness meta/rewards/legals.
+     * Full AI step envelope: policy obs + harness meta/rewards/typed legal rows (head keys).
      *
      * @param perspectiveSeat defaults to the acting seat when omitted by the caller.
      */
@@ -37,7 +36,6 @@ class AiStepMapper(
         return AiNestedStepDto(
             policy = AiNestedStepPolicyDto(
                 obs = gameState.toAiNestedObsDto(state, perspectiveSeat, legalActions),
-                legalMoves = legalPacker.legalMoves(choices, state, perspectiveSeat),
             ),
             harness = AiHarnessStepDto(
                 actingSeat = acting,

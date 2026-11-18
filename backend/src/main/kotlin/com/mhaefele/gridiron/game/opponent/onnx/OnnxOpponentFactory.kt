@@ -2,8 +2,6 @@ package com.mhaefele.gridiron.game.opponent.onnx
 
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
 import com.mhaefele.gridiron.api.ai.mapping.AiGameStateMapper
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalPacker
 import com.mhaefele.gridiron.api.ai.mapping.AiObsPacker
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -21,16 +19,16 @@ import org.springframework.stereotype.Component
 /**
  * Builds per-profile [OpponentStrategy] instances over classpath ``ai-opponent/{profile}/``.
  *
- * Dispatches by manifest `schemaVersion`: 15 → factor-logit side package; 16 → legal-row path.
+ * Dispatches by manifest `schemaVersion`: 15 → factor-logit side package.
+ * Join-score schema-16..25 artifacts are obsolete after multi-head (schema 26) —
+ * TODO(multi-head ONNX): export MultiDiscrete heads and seat them here.
  *
  * SCHEMA15_DELETE: drop schema15 ctor deps, imports, [Schema15ProfileStrategy], and the
- * `Schema15Layout.SCHEMA_VERSION` arm — keep schema-16 only. Grep SCHEMA15_DELETE.
+ * `Schema15Layout.SCHEMA_VERSION` arm — keep multi-head only. Grep SCHEMA15_DELETE.
  */
 @Component
 class OnnxOpponentFactory(
     private val steps: AiStepMapper,
-    private val legalChoices: AiLegalChoiceMapper,
-    private val legalPacker: AiLegalPacker,
     private val obsPacker: AiObsPacker,
     private val gameState: AiGameStateMapper, // SCHEMA15_DELETE: only used by Schema15ProfileStrategy
     private val policy: OnnxPolicySession,
@@ -47,13 +45,16 @@ class OnnxOpponentFactory(
                 schema15.ensureLoaded(profile)
                 Schema15ProfileStrategy(profile)
             }
-            AiObsLayout.SCHEMA_VERSION    -> {
-                policy.ensureLoaded(profile)
-                Schema16ProfileStrategy(profile)
-            }
-            else                          ->
+            AiObsLayout.SCHEMA_VERSION ->
                 error(
-                    "ONNX opponent '${profile.id}' file is an old or unsupported version (schemaVersion=$version) and cannot be used",
+                    "ONNX opponent '${profile.id}' is schema ${AiObsLayout.SCHEMA_VERSION} multi-head — " +
+                        "export not implemented yet (join-score Discrete row index is gone)",
+                )
+            else ->
+                error(
+                    "ONNX opponent '${profile.id}' file is an old or unsupported version " +
+                        "(schemaVersion=$version; join-score 16–25 retired with multi-head). " +
+                        "Re-export for schema ${AiObsLayout.SCHEMA_VERSION} when ready.",
                 )
         }
     }
@@ -62,24 +63,6 @@ class OnnxOpponentFactory(
     fun forProfile(profileId: String): OpponentStrategy {
         val profile = OnnxOpponentProfile.fromId(profileId) ?: error("Unknown onnx profile '$profileId'")
         return forProfile(profile)
-    }
-
-    private inner class Schema16ProfileStrategy(
-        private val profile: OnnxOpponentProfile,
-    ) : OpponentStrategy {
-        override fun chooseAction(state: MatchState, legal: List<LegalAction>): LegalAction {
-            require(legal.isNotEmpty()) { "No legal actions to choose from" }
-            settleEnforcerOrder(legal)?.let { return it }
-            val perspective = state.actingSeat()
-            steps.checkLiveAiLegals(state, legal)
-            val choices = legalChoices.toLegalChoices(legal, perspective, state)
-            check(choices.isNotEmpty()) { "AI legal choices empty after filter (gui legal=${legal.size})" }
-            val packedMoves = legalPacker.legalMoves(choices, state, perspective).map { it.toIntArray() }
-            val obs = obsPacker.pack(steps.toAiStepDto(state, legal, perspective).policy.obs)
-            val row = policy.chooseRow(profile, obs, packedMoves)
-            val chosenId = choices[row].action.id
-            return legal.firstOrNull { it.id == chosenId } ?: error("Chosen legalActionId=$chosenId not in GUI legal set")
-        }
     }
 
     /** SCHEMA15_DELETE: remove this strategy class. */
@@ -103,7 +86,7 @@ class OnnxOpponentFactory(
         }
     }
 
-    /** Pre-settle Enforcer order (schema 15 has no face-order kind; shared convenience for 16). */
+    /** Pre-settle Enforcer order (schema 15 has no face-order kind). */
     private fun settleEnforcerOrder(legal: List<LegalAction>): LegalAction? {
         val orders = legal.filterIsInstance<LegalAction.ChooseBlockFaceOrder>()
         if (orders.isEmpty()) return null

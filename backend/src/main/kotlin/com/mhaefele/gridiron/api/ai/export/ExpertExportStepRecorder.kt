@@ -41,12 +41,11 @@ class ExpertExportStepRecorder(
 
     override fun recordStep(state: MatchState, legal: List<LegalAction>, chosen: LegalAction, acting: TeamSide, events: List<StoredDomainEvent>): ExpertStepRecord {
         val step = steps.toAiStepDto(state, legal, perspectiveSeat = acting)
-        val chosenIndex = step.harness.legalRows.indexOfFirst { it.action.id == chosen.id }
-        check(chosenIndex >= 0) { "chosen ${chosen.id.value} missing from legalRows" }
+        check(step.harness.legalRows.any { it.action.id == chosen.id }) { "chosen ${chosen.id.value} missing from legalRows" }
+        // TODO(multi-head clone): also dump head-axis sample for BC labels.
         return ExpertStepRecord(
             policy = packed.pack(step).policy,
             chosenLegalActionId = chosen.id,
-            chosenFactors = step.policy.legalMoves[chosenIndex],
             episodeFamily = episodeFamily.get(),
         )
     }

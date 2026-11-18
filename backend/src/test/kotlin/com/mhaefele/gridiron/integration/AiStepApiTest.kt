@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.dto.AiLegalKind
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
 import com.mhaefele.gridiron.api.ai.dto.AiTeamRel
 import com.mhaefele.gridiron.api.ai.dto.AiTerrain
@@ -8,7 +7,8 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.BonusPlay
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalPacker
+import com.mhaefele.gridiron.api.ai.mapping.AiLegalActorDest
+import com.mhaefele.gridiron.shared.AtomicAction
 import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.LegalActionId
@@ -113,7 +113,7 @@ class AiStepApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `AWAY perspective remaps packed dest while LegalAction coords stay absolute`() {
+    fun `AWAY perspective remaps head dest while LegalAction coords stay absolute`() {
         dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
@@ -128,13 +128,11 @@ class AiStepApiTest : BaseApiTest() {
         assertThat(awayAction.targetCoordinate).isEqualTo(homeAction.targetCoordinate)
         assertThat(awayAction.playerId).isEqualTo(homeAction.playerId)
 
-        val homePacked = homeStep.policy.legalMoves[homeStep.harness.legalRows.indexOf(homeRun)]
-        val awayPacked = awayStep.policy.legalMoves[awayStep.harness.legalRows.indexOf(awayRun)]
-        assertThat(awayPacked[0]).isEqualTo(homePacked[0]) // actor
-        assertThat(awayPacked[2]).isEqualTo(AiObsLayout.PLAY_WIDTH - 1 - homePacked[2])
-        assertThat(awayPacked[3]).isEqualTo(AiObsLayout.PLAY_HEIGHT - 1 - homePacked[3])
+        assertThat(awayRun.actorIndex).isEqualTo(homeRun.actorIndex)
+        assertThat(awayRun.dest!!.x).isEqualTo(AiObsLayout.PLAY_WIDTH - 1 - homeRun.dest!!.x)
+        assertThat(awayRun.dest!!.y).isEqualTo(AiObsLayout.PLAY_HEIGHT - 1 - homeRun.dest!!.y)
 
-        val homeActor = homePacked[0]
+        val homeActor = homeRun.actorIndex!!
         val homeCell = homeStep.policy.obs.cells.first { it.player?.playerIndex == homeActor }
         assertThat(homeCell.player?.playerIndex).isEqualTo(homeActor)
         val awayCell = awayStep.policy.obs.cells.first { it.player?.playerIndex == homeActor && it.player?.teamRel == AiTeamRel.THEM }
@@ -180,7 +178,7 @@ class AiStepApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `Sprint and Weave twins to the same destination are distinct AI rows via attachedBonus pack`() {
+    fun `Sprint and Weave twins share actor dest keys but stay distinct rows`() {
         val match = match {
             homeBonus(BonusPlay.Sprint, BonusPlay.Weave)
             actionsRemaining(2)
@@ -205,10 +203,9 @@ class AiStepApiTest : BaseApiTest() {
         val weaveChoice = byId.getValue(weaveRun.id)
         assertThat(sprintChoice.action.requiredBonusCard).isEqualTo(BonusPlay.Sprint)
         assertThat(weaveChoice.action.requiredBonusCard).isEqualTo(BonusPlay.Weave)
-        val sprintPacked = step.policy.legalMoves[step.harness.legalRows.indexOf(sprintChoice)]
-        val weavePacked = step.policy.legalMoves[step.harness.legalRows.indexOf(weaveChoice)]
-        assertThat(sprintPacked[5]).isEqualTo(BonusPlay.Sprint.ordinal)
-        assertThat(weavePacked[5]).isEqualTo(BonusPlay.Weave.ordinal)
+        assertThat(sprintChoice.actorIndex).isEqualTo(weaveChoice.actorIndex)
+        assertThat(sprintChoice.dest).isEqualTo(weaveChoice.dest)
+        // TODO(pick-one / sidecars): bonus identity is on LegalAction until a disambig head.
     }
 
     @Test
@@ -224,9 +221,10 @@ class AiStepApiTest : BaseApiTest() {
         val choice = step.harness.legalRows.single { it.action is LegalAction.PlayBackOnYourFeet }
         assertThat(choice.action).isInstanceOf(LegalAction.PlayBackOnYourFeet::class.java)
         assertThat(choice.action.requiredBonusCard).isEqualTo(BonusPlay.`Back on Your Feet`)
-        val packed = step.policy.legalMoves[step.harness.legalRows.indexOf(choice)]
-        assertThat(packed[1]).isEqualTo(AiLegalKind.playBackOnYourFeet.ordinal)
-        assertThat(packed[5]).isEqualTo(BonusPlay.`Back on Your Feet`.ordinal)
+        assertThat(choice.atomicAction).isEqualTo(AtomicAction.PlayBonus)
+        assertThat(choice.playBonusIndex).isEqualTo(
+            com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes.H7_LEFTOVER_PLAYS.indexOf(BonusPlay.`Back on Your Feet`),
+        )
     }
 
     @Test
@@ -260,35 +258,8 @@ class AiStepApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `packed legal rows jam actorHasBall and targetHasBall onto each move`() {
-        lateinit var runner: PlacedPlayer
-        val match = match {
-            runner = addPlayer(5, 6, profile = TestProfiles.withMove(4))
-            addLooseBall(6, 8)
-        }
-        val step = api.aiStep(match)
-        assertThat(step.policy.legalMoves).isNotEmpty()
-        assertThat(step.policy.legalMoves.first()).hasSize(AiObsLayout.ACTION_FACTOR_COUNT)
-
-        val pickup = step.harness.legalRows.first { it.action is LegalAction.Run &&(it.action as LegalAction.Run).targetCoordinate == Coordinate(6, 8) }
-        val empty = step.harness.legalRows.first { it.action is LegalAction.Run &&(it.action as LegalAction.Run).playerId == runner.player.id &&(it.action as LegalAction.Run).targetCoordinate != Coordinate(6, 8) }
-        val pickupPacked = step.policy.legalMoves[step.harness.legalRows.indexOf(pickup)]
-        val emptyPacked = step.policy.legalMoves[step.harness.legalRows.indexOf(empty)]
-        assertThat(pickupPacked[AiObsLayout.FACTOR_ACTOR_HAS_BALL]).isEqualTo(0)
-        assertThat(pickupPacked[AiObsLayout.FACTOR_TARGET_HAS_BALL]).isEqualTo(1)
-        assertThat(emptyPacked[AiObsLayout.FACTOR_ACTOR_HAS_BALL]).isEqualTo(0)
-        assertThat(emptyPacked[AiObsLayout.FACTOR_TARGET_HAS_BALL]).isEqualTo(0)
-
-        val carrierMatch = match { holdingBall(addPlayer(5, 6, profile = TestProfiles.withMove(4))) }
-        val carrierStep = api.aiStep(carrierMatch)
-        val carrierRun = carrierStep.harness.legalRows.first { it.action is LegalAction.Run }
-        val carrierPacked = carrierStep.policy.legalMoves[carrierStep.harness.legalRows.indexOf(carrierRun)]
-        assertThat(carrierPacked[AiObsLayout.FACTOR_ACTOR_HAS_BALL]).isEqualTo(1)
-        assertThat(carrierPacked[AiObsLayout.FACTOR_TARGET_HAS_BALL]).isEqualTo(0)
-    }
-
-    @Test
-    fun `packed throw rows derive success percent from throwCheckNeeded`() {
+    fun `throw LegalAction still exposes throwCheckNeeded for sidecars`() {
+        // TODO(move sidecars): success% / block dice were packed-row columns; keep on typed action until sidecar table.
         val match = match {
             holdingBall(addPlayer(5, 6))
             addPlayer(5, 7) // adjacent hand-off
@@ -299,21 +270,15 @@ class AiStepApiTest : BaseApiTest() {
             .first { it.target.range == ThrowRange.HAND_OFF }
         val short = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.Throw>()
             .first { it.target.range == ThrowRange.SHORT }
-        val handOffPacked = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == handOff }]
-        val shortPacked = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == short }]
-        val runPacked = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action is LegalAction.Run }]
-
         assertThat(handOff.target.throwCheckNeeded).isEqualTo(0)
-        assertThat(handOffPacked[AiObsLayout.FACTOR_THROW_SUCCESS_CHANCE]).isEqualTo(100)
-        assertThat(shortPacked[AiObsLayout.FACTOR_THROW_SUCCESS_CHANCE])
+        assertThat(throwSuccessChancePercentFromNeeded(handOff.target.throwCheckNeeded)).isEqualTo(100)
+        assertThat(throwSuccessChancePercentFromNeeded(short.target.throwCheckNeeded))
             .isEqualTo(throwSuccessChancePercentFromNeeded(short.target.throwCheckNeeded))
-        assertThat(runPacked[AiObsLayout.FACTOR_THROW_SUCCESS_CHANCE]).isEqualTo(0)
-        assertThat(handOffPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(AiObsLayout.SENTINEL)
-        assertThat(runPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(AiObsLayout.SENTINEL)
+        assertThat(step.harness.legalRows.first { it.action is LegalAction.Throw }.dest).isNotNull()
     }
 
     @Test
-    fun `packed block rows carry declare-time blockDiceCount`() {
+    fun `block LegalAction still exposes blockDiceCount for sidecars`() {
         val foeAt = Coordinate(5, 7)
         val match = match {
             addPlayer(5, 6, profile = TestProfiles.withMove(4))
@@ -322,19 +287,14 @@ class AiStepApiTest : BaseApiTest() {
         val step = api.aiStep(match)
         val block = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.Block>()
             .first { it.destination == foeAt }
-        val blockPacked = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == block }]
-        val nonBlockIdx = step.harness.legalRows.indexOfFirst { it.action !is LegalAction.Block }
-        assertThat(nonBlockIdx).isGreaterThanOrEqualTo(0)
-        val nonBlockPacked = step.policy.legalMoves[nonBlockIdx]
-
         assertThat(block.blockDiceCount).isEqualTo(1)
-        assertThat(blockPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(1)
-        assertThat(nonBlockPacked[AiObsLayout.FACTOR_BLOCK_DICE_COUNT]).isEqualTo(AiObsLayout.SENTINEL)
-        assertThat(blockPacked[AiObsLayout.FACTOR_THROW_SUCCESS_CHANCE]).isEqualTo(0)
+        val blockRow = step.harness.legalRows.first { it.action == block }
+        assertThat(blockRow.atomicAction).isEqualTo(AtomicAction.Block)
+        assertThat(blockRow.dest).isNotNull()
     }
 
     @Test
-    fun `packed ThrowTeammate actor and source are the thrown teammate not the thrower`() {
+    fun `ThrowTeammate head actor and dest are the thrown teammate not the thrower`() {
         val throwerProfile = TeamCatalogTestHelper.throwTeammateProfile()
         val teammateProfile = TeamCatalogTestHelper.throwableTeammateOf(throwerProfile)
         lateinit var thrower: PlacedPlayer
@@ -345,20 +305,18 @@ class AiStepApiTest : BaseApiTest() {
             thrown = addPlayer(5, 5, team = thrower.team, profile = teammateProfile)
         }
         val step = api.aiStep(match)
-        val oneShot = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.ThrowTeammate>()
-            .first { it.playerId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
-        val packed = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == oneShot }]
+        val choice = step.harness.legalRows.first { it.action is LegalAction.ThrowTeammate &&(it.action as LegalAction.ThrowTeammate).playerId == thrown.player.id &&(it.action as LegalAction.ThrowTeammate).target.destination == Coordinate(5, 3) }
+        val oneShot = choice.action as LegalAction.ThrowTeammate
 
-        // playerId = thrown (AI actor/source); throwerId spends the action budget.
+        // playerId = thrown (AI actor); throwerId spends the action budget.
+        // TODO(H1 TT actor): confirm actor axis stays thrown vs thrower.
         assertThat(oneShot.playerId).isEqualTo(thrown.player.id)
         assertThat(oneShot.throwerId).isEqualTo(thrower.player.id)
-        assertThat(AiLegalPacker.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)
+        assertThat(AiLegalActorDest.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)
         // Roster index: trailing digits of PlayerId (h0 → 1, h1 → 2).
-        assertThat(packed[AiObsLayout.FACTOR_ACTOR]).isEqualTo(2)
-        assertThat(packed[AiObsLayout.FACTOR_SOURCE_X]).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 5), TeamSide.HOME))
-        assertThat(packed[AiObsLayout.FACTOR_SOURCE_Y]).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 5), TeamSide.HOME))
-        assertThat(packed[AiObsLayout.FACTOR_TARGET_X]).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 3), TeamSide.HOME))
-        assertThat(packed[AiObsLayout.FACTOR_TARGET_Y]).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 3), TeamSide.HOME))
+        assertThat(choice.actorIndex).isEqualTo(2)
+        assertThat(choice.dest!!.x).isEqualTo(AiObsLayout.pitchX0(Coordinate(5, 3), TeamSide.HOME))
+        assertThat(choice.dest!!.y).isEqualTo(AiObsLayout.pitchY0(Coordinate(5, 3), TeamSide.HOME))
     }
 
     @Test

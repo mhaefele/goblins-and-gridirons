@@ -1,18 +1,51 @@
 # Multi-head action sampling — plan
 
-## Goal
+## Goals
 
-Shrink the policy move space by **mostly removing KIND from the primary choice**, and kill **challenge slot** as a model-facing parameter.
+### The big goal
 
-**Working product direction (C — provisional until inventory grouping is accepted):**
+**At decision time the model picks from one maskable set of complete moves** — same shape
+as a familiar Discrete + hard mask (“which of these legal moves?”), not a multi-step
+factor process (sample actor, then dest, then kind, …).
 
-1. **Primary** = actor → destination (dest conditioned on actor).
-2. **Follow-up head** only when that pair does not uniquely identify the legal action (kind / attached bonus / …), conditioned on the first decision. Policy key is always **dest**, never full path.
-3. **Further param heads** only when remaining free params still have many values; same conditioning.
-4. **Challenge claim/replace** = separate specialist head that outputs **challenge card type** (mask unavailable), not slot. Slot only at resolve.
-5. **Other disjoint menus** (play-or-decline, keep/reroll, face order, …) = their own specialists — they never share the primary move space.
+Hope: put the net back in an environment it already handles (one masked catalog → one
+index) so we stop paying the fuzziness we saw whenever choosing a move was a *pipeline*
+of heads. Schema ≤15 factor MultiDiscrete and overnight’s shared additive `nvec` both
+failed that test — they made the model assemble a move instead of select one.
 
-Engine still owns legality; policy outputs resolve to a unique `legalActionId` from the live legal set.
+“Heads” in this directory are **which catalog is live for this menu** (H1 vs H7 vs …),
+not “run several heads in sequence to build one action.” Within a step: **one set →
+mask → pick.**
+
+### Supporting goals (how we get a tractable set)
+
+1. **Shrink what counts as a move** — mostly drop KIND from the primary choice; kill
+   **challenge slot** as a model-facing parameter (use challenge **type**).
+2. **Size each catalog as a cross product** of that menu’s free axes (H1 = actor × dest =
+   **1650**), then mask to legal — inventory exists so those products stay reasonable.
+   See [`HEADS.md` scoreboard](HEADS.md#size-scoreboard-running).
+3. **Disjoint menus get their own catalogs** (play-or-decline, keep/reroll, face order, …)
+   — they never share H1’s move space. Route or swap to the live head; do not concat every
+   specialist into one forever-`nvec`.
+4. **Board key is always dest**, never full path. Engine owns legality; policy resolves to
+   a unique `legalActionId`.
+5. **Follow-up / disambig only when needed** — if the picked complete move still collides
+   (bonus twin, …), pick-one or a later specialist — not a default multi-step decode.
+
+### Working shape (C)
+
+| Live menu | Catalog (product) | Size |
+|-----------|-------------------|-----:|
+| Open RPA / placement (H1) | actor × dest | **1650** |
+| Geometry or escape (H1e) | actor × dest × escape | **3300** |
+| Claim / replace (H2 / H3) | challenge type | **15** |
+| Keep/reroll / Do-Over (H4 / H5) | binary | **2** |
+| Face order (H6) | 3! perms | **6** |
+| Play bonus or decline (H7) | 12 types + decline | **13** |
+| Ball Guard (H8) | bounce dests | **~8** |
+
+**Every deviation / leftover / join-era hangover to revisit:** [`BACKLOG.md`](BACKLOG.md)
+(master checklist — do not leave smells only in `# DEVIATION` comments).
 
 **Keep through the rewrite:** Conv pitch trunk, schema-25 board obs, soft-mask ≠ reward, train ops, `model` / `debug` / `train` layout.
 
@@ -22,9 +55,10 @@ Engine still owns legality; policy outputs resolve to a unique `legalActionId` f
 
 | Doc | Organizes by |
 |-----|----------------|
-| This file | Product direction + heads / multi-head **committed vs later** + progress + [per-move metadata](#per-move-metadata-without-growing-head-width) |
+| **[`BACKLOG.md`](BACKLOG.md)** | **Single open queue** for schema-26 / multi-head — P0 smells, TODOs, overnight inventory |
+| This file | Product direction + progress + [per-move metadata](#per-move-metadata-without-growing-head-width) + delete addendum |
+| [`HEADS.md`](HEADS.md) | Head catalog + natural size scoreboard |
 | [`action-type-menu.md`](action-type-menu.md) | **ActionType / menu** landed vs leftover todos |
-| [`HEADS.md`](HEADS.md) | Head catalog + size scoreboard |
 | [`atomic-actions.md`](atomic-actions.md) | Atomic application vs wire kind |
 | [`inventory-by-pending.md`](inventory-by-pending.md) | Asks by workflow / pending / stage |
 | [`inventory-by-shape.md`](inventory-by-shape.md) | Asks by menu shape |
@@ -35,22 +69,25 @@ Engine / wire checklists: [`ai/BACKLOG.md`](../BACKLOG.md) AI2.33–35; heads vs
 
 ## Progress (settled heads)
 
-Settled head families (docs only — none implemented in the policy yet). ActionType/menu engine prep for H1/H1e is largely landed.
+Settled head families — **schema 26 typed path landed** (Kotlin `AiPolicyHead` +
+resolve keys on `legalRows`). Join-score Discrete(1024) / packed `legalMoves` deleted.
+**Gym action space is wrong** (shared concat `nvec`) — open queue:
+[`BACKLOG.md`](BACKLOG.md).
 
-**Atoms** = distinct [`AtomicAction`](../../backend/src/main/kotlin/com/mhaefele/gridiron/shared/AtomicAction.kt) values that can appear on that head’s live menus (policy-facing verbs — [`atomic-actions.md`](atomic-actions.md)). **Bonus types** = distinct `BonusPlay` that can tag / be played on those menus (sidecar today; candidate free axis if we widen the move spec). **Size** = scoreboard head size (unique tower width charged once; reuse → 0).
+**Atoms** = distinct [`AtomicAction`](../../backend/src/main/kotlin/com/mhaefele/gridiron/shared/AtomicAction.kt) values that can appear on that head’s live menus (policy-facing verbs — [`atomic-actions.md`](atomic-actions.md)). **Bonus types** = distinct `BonusPlay` that can tag / be played on those menus (sidecar today; candidate free axis if we widen the move spec). **Size** = **cross product** of that head’s free axes ([HEADS scoreboard](HEADS.md#size-scoreboard-running)) — complete-move catalog width before mask. **Not** additive `10+165=175` MultiDiscrete margins (overnight mistake).
 
-| Head | Size | Axes | Atoms | Bonus types | Still open |
-|------|-----:|------|------:|------------:|------------|
-| **H1** | **175** | actor 10 + dest 165 | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | masks/resolve; **TT actor** (thrown vs thrower); pick-one; disambig later |
-| **H1e** | **2** | escape 2 *(reuses H1 actor+dest)* | **7** — Run, Mark, Sidestep, Block, Throw, StandUp, Decline | **4\*\*** — Cut Off, Slip Away, Momentum, All-In | masks + escape |
-| **H2 Claim** | **15** | challenge type 15 | **1** — ClaimChallenge | **0** | type axis; slot at resolve |
-| **H3 Replace** | **0** | *(reuses H2 type)* | **1** — ReplaceChallenge | **0** | same tower as H2 |
-| **H4 Keep/reroll** | **2** | keep \| reroll | **2** — Reroll, Decline | **0** | — |
-| **H5 Do-Over/decline** | **2** | adjust \| decline | **2** — DoOver, Decline | **1** — Do-Over | — |
-| **H6 Face order** | **6** | 3! perms | **1** — FaceOrder | **0** | — |
-| **H7 Play bonus/decline** | **13** | 12 leftover types + decline | **2** — PlayBonus, Decline | **12** leftover Play* only | — |
-| **H8 Ball Guard** | **0** | *(reuses H1 actor+dest)* | **1** — PlaceLooseBall | **0** | — |
-| **Assigned total** | **215** | | | | vs live `Discrete(1024)` |
+| Head | Axes (product) | Size | Atoms | Bonus types | Still open |
+|------|----------------|-----:|------:|------------:|------------|
+| **H1** | actor **10** × dest **165** | **1650** | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | per-head Discrete(1650); **TT actor**; pick-one; disambig later |
+| **H1e** | actor **10** × dest **165** × escape **2** | **3300** | **7** — Run, Mark, Sidestep, Block, Throw, StandUp, Decline | **4\*\*** — Cut Off, Slip Away, Momentum, All-In | mask kills escape×geometry nonsense |
+| **H2 Claim** | challenge type **15** | **15** | **1** — ClaimChallenge | **0** | type axis; slot at resolve |
+| **H3 Replace** | challenge type **15** | **15** | **1** — ReplaceChallenge | **0** | same type width as H2; own menu |
+| **H4 Keep/reroll** | keep \| reroll **2** | **2** | **2** — Reroll, Decline | **0** | co-list vs H5 — see BACKLOG P0 |
+| **H5 Do-Over/decline** | adjust \| decline **2** | **2** | **2** — DoOver, Decline | **1** — Do-Over | co-list vs H4 |
+| **H6 Face order** | perm **6** (3!) | **6** | **1** — FaceOrder | **0** | — |
+| **H7 Play bonus/decline** | 12 leftover types + decline | **13** | **2** — PlayBonus, Decline | **12** leftover Play* only | already a flat choice set |
+| **H8 Ball Guard** | bounce dests **~8** | **~8** | **1** — PlaceLooseBall | **0** | not 10×165; see BACKLOG P0 |
+| **Sum of per-head products** | | **~5011** | | | Informative only — menus never co-load all heads |
 
 Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20**; leftover H7 subset = **12** (not the full 20).
 
@@ -58,7 +95,7 @@ Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20
 
 \*\* **H1e grant tags:** geometry rows spend that card on take (`requiredBonusCard`); escape is Decline. Same pattern as twins (bonus on the row), different menu (grant/interrupt, not open RPA).
 
-**Nose (not decided):** if per-head atom counts and bonus-type counts stay this small, we could put **atom** and/or **bonus type** on the move spec as free axes (instead of sidecar + pick-one) — especially H1’s 10 atoms / 5\* bonus types. That grows head size; trade off vs today’s “dest only + read sidecar.” Revisit when implementing H1.
+**Nose (not decided):** if per-head atom counts and bonus-type counts stay this small, we could put **atom** and/or **bonus type** on the move spec as free axes (instead of sidecar + pick-one) — especially H1’s 10 atoms / 5\* bonus types. That grows the product (e.g. ×10 atoms); trade off vs today’s “actor×dest + read sidecar.” Revisit when implementing H1.
 
 **H1 / TT actor (decide before implement):** Wire + pack already key one-shot `throwTeammate` on the **thrown** teammate (`playerId` / FACTOR_ACTOR). Action budget still uses **`throwerId`**. H1’s actor axis must pick one story: mask/resolve as **thrown** (aligns with pack; TT rarely shares `(actor, dest)` with the thrower’s run/mark) **or** as **thrower** (matches who spends the action; restores TT↔run/mark collision groups). Prefer thrown unless pick-one / coach UX needs thrower.
 
@@ -72,8 +109,8 @@ Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20
 
 | Item | Where | Status |
 |------|--------|--------|
-| **H1** actor→dest (175), pick-one on collisions; placement B1/B2 on H1 | [`HEADS.md`](HEADS.md) | Sketched — **implement next** with multi-head rewrite |
-| **H1e** sibling: geometry + escape; reuses H1 towers; size +2 | [`HEADS.md`](HEADS.md) | Sketched — wire prep **landed**; implement with H1 |
+| **H1** actor×dest (**1650**), pick-one on collisions; placement B1/B2 on H1 | [`HEADS.md`](HEADS.md) | Sketched — **implement next** with multi-head rewrite |
+| **H1e** sibling: actor×dest×escape (**3300**); sibling menu, not open RPA | [`HEADS.md`](HEADS.md) | Sketched — wire prep **landed**; implement with H1 |
 | **H2–H8** specialists incl. leftover Play* + Ball Guard | [`HEADS.md`](HEADS.md) | Sketched — implement with rewrite |
 
 ### ActionType / menu
@@ -88,8 +125,10 @@ Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20
 
 | Item | Notes |
 |------|--------|
-| Implement H1 / H1e masks + resolve | Primary remaining product work for settled heads |
-| Delete join-score / Discrete-1024 path | [Addendum](#addendum-branch-salvage--delete-after-this-lands) |
+| Typed Kotlin keys + assigner | **Landed** (schema 26) |
+| Delete join-score / Discrete-1024 path | **Landed** — [Addendum](#addendum-branch-salvage--delete-after-this-lands) |
+| Per-head complete-move spaces (cross product / Discrete) | **Open** — [`BACKLOG.md`](BACKLOG.md) P0 |
+| Soft-mask / pick-one / sidecars / ONNX / BC | **Open** — [`BACKLOG.md`](BACKLOG.md) checklist |
 
 ---
 
@@ -99,7 +138,9 @@ Menu / ActionType park: [`action-type-menu.md` § Later](action-type-menu.md#lat
 
 | Item | Why parked |
 |------|------------|
-| Route head vs pending/phase | May be redundant |
+| Route head vs pending/phase | May be redundant — also on [`BACKLOG.md`](BACKLOG.md) |
+
+**All schema-26 open work** (P0 smells, TODOs, overnight inventory): **[`BACKLOG.md`](BACKLOG.md)**.
 
 ---
 
@@ -135,7 +176,7 @@ Examples that belong on the **sidecar**, not as new head width:
 
 **Not sidecar / not policy input:** `softMaskLegal` — **train-only** sampling tilt (look-at exposure). Remap onto whatever samples the active head; never a feature the net reads to decide, and still ≠ reward.
 
-The net can **attend or gather** row meta for the masked `(actor, dest[, …])` candidates (or for the resolved row at train time). Head size stays ~177 until we deliberately add a disambig / specialist.
+The net can **attend or gather** row meta for the masked complete-move candidates (or for the resolved row at train time). H1 product stays **1650** until we deliberately add a disambig / specialist axis (which multiplies the product).
 
 ### When metadata is not enough
 

@@ -1,7 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.dto.AiLegalKind
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalPacker
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
@@ -150,7 +148,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(titles.count { it in ClaimCleanSweepTrainingScenario.TRIO }).isEqualTo(2)
         assertThat(titles.count { it !in ClaimCleanSweepTrainingScenario.TRIO }).isEqualTo(1)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
-        assertThat(step.harness.legalRows.filter { it.softMaskLegal && AiLegalPacker.packKind(it.action) == AiLegalKind.replaceChallenge })
+        assertThat(step.harness.legalRows.filter { it.softMaskLegal && it.action is LegalAction.ReplaceChallenge })
             .isNotEmpty()
         assertThat(step.harness.legalRows.filter { it.passingLegal }).isEmpty()
     }
@@ -165,12 +163,12 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         api.play(matchId, first.harness.legalRows.first { it.passingLegal }.action.id)
         repeat(4) {
             val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-            val decline = step.harness.legalRows.firstOrNull { AiLegalPacker.packKind(it.action) == AiLegalKind.declineBonus } ?: return@repeat
+            val decline = step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus } ?: return@repeat
             api.play(matchId, decline.action.id)
         }
         val second = api.aiStep(matchId, forSeat = TeamSide.HOME)
         assertThat(loadMatch(matchId).progress.homeChallengeCards).isZero()
-        assertThat(second.harness.legalRows.filter { it.passingLegal && AiLegalPacker.packKind(it.action) == AiLegalKind.run })
+        assertThat(second.harness.legalRows.filter { it.passingLegal && it.action is LegalAction.Run })
             .isNotEmpty()
     }
 
@@ -192,7 +190,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             api.play(matchId, starOpening)
             repeat(4) {
                 val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-                val decline = step.harness.legalRows.firstOrNull { AiLegalPacker.packKind(it.action) == AiLegalKind.declineBonus } ?: return@repeat
+                val decline = step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus } ?: return@repeat
                 api.play(matchId, decline.action.id)
             }
             val second = api.aiStep(matchId, forSeat = TeamSide.HOME)
@@ -240,7 +238,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(softMask)
             .withFailMessage("$scenario d$difficulty: expected soft-mask bait ReplaceChallenge")
             .isNotEmpty()
-        assertThat(softMask).allMatch { AiLegalPacker.packKind(it.action) == AiLegalKind.replaceChallenge }
+        assertThat(softMask).allMatch { it.action is LegalAction.ReplaceChallenge }
         assertThat(passing)
             .withFailMessage("$scenario d$difficulty: replace step must not PASS (claim comes after)")
             .isEmpty()
@@ -273,7 +271,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     /** Soft-mask bait replace; claim episodes suppress ER so the next decision is PLAYER_ACTION. */
     private fun playThroughForcedReplaceToPlayerAction(matchId: MatchId) {
         val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-        val bait = step.harness.legalRows.firstOrNull { AiLegalPacker.packKind(it.action) == AiLegalKind.replaceChallenge && it.softMaskLegal } ?: error("claim replace: no soft-mask bait\n${getDomainEventsString(matchId)}")
+        val bait = step.harness.legalRows.firstOrNull { it.action is LegalAction.ReplaceChallenge && it.softMaskLegal } ?: error("claim replace: no soft-mask bait\n${getDomainEventsString(matchId)}")
         api.play(matchId, bait.action.id)
         val state = loadMatch(matchId)
         val pending = state.currentTurnState.pendingDecision
@@ -285,32 +283,30 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         matchId = response.matchId
         playUntilClaimed(scenario, matchId) { step ->
             val state = loadMatch(matchId)
-            val replaceSoft = step.harness.legalRows.filter { AiLegalPacker.packKind(it.action) == AiLegalKind.replaceChallenge && it.softMaskLegal }
-            val claim = step.harness.legalRows.firstOrNull { AiLegalPacker.packKind(it.action) == AiLegalKind.claimChallenge }
+            val replaceSoft = step.harness.legalRows.filter { it.action is LegalAction.ReplaceChallenge && it.softMaskLegal }
+            val claim = step.harness.legalRows.firstOrNull { it.action is LegalAction.ClaimChallenge }
             val softMask = step.harness.legalRows.filter { it.softMaskLegal }
             val passing = step.harness.legalRows.filter { it.passingLegal }
             // Prefer soft-mask (solvability search on multi-step TRAIN drills), then PASS rows.
             val guided = softMask.ifEmpty { passing }
             val guidedPick = if (scenario == TrainingScenarioEnum.CLAIM_STAR_TURN) {
                 // Prefer Mark/Block over wandering Runs so the star stays in range to chain types.
-                listOf(
-                    AiLegalKind.mark,
-                    AiLegalKind.block,
-                    AiLegalKind.sidestep,
-                    AiLegalKind.foul,
-                    AiLegalKind.`throw`,
-                    AiLegalKind.run,
-                ).asSequence()
-                    .map { kind -> guided.filter { AiLegalPacker.packKind(it.action) == kind } }
-                    .firstOrNull { it.isNotEmpty() }
-                    ?: guided
+                sequenceOf(
+                    guided.filter { it.action is LegalAction.Mark },
+                    guided.filter { it.action is LegalAction.Block },
+                    guided.filter { it.action is LegalAction.Sidestep },
+                    guided.filter { it.action is LegalAction.Foul },
+                    guided.filter { it.action is LegalAction.Throw },
+                    guided.filter { it.action is LegalAction.Run },
+                ).firstOrNull { it.isNotEmpty() } ?: guided
             } else {
                 guided.filter { it.action.potentialChallengeClaims.isNotEmpty() }.ifEmpty {
-                    listOf(AiLegalKind.mark, AiLegalKind.block, AiLegalKind.sidestep, AiLegalKind.run)
-                        .asSequence()
-                        .map { kind -> guided.filter { AiLegalPacker.packKind(it.action) == kind } }
-                        .firstOrNull { it.isNotEmpty() }
-                        ?: guided
+                    sequenceOf(
+                        guided.filter { it.action is LegalAction.Mark },
+                        guided.filter { it.action is LegalAction.Block },
+                        guided.filter { it.action is LegalAction.Sidestep },
+                        guided.filter { it.action is LegalAction.Run },
+                    ).firstOrNull { it.isNotEmpty() } ?: guided
                 }
             }
             val starOpening = if (
@@ -324,7 +320,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
                 null
             }
             val decline =
-                step.harness.legalRows.firstOrNull { AiLegalPacker.packKind(it.action) == AiLegalKind.declineBonus || AiLegalPacker.packKind(it.action) == AiLegalKind.skip || AiLegalPacker.packKind(it.action) == AiLegalKind.keepOffer }
+                step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus || it.action is LegalAction.Skip || false /* keepOffer retired */ }
             when {
                 replaceSoft.isNotEmpty() -> replaceSoft.first().action.id
                 claim != null            -> claim.action.id
@@ -332,7 +328,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
                 starOpening != null      -> starOpening
                 decline != null          -> decline.action.id
                 else                     -> error(
-                    "$scenario d$difficulty: no replace/claim/soft-mask/passing/decline; kinds=${step.harness.legalRows.map { AiLegalPacker.packKind(it.action) }}\n${getDomainEventsString(matchId)}",
+                    "$scenario d$difficulty: no replace/claim/soft-mask/passing/decline; kinds=${step.harness.legalRows.map { it.action::class.simpleName }}\n${getDomainEventsString(matchId)}",
                 )
             }
         }

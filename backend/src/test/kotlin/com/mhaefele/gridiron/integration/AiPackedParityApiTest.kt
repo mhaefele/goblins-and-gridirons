@@ -23,7 +23,6 @@ class AiPackedParityApiTest : BaseApiTest() {
 
         assertThat(packed.schemaVersion).isEqualTo(nested.schemaVersion)
         assertThat(packed.harness).isEqualTo(nested.harness)
-        assertThat(packed.policy.legalMoves).isEqualTo(nested.policy.legalMoves)
         assertThat(packed.policy.obs.values).containsExactlyElementsOf(
             obsPacker.pack(nested.policy.obs).toList(),
         )

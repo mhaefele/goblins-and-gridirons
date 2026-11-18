@@ -5,19 +5,29 @@ gates, drill mix amounts, and per-cycle cadence live in
 [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) — this file owns the *policy
 architecture* and the *learning-signal contract*, not the scenario ladder.
 
-Related: [`DESIGN.md`](DESIGN.md) (wire locks) · [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)
-(legal rows / soft-mask) · [`OWNERSHIP.md`](OWNERSHIP.md) (who edits what) ·
+Related: [`DESIGN.md`](DESIGN.md) (wire locks) ·
+[`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) (**open queue**) ·
+[`action-heads/`](action-heads/) (PLAN / HEADS) ·
+[`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) (soft-mask + older sampling inventory —
+scrub still join-flavored) · [`OWNERSHIP.md`](OWNERSHIP.md) ·
 [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md) (incident notes, not the strategy).
+
+**Live contract:** schema **26** — multi-head `MultiDiscrete` over typed harness
+`legalRows`. Join-score `Discrete(1024)` / packed `legalMoves` / board×move
+cross-attn are **deleted**, not “optional.”
 
 ---
 
 ## One-sentence strategy
 
-**Score every legal menu row by cross-attending the pitch CNN map (row queries
-all 165 tokens), then glue context ‖ non-pitch ‖ full row pack**, sample a
-`Discrete(1024)` index under a hard legality mask (optional soft preference
-bias), train with MaskablePPO on harness rewards — soft-mask is exposure only,
-never the grade.
+**Live (temporary, wrong):** sample a shared MultiDiscrete of **independent** head
+axes under masks from typed `legalRows`, resolve to `legalActionId`. Soft-mask
+exposure not remapped yet.
+
+**Product target:** each head = **complete-move cross product** (H1 actor×dest =
+**1650**, H7 = **13**, …), mask to legal, pick one move — see
+[`HEADS.md` scoreboard](action-heads/HEADS.md#size-scoreboard-running). Shared concat
+`nvec` / factor margins are **not** that — [`BACKLOG`](action-heads/BACKLOG.md).
 
 ---
 
@@ -30,30 +40,33 @@ never the grade.
 | Algo | `MaskablePPO` + `MaskableActorCriticPolicy` |
 | Obs | Gym `Dict`; `extract_features(obs)` → one `features_dim` vector |
 | Value | `mlp_extractor` + `value_net` on that vector |
-| Action space | `Discrete(n)` + `MaskableCategoricalDistribution` (hard mask) |
+| Action space | `MultiDiscrete(nvec)` + `MaskableMultiCategoricalDistribution` (hard mask per axis) |
 | Train loop | collect rollouts → GAE → `evaluate_actions` → PPO update |
 
 ### Deviations (why we left the rails)
 
-| Deviation | Why |
-|-----------|-----|
-| Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock would Flatten each Box; we embed cells + Conv2d pitch |
-| `forward` returns value features **and** stashes pitch map + non-pitch | SB3 extractor API is one tensor; policy needs the spatial map for cross-attn |
-| Custom `LegalRowActorCriticPolicy` — ignore stock `action_net` | Stock is `Linear(latent → n_actions)`; we score **each legal row** with attn ctx‖row |
-| Join = `cross_attn(map, row) ‖ non_pitch ‖ row_emb` | Live default: row queries all 165 map tokens — named alternative to flatten-join |
-| Soft-mask logit bias after scores | Curriculum sampling tilt; not in the feature vector |
-| ONNX wrapper mirrors join + masked argmax | Product seats; soft-mask omitted |
+| Deviation | Why | Revisit? |
+|-----------|-----|:--------:|
+| Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock would Flatten each Box; we embed cells + Conv2d pitch | keep |
+| Empty `net_arch` `{pi: [], vf: []}` | Keep 512-d extractor features for the action net / critic (stock `[64,64]` would crush) | maybe restore MLPs |
+| `MultiHeadActorCriticPolicy` over **one shared** additive `nvec` | Overnight AFK: single gym space; remask idle axes to `0` | **yes** — not product; concat’d every specialist |
+| **Independent factor axes** (actor space + dest space, no joint product) | Stock MultiCategorical margins | **yes** — ≤15 failure; target is **complete-move cross product** per head |
+| Gym action = MultiDiscrete **directly** (no padded menu in obs) | Dropped join-era buffer; rows harness-only | **yes** — vec-env fixed-shape when redesigning |
+| Soft-mask strength retained; **bias not applied** | Flags on `legalRows` | **yes** |
+| Python `AiPolicyHead` / `HEAD_ACTION_NVEC` mirror | Mask/resolve branches | **yes** — [no-mirrored-enums](../.cursor/rules/no-mirrored-enums.mdc) |
 
-### Do not confuse value GAP with the policy join
+Full overnight inventory: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
+
+### Value trunk vs action heads (do not confuse)
 
 | Path | Pitch after CNN `(N,128,15,11)` | Role |
 |------|--------------------------------|------|
-| **Policy** | **Cross-attn** — row Q over 165 tokens → 128-d ctx ‖ non-pitch ‖ `row_emb` | Full grid stays addressable; scorer input ~1.6k not 22k |
-| **Value** | **GAP** → 128-d ‖ non-pitch → Linear → 512 | SB3 critic contract only |
+| **Value / shared features** | **GAP** → 128-d ‖ non-pitch → Linear → **512** | SB3 critic + MultiDiscrete action net input |
+| **Action** | *(no per-row join)* — stock MultiCategorical towers on the 512-d features | Mask from `legalRows`; resolve → id |
 
-“GAP erases space before the join” describes a **rejected** design (or the **value**
-trunk), not the live policy. Flatten-join (~11.6M first Linear) was the previous
-policy path — superseded by cross-attn for capacity / CPU cost.
+There is **no** live board×move cross-attn. Reintroducing evaluate-every-row join or
+dest-conditioned attention is a **new named design**, not a silent default — see
+[`.cursor/rules/spatial-legal-join.mdc`](../.cursor/rules/spatial-legal-join.mdc).
 
 ---
 
@@ -63,57 +76,73 @@ policy path — superseded by cross-attn for capacity / CPU cost.
 |-------|--------|
 | Loop | HTTP against Kotlin `/api/ai/...` (`scripts/train_self_play.py`) |
 | Algo | SB3-Contrib **MaskablePPO** |
-| Obs | Gym `Dict` sliced from Kotlin packed float vector (`schemaVersion` gates) |
-| Action | `Discrete(MAX_LEGAL_MOVES)` = **1024** row index into this step’s legal menu |
-| Policy class | `LegalRowActorCriticPolicy` |
-| Features | `GridironFeaturesExtractor` |
-| Product play | ONNX export of the same join-score path (soft-mask off) |
+| Obs | Gym `Dict` board/hand only — sliced from Kotlin packed float vector (`schemaVersion` **26**; board layout still schema-25-shaped) |
+| Legal menu | Typed harness `legalRows` (`AiPolicyHead` + resolve keys) — **not** in the Dict |
+| Action | Shared additive `MultiDiscrete(…)` → resolve (**temporary / wrong**). Target: per-head **product** (H1 **1650**, …) |
+| Policy class | `MultiHeadActorCriticPolicy` (`LegalRowActorCriticPolicy` = alias) |
+| Features | `GridironFeaturesExtractor` (CNN + GAP; no `encode_legal_rows`) |
+| Head catalog | [`action-heads/HEADS.md`](action-heads/HEADS.md) |
+| Product play | ONNX: schema **15** still seatable; join-score **16–25 refused**; multi-head **26 export TODO** |
 
-Python does **not** invent eligibility. Kotlin packs facts + legal rows; the net
-embeds and scores.
+Python does **not** invent eligibility. Kotlin assigns the head and packs resolve keys;
+Python masks, samples, and matches.
 
 ---
 
 ## Forward pass (what the net does)
 
 ```text
-Dict obs
+Dict obs (board / hand only — no legal_moves tensor)
   pitch (15,15,11) → emb → Conv2d×3 → map (128,15,11)
-  benches / scalars / challenges / deck / hand / held → emb = non_pitch (1422)
+  benches / scalars / challenges / deck / hand / held → non_pitch
+  GAP(map) ‖ non_pitch → Linear → 512          # SB3 features_dim
 
-  VALUE (SB3 rail only — not the policy join):
-    GAP(map) → 128 ‖ non_pitch → Linear → 512 → value_net
-
-  POLICY (per live legal row):
-    encode_legal_rows(row) → 93-d
-    ctx = cross_attn(Q=row, K/V=165 map tokens) → 128-d
-    row_scorer([ ctx ‖ non_pitch ‖ row_emb ]) → logit
-      (+ soft-mask bias; pad / illegal → −1e8)
-    → MaskableCategorical → row index
+POLICY (stock Maskable MultiCategorical on 512-d):
+  logits per axis in HEAD_ACTION_NVEC
+  hard mask from build_head_action_mask(legalRows)
+    — inactive axes: only index 0 legal
+    — active head: union of legal key values on that axis
+  sample MultiDiscrete vector
+  resolve_head_action → legalActionId (+ pick-first on H1 collisions)
+  # TODO: soft-mask logit bias on active axes (flags on rows today)
 ```
 
-Wire / pack widths: `gridiron_ai/model/constants.py` (`CELL_CH_*`, `ACTION_FACTOR_WIDTHS`,
-schema 25). Encoding: `features.py`. Deeper “engine knows vs pack exposes” inventory:
-[`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#legal-move-information-available-vs-exposed).
+Widths / heads: `gridiron_ai/model/heads.py` + Kotlin `AiPolicyHeadAxes`.
+Board encode: `features.py`. Head assign / keys: `AiPolicyHeadAssigner`,
+`AiLegalChoiceMapper`.
+
+### Per-head complete-move products (target)
+
+| Head | Product | Size |
+|------|---------|-----:|
+| H1 | actor 10 × dest 165 | **1650** |
+| H1e | actor 10 × dest 165 × escape 2 | **3300** |
+| H2 / H3 | challenge type | **15** each |
+| H4 / H5 | binary | **2** each |
+| H6 | face perm | **6** |
+| H7 | 12 types + decline | **13** |
+| H8 | bounce dests | **~8** |
+| **Sum (never co-loaded)** | | **~5011** |
+
+Live gym still uses one shared **additive** MultiDiscrete (wrong). Details:
+[`HEADS.md` scoreboard](action-heads/HEADS.md#size-scoreboard-running).
 
 ### Board encoding
 
 - Pitch gym shape: `(C,H,W) = (15, 15, 11)`.
 - Per-cell emb → `_OCCUPANT_WIDTH` (**64**) → Conv2d `64→64→128` → map
   **(N, 128, 15, 11)**.
-- **Policy join:** cross-attn over the map (**165** tokens × 128-d) → ctx
-  (**128**) ‖ non-pitch (**1422**) ‖ `row_emb` (**93**) → `row_scorer` input
-  **1643**. First Linear `1643 → 512` ≈ **0.84M** weights (was ~11.6M under
-  flatten-join).
-- **Value / SB3 features:** GAP map → 128 ‖ non-pitch → Linear → **512**.
+- **Value / features:** GAP map → 128 ‖ non-pitch → Linear → **512**.
 - Benches are a table (not convolved).
+- Wire / pack channel widths: `gridiron_ai/model/constants.py` (`CELL_CH_*`,
+  schema 26 bumps the **action** contract; board cell layout unchanged from 25).
 
 #### Per-cell / bench channels (15)
 
 Same layout for every pitch square and every bench slot. Shared `EMBED_DIM = 8`.
 Pack = 1 float/int per channel; **Feat** = size after encode (**64** total).
 **Player?** = occupant-only (`SENTINEL` when empty). Square geometry + ball first;
-occupant fields last (schema 25).
+occupant fields last.
 
 | Ch | Field | Player? | Definition | Encode | Vocab | Feat |
 |---:|-------|:-------:|------------|--------|------:|-----:|
@@ -122,7 +151,7 @@ occupant fields last (schema 25).
 | 2 | pitchX | no | This square’s perspective column `0..W-1` (`SENTINEL` on bench) | pitch-x emb | 12 | 8 |
 | 3 | pitchY | no | This square’s perspective row `0..H-1` (`SENTINEL` on bench) | pitch-y emb | 16 | 8 |
 | 4 | distToBall | no | Chebyshev steps to the on-pitch ball (`SENTINEL` if none / on bench) | `/max(W,H)` | — | 1 |
-| 5 | playerIndex | **yes** | Roster id `1..10`; same id as legal-row actor when this player acts | emb | 11 | 8 |
+| 5 | playerIndex | **yes** | Roster id `1..10`; same id as head `actorIndex` when this player acts | emb | 11 | 8 |
 | 6 | teamRel | **yes** | Us vs them relative to perspective seat | emb | 3 | 8 |
 | 7 | status | **yes** | Standing / prone / reserves (dugout usually reserves) | emb | 4 | 8 |
 | 8 | turnEnded | **yes** | This player already finished their action this team-turn | 0/1 | — | 1 |
@@ -133,20 +162,21 @@ occupant fields last (schema 25).
 | 13 | ability | **yes** | Catalog ability enum (or absent) | emb | 32 | 8 |
 | 14 | canThrowTeammate | **yes** | Profile flag: allowed to declare Throw Team-mate | 0/1 | — | 1 |
 
-Pitch map: `165 × 64` → Conv → **(128, 15, 11)** — join flattens (**21120**); value GAPs to
-**128**. Benches: `2 × 10 × 64` → flatten **1280**-d (into non-pitch / value trunk).
+Pitch map: `165 × 64` → Conv → **(128, 15, 11)** — value GAPs to **128**.
+Benches: `2 × 10 × 64` → flatten **1280**-d (into non-pitch / value trunk).
 
-Dropped from the cell pack (schema 25) — were **player-level menu summaries**, not
-square facts. Nested JSON may still expose `AiPlayerAffordance` for tests.
+Dropped from the cell pack (schema 25, still true): player-level **menu summaries**.
+Nested JSON may still expose `AiPlayerAffordance` for tests. Choice-level facts belong
+on a **legal-row sidecar** (not new Discrete heads) — see
+[`PLAN.md` per-move metadata](action-heads/PLAN.md#per-move-metadata-without-growing-head-width).
 
-| Was | Already on legal row? | Legal-row schema candidate? |
-|-----|----------------------|-----------------------------|
-| `canScoreTouchdown` | **No** — join had to bind cell flag ↔ dest | **Yes** — per-row “this legal scores a TD” |
-| `mightClaimChallenge` | **No** (`challengeSlot` = which slot, not certainty) | **Yes** — POTENTIAL claim flag / certainty enum on claim rows |
-| `certainClaimChallenge` | **No** | **Yes** — CERTAIN claim (or fold with might into one certainty column) |
-| `canReachBallSquare` | **Partial** — `targetHasBall` when dest is the ball square | **No** — player aggregate; row already has dest ball bit |
-| `canPickupBall` | **Partial** — `targetHasBall` + kind; not `BallEncounter.PICK_UP` | **Yes** — pack `ballEncounter` / PICK_UP on the row |
-| reach Min/Max X/Y | **No** | **No** — bbox over *all* of a player’s legals; nonsense on one row |
+| Was (cell summary) | Sidecar candidate? |
+|--------------------|:------------------:|
+| `canScoreTouchdown` | **Yes** — per-row “this legal scores a TD” |
+| `mightClaimChallenge` / `certainClaimChallenge` | **Yes** — claim certainty on claim rows |
+| `canReachBallSquare` | **No** — row already has dest / ball bits when needed |
+| `canPickupBall` | **Yes** — `ballEncounter` / PICK_UP on the row |
+| reach Min/Max X/Y | **No** — player aggregate bbox |
 
 #### Non-pitch obs tensors
 
@@ -158,75 +188,46 @@ square facts. Nested JSON may still expose `AiPlayerAffordance` for tests.
 | hand | 6 | **48** (6 × emb 8) | own bonus-play codes |
 | held_check | 5 | **33** (kind 8 + d6 1 + 3× face 8) | OS / EP / Do-Over window |
 
-### Legal-row join
+### Resolve (not a neural join)
 
-- Each packed row is **15 ints** (`FACTORS_PER_LEGAL_MOVE`, schema 25).
-- `encode_legal_rows` → **93-d**; reuses board emb tables (`pitch_x/y_emb`, kind,
-  player index, challenge, bonus, faces).
-- `MoveBoardCrossAttention`: row → Q, map tokens → K/V (4 heads, `d=128`).
-- `row_scorer`: `Linear(1643 → 512) → ReLU → Linear → 1`
-  (`ctx ‖ non_pitch ‖ row_emb`). Invalidates flatten-join / older policy zips.
-- Score only through this batch’s `legal_move_count.max()`; pad tail stays −1e8.
-- SB3 `net_arch = {pi: [], vf: []}` so stock `[64,64]` MLPs do **not** crush the
-  512-d **value** features (`POLICY_NET_ARCH`).
-
-#### Packed legal-row factors (15)
-
-Absent axes use `SENTINEL` (`-1`). **Pack** = live `ACTION_FACTOR_WIDTHS` (wire int
-domain). **Feat** = size in the 93-d row vector (`EMBED_DIM = 8`).
-
-| Slot | Factor | Pack | Vocab | Encode | Feat | Definition |
-|-----:|--------|-----:|------:|--------|-----:|------------|
-| 0 | kind | 41 | 41 | emb | 8 | Legal verb (`run` / `throw` / `block` / claim / …) |
-| 1 | actorHasBall | 2 | — | 0/1 | 1 | Actor holds the ball (cell `hasBall` on source) |
-| 2 | sourceX | 11 | 12 | pitch-x emb | 8 | Actor’s current square x (not who-id) |
-| 3 | sourceY | 15 | 16 | pitch-y emb | 8 | Actor’s current square y |
-| 4 | actor | 10 | 11 | emb | 8 | Roster id matching cell `playerIndex` (`SENTINEL` if unused) |
-| 5 | targetHasBall | 2 | — | 0/1 | 1 | Dest has ball (loose or carrier) — LBR pickup cue |
-| 6 | targetX | 11 | 12 | pitch-x emb | 8 | Destination column; `SENTINEL` if unused |
-| 7 | targetY | 15 | 16 | pitch-y emb | 8 | Destination row |
-| 8 | blockDiceCount | 3 | — | `/3` | 1 | Declare-time Block dice pool `1..3`; `SENTINEL` / 0 feat if non-block |
-| 9 | throwSuccessChancePercent | 101 | — | `/100` | 1 | Throw P(success)×100; `0` = non-throw (not cell `throwStat`) |
-| 10 | challengeSlot | 3 | 16† | gather → cond emb + pts | 9 | Claim/replace slot (`SENTINEL` if not); † cond vocab |
-| 11 | attachedBonus | 20 | 21 | emb | 8 | Bonus card on twin / Play* / Do-Over (`SENTINEL` if none) |
-| 12 | face0 | 5 | 6 | emb | 8 | Enforcer face-order slot 0 (`SENTINEL` unused) |
-| 13 | face1 | 5 | 6 | emb | 8 | Face-order slot 1 |
-| 14 | face2 | 5 | 6 | emb | 8 | Face-order slot 2 |
-
-Source block order matches cell `hasBall → pitchX/Y → playerIndex`; outcomes match
-`blockDice` then `throwStat`.
-
-Parallel (not pack columns): `soft_mask_legal` / `passing_legal` — length
-`MAX_LEGAL_MOVES` (1024) int8 flags; sampling / grade sidecars, not join features.
-
-#### What is *not* on the row (promote / schema candidates)
-
-Full inventory: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#legal-move-information-available-vs-exposed).
-After schema 25, cell menu-summaries are gone — prefer **row** bits for choice-level facts.
-
-| Signal | Today | Candidate? |
-|--------|-------|:----------:|
-| Soft-mask preferred row | Logit bias only | sampling lever (not a pack column) |
-| Passing / PASS-grade flag | Eval / reward sidecar | optional if soft-mask ≠ grade |
-| This legal scores a TD | Missing (was cell summary) | **yes** |
-| Claim certainty (potential / certain) | Missing (`challengeSlot` only) | **yes** |
-| `BallEncounter.PICK_UP` | Missing (`targetHasBall` only) | **yes** |
-| Full path / intervening lane | Missing | later / separate |
-| Available bonus prompt set | Hand tensor | no (not per-row) |
-| Reach bbox | Dropped | **no** |
-
-**Promote ≠ pack more by default.** Soft-mask tilts sampling; reward grades. New row
-bits when the join cannot bind board facts to the menu row (measure first).
+- Kotlin stamps one `policyHead` per menu + per-row keys (`actorIndex`, `dest`,
+  `escape`, `challengeType`, `binaryChoice`, `faceOrderIndex`, `playBonusIndex`).
+- Python `resolve_head_action` matches the sampled axes to rows.
+- H1 `(actor, dest)` collisions → **pick-first** (generator order) until a fixed
+  pick-one rule / disambig head lands.
+- Dest is always the board key (perspective pitch); path stays engine detail.
+- Challenge axis = condition **type** ordinal; slot only at resolve.
 
 ### Three separate “mask” ideas (do not merge)
 
-| Mechanism | Job |
-|-----------|-----|
-| **Hard legality mask** | Only indices `0 .. legal_move_count-1` are available |
-| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward |
-| **Reward / curriculum ±** | Grades what happened after the look |
+| Mechanism | Job | Schema 26 status |
+|-----------|-----|------------------|
+| **Hard legality mask** | Only legal axis indices for the active head | Live (`build_head_action_mask`) |
+| **Soft-mask bias** | Preferred rows get a logit tilt (`look at / sample these`) — **not** a reward | Flags on `legalRows`; **not remapped** onto axes yet |
+| **Reward / curriculum ±** | Grades what happened after the look | Unchanged (`passingLegal`, coach window, …) |
 
-Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference).
+Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference)
+(still describes join-era obs Boxes in places — treat the *semantics* as live, the
+*obs shape* as stale until scrubbed).
+
+### Per-move metadata (sidecar — not head width)
+
+Join-score used a **15-int packed row** as both the action unit and the feature
+bag. Multi-head **deleted** that as the action; the *idea* of per-row annotation
+(bonus twin, throw%, block dice, ball encounter, …) remains as a **sidecar** —
+prefer obs tables aligned with `legalRows`, not new Discrete axes. Open knobs:
+[`PLAN.md` § Per-move metadata](action-heads/PLAN.md#per-move-metadata-without-growing-head-width).
+
+| Signal | Today | Candidate? |
+|--------|-------|:----------:|
+| Soft-mask preferred row | Flag on harness row; bias TODO | sampling lever (never a pack/feature column) |
+| Passing / PASS-grade flag | Eval / reward sidecar (`passingLegal`) | keep as grade, not soft-mask |
+| This legal scores a TD | Missing | **yes** (sidecar) |
+| Claim certainty | Missing | **yes** (sidecar) |
+| `BallEncounter.PICK_UP` | Missing | **yes** (sidecar) |
+| Attached / required bonus | On `LegalAction`; not in gym Dict | **yes** (sidecar) |
+| Full path / intervening lane | Missing | later / separate |
+| Reach bbox | Dropped from cells | **no** |
 
 ---
 
@@ -238,11 +239,11 @@ Full soft-mask contract: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-pre
 | Terminal W/L/D | Primary match outcome |
 | Scenario PASS / THEM window ± | Curriculum coach-window edges (`reward.py`) |
 | Profile shaping | `general` / `spread` / `td` / `defense` — train only; eval off |
-| Soft-mask | Sampling tilt only |
+| Soft-mask | Sampling tilt only (when remapped) |
 
 Reward ownership and formulas: `gridiron_ai/model/reward.py` +
-[`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md). Packed legal-row ints are **never**
-business logic for reward (schema 21+ harness snapshots).
+[`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md). Packed ints / head axes are **never**
+business logic for reward — harness snapshots carry scores / players / ball.
 
 ### VecNormalize
 
@@ -264,30 +265,38 @@ Summary of intentional deviations:
 | Knob | Ours | Why |
 |------|------|-----|
 | `learning_rate` | `1e-3` | Opening mass stayed flat at stock `3e-4` |
-| `ent_coef` | `0.005` | Large Discrete peaks fast at 0 |
-| `net_arch` | empty pi/vf | Keep 512-d value features (stock `[64,64]` would crush) |
-| value / join hidden | `512` / `512` | Value trunk width; `row_scorer` hidden |
+| `ent_coef` | `0.005` | Large discrete action spaces peak fast at 0 |
+| `net_arch` | empty pi/vf | Keep 512-d features (stock `[64,64]` would crush) |
+| value trunk hidden | `512` | `features_dim` after GAP‖non-pitch Linear |
 | `n_steps` × `n_envs` | `128` × `30` | Parallel HTTP envs |
 | `batch_size` | `256` | Matches multi-env chunks |
 | `device` | `cpu` | Harness default |
 
 Create **and** resume paths re-apply LR / ent / vf / stability knobs so old zips
-cannot silently keep factor-head-era schedules.
+cannot silently keep factor-head / join-score-era schedules. Schema 26 **invalidates**
+join-score zips (action space + obs Dict changed).
 
 ---
 
 ## Bootstrap and artifacts
 
 1. **Expert dump** (Kotlin Lookahead labels) → pack NPZ → **clone** into
-   `maskable_ppo_seed.zip` (supervised into the same policy class).
+   `maskable_ppo_seed.zip`. **BC path still join-shaped** — head-axis labels TODO
+   ([action-heads/BACKLOG.md](action-heads/BACKLOG.md)).
 2. Scenario / profile phases **fork** weights from the prior stage (never copy the
    expert seed onto shaped profiles).
 3. Architecture or gym-space changes **invalidate** SB3 zips and ONNX exports —
    re-clone / retrain / re-export. A pitch-CNN trunk change does **not** by itself
    bump `schemaVersion` (wire + Dict shapes unchanged); weights are still incompatible.
+   Schema **26** *did* bump: dropped packed `legalMoves` / Discrete-1024.
 
-ONNX: `export_onnx.py` mirrors extract → join → masked argmax (soft-mask omitted
-for product seats).
+ONNX today:
+
+| Schema | Status |
+|-------:|--------|
+| 15 | Factor-logit fork still seatable (`SCHEMA15_DELETE` when gone) |
+| 16–25 | Join-score — **refused** |
+| 26 | Multi-head export / seat — **TODO** |
 
 ---
 
@@ -302,48 +311,57 @@ not re-litigate them. Incident detail for stuck openings:
 
 | Attempt | Why it failed / was dropped |
 |---------|-----------------------------|
-| **Independent MultiDiscrete factor heads** (actor × kind × target × …) + remask / sequential conditioning | Heads could not express “best *complete* legal.” Remask only filtered illegals; it never scored whole moves. Schema 16 → join-score each legal row. Schema 15 ONNX fork only. |
+| **Independent MultiDiscrete factor heads** (actor as one space, dest as another, …) + remask | **Failed:** samples factors, not whole moves — illegal / meaningless actor×dest combos. Schema 16 → join-score. Schema 15 ONNX only. **Schema 26 overnight revived this** (shared additive `nvec`) — replace with per-head **cross-product** move spaces (inventory kept those products reasonable: H1=1650, …). |
+| **Join-score `Discrete(1024)` + evaluate-every-row cross-attn** | Shipped schema 16–25; deleted in 26. Typed heads + resolve keys replace row-index-as-action. Do not revive without an explicit ask. |
+| **Additive “head size” (`10+165=175`)** | Confused gym `nvec` sum with complete-move **product** (`10×165=1650`). Doc bug; corrected in HEADS. |
 | **Hard-removing distractors** from the legal set (train on preferred-only menus) | Broke transfer: eval / live still see the full menu; the net never practiced ranking among junk. Soft-mask tilts sampling instead. |
-| **Soft-mask as a grade** (“preferred = correct / pays”) | Soft-mask only raises try rate. Same bias on pickup *and* empty-EZ leaves their relative softmax order unchanged; only reward separates them. Treating bias as label confuses exposure with grade. |
+| **Soft-mask as a grade** (“preferred = correct / pays”) | Soft-mask only raises try rate. Same bias on pickup *and* empty-EZ leaves their relative softmax order unchanged; only reward separates them. |
 | **Equal soft-mask on LBR pickup and every empty-EZ** | Same +2.5 on both → TD_RUN endzone prior stays hot; train US rate stayed ~6%. Empty-EZ soft-mask is probabilistic exposure now, not a second “correct” flag. |
-| **Naive flat MultiDiscrete catalog** of all factor combos | Softmax over ~millions of pad products; not the live action space. Live gym is `Discrete(MAX_LEGAL_MOVES)` over this step’s packed rows. |
+| **Naive flat MultiDiscrete catalog** of all factor combos | Softmax over ~millions of pad products; never the live action space. |
 
 ### Board ↔ move representation
 
 | Attempt | Why it failed / was dropped |
 |---------|-----------------------------|
-| **GAP-only / endpoint-only as the policy’s board view** | **Rejected** — throws away the map before the move can inspect it. Value may still GAP for SB3 `features_dim`. |
-| **Flatten join’s fat first Linear (~11.6M)** | **Superseded** by move→board cross-attn (full 165-token grid still addressable; scorer ~0.84M). Kept as the cautionary cost of “concat every square.” |
-| **Stock SB3 `action_net`: Linear(latent → n_actions)** | Fixed catalog index ≠ “score this step’s legal menu.” Custom `row_scorer` over board‖row. |
+| **GAP-only as the policy’s *only* board binding for dest** | Dest is a **free axis** (H1 / H1e / H8), not “gathered from a vibe.” GAP is the **value** trunk / shared features — fine. Do not pretend GAP replaces dest. |
+| **Flatten join’s fat first Linear (~11.6M)** then **cross-attn join** | Join path deleted with schema 26. Cautionary: evaluate-every-row board×move is expensive; revive only as a named redesign (sidecar / candidate attn). |
+| **Stock SB3 `action_net` over a fixed Discrete catalog index** | Wrong unit of choice for “this step’s legal menu.” Multi-head resolves axes → live row instead. |
 | **Stock `net_arch = [64, 64]` on pi/vf** | Crushed the 512-d value trunk into a tiny MLP. Empty `pi`/`vf` lists keep features intact. |
-| **Cell menu-summary affordances** (TD / claim / pickup / reach bbox on every player cell) | Choice-level facts jammed onto *player* squares; join had to re-bind cell flag ↔ dest. Dropped schema 25 — prefer per-row bits when measured necessary. |
-| **Missing row facts the join cannot recover** (e.g. claim certainty, `BallEncounter.PICK_UP`, per-row TD) | Not “worked then failed” — known holes. Board channels alone do not name *which menu row* claims/scores/picks up. Candidates in the tables above. |
+| **Cell menu-summary affordances** (TD / claim / pickup / reach bbox on every player cell) | Choice-level facts jammed onto *player* squares. Dropped schema 25 — prefer per-row **sidecar** bits when measured necessary. |
+| **Padded legal menu in gym Dict** (`MAX_LEGAL_MOVES` × factors) | Join-era fixed-shape for SB3 replay + Discrete index. Dropped in 26; action is MultiDiscrete directly. Revisit fixed-shape needs when redesigning action space. |
 
 ### Learning signal / PPO knobs
 
 | Attempt | Why it failed / was dropped |
 |---------|-----------------------------|
 | **Stock LR `3e-4`** | Opening policy mass stayed flat on drills. Raised to `1e-3` (create + resume re-apply). |
-| **`ent_coef = 0`** | Large Discrete peaked immediately; keep a small entropy bonus (`0.005`). |
+| **`ent_coef = 0`** | Large discrete spaces peaked immediately; keep a small entropy bonus (`0.005`). |
 | **VecNormalize reward on sparse drills** | Compressed TD `+4.75` / THEM `−0.5` into mush; openings stayed advantage-neutral. Scenario path keeps rewards hearable; full-game still normalizes for long episodes. |
 | **“Just turn normalize off and openings will learn”** | Raw-scenario overnight (~27 cycles): LBR stayed d0, eval `E[p]` ~0.015, ranks stuck. Scale was not the missing representation/bind fix. See debug doc. |
 | **Assuming GAE automatically credits the opening** after a two-step pickup→TD | Loud advantage landed on the *scoring* step; openings often ~neutral even when env paid correctly. Credit assignment ≠ “big terminal exists.” |
 | **Assuming fail-window `−0.5` punishes the empty-EZ click** | Terminal loss is on window close, not on the bad opening submit. Soft-mask empty-EZ + delayed −0.5 ≠ “this opening is labeled bad.” |
 | **“Ball isn’t in the obs” as the LBR root cause** | `hasBall` / `distToBall` (and earlier affordances) were packed and tested. Stuck openings tracked learning signal / endzone prior, not a missing ball channel. |
 | **Cloning Lookahead as the RL reward** | Out for v1 — BC seed is imitation; PPO grades harness rewards (`DESIGN.md`). |
-| **Flatten pitch `(C,H,W)` hygiene (AI2.23) while keeping this Conv trunk** | Parked — conflicts with the spatial CNN + flatten-join design. |
+| **Flatten pitch `(C,H,W)` hygiene (AI2.23) while keeping this Conv trunk** | Parked — conflicts with the spatial CNN design. |
 
 ### Still true (do not “fix” by undoing)
 
 - Soft-mask = exposure; reward = grade.
-- Policy join must stay **board×move useful** — live default is cross-attn over the full map + full row pack; value GAP is separate. No silent worthless summary.
 - Full legal menus at train and eval; prefer soft tilt over hard curation.
-- Openings stuck on drills are still primarily a **learning-signal / prior** story ([`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md)), not proof that the pitch was erased before the join.
+- Dest is the board key; challenge axis is **type**, not slot.
+- Openings stuck on drills are still primarily a **learning-signal / prior** story
+  ([`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md)), not proof that the pitch CNN
+  must return as a join-score scorer.
+- Shared MultiDiscrete remask is **temporary** — do not double down on “tower reuse”
+  as if it were the product head design.
 
 ---
 
-## Next ablation
+## Next
 
-**Path / lane features** (optional): intervening squares between source and
-target — not encoded as an explicit path tensor today (the flat map still
-contains every cell).
+1. Per-head **complete-move products** (kill shared concat `nvec` / factor margins).
+2. Remap soft-mask onto active head’s move logits.
+3. Pick-one rule (then optional disambig); move sidecars; TT actor decision.
+4. Multi-head ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
+
+Living checklist: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).

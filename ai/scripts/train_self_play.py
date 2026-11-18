@@ -162,7 +162,7 @@ from gridiron_ai.train.api.scenarios import refresh_catalog, require_catalog, re
 from gridiron_ai.train.persistence.scenario_focus import clear_focus, path_for_focus, write_focus
 from gridiron_ai.debug.ppo_update_evidence import PpoUpdateEvidenceCallback
 from gridiron_ai.train.tb_callback import GridironMetricsCallback, PeriodicFinalSaveCallback
-from gridiron_ai.model.legal_row_policy import LegalRowActorCriticPolicy, maskable_ppo_policy_kwargs
+from gridiron_ai.model.multi_head_policy import MultiHeadActorCriticPolicy, maskable_ppo_policy_kwargs
 from gridiron_ai.train.training_phases import (
     EVAL_PHASE_CHOICES,
     PhaseName,
@@ -2198,7 +2198,7 @@ def _write_fresh_scenario_a_zip(
     """Random-init MaskablePPO at ``dest_stem`` (scenario_a from-scratch; leaves expert seed alone)."""
     dest_stem.parent.mkdir(parents=True, exist_ok=True)
     model = MaskablePPO(
-        LegalRowActorCriticPolicy,
+        MultiHeadActorCriticPolicy,
         bootstrap,
         learning_rate=_DEFAULT_LEARNING_RATE,
         n_steps=DEFAULT_N_STEPS,

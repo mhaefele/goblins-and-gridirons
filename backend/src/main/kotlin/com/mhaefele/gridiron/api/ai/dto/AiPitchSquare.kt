@@ -1,11 +1,11 @@
 package com.mhaefele.gridiron.api.ai.dto
 
 /**
- * Perspective-relative **0-based** playable pitch square for packed legal-row columns.
+ * Perspective-relative **0-based** playable pitch square for AI head resolve keys.
  *
  * Distinct from rulebook [com.mhaefele.gridiron.shared.Coordinate] (`1..W` / `1..H` playable).
  * Harness [com.mhaefele.gridiron.api.dto.response.LegalAction] keeps absolute coords;
- * [AiObsLayout.toPerspectivePitchXy0] is pack-private.
+ * [AiObsLayout.toPerspectivePitchXy0] maps for the AI view.
  */
 data class AiPitchSquare(val x: Int, val y: Int) {
     init {

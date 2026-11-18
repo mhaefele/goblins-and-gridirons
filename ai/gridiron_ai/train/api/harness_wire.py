@@ -141,10 +141,26 @@ class LegalActionDict(TypedDict):
     potentialChallengeClaims: NotRequired[list[PotentialChallengeClaimDict]]
 
 
-class AiLegalChoiceDict(TypedDict):
-    """Kotlin ``AiLegalChoiceDto`` — action is engine LegalAction JSON."""
+class AiPitchSquareDict(TypedDict):
+    """Kotlin ``AiPitchSquare`` — perspective 0-based pitch coords."""
+
+    x: int
+    y: int
+
+
+class AiLegalChoiceDict(TypedDict, total=False):
+    """Kotlin ``AiLegalChoiceDto`` — typed LegalAction + multi-head resolve keys."""
 
     action: LegalActionDict
+    policyHead: str
+    atomicAction: str
+    actorIndex: int | None
+    dest: AiPitchSquareDict | None
+    escape: bool | None
+    challengeType: int | None
+    binaryChoice: int | None
+    faceOrderIndex: int | None
+    playBonusIndex: int | None
     passingLegal: bool
     softMaskLegal: bool
 
@@ -172,7 +188,6 @@ class PackedStepDict(TypedDict):
 
     schemaVersion: int
     obs: list[float]
-    legalMoves: list[list[int]]
     rewards: HarnessRewardSnapshotDict
     legalRows: list[AiLegalChoiceDict]
     actingSeat: TeamSide

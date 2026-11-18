@@ -14,7 +14,6 @@ import requests
 
 from gridiron_ai.model.constants import (
     BENCH_SLOTS,
-    FACTORS_PER_LEGAL_MOVE,
     OBSERVATION_VECTOR_LENGTH,
     PLAY_HEIGHT,
     PLAY_WIDTH,
@@ -70,6 +69,8 @@ _HARNESS_META_KEYS = (
 
 _HARNESS_LEGAL_ROW_KEYS = (
     "action",
+    "policyHead",
+    "atomicAction",
     "softMaskLegal",
     "passingLegal",
 )
@@ -371,7 +372,6 @@ def flatten_packed_step(step: PackedStepDict) -> PackedStepDict:
     return {
         "schemaVersion": step["schemaVersion"],
         "obs": step["obs"],
-        "legalMoves": step["legalMoves"],
         "rewards": step["rewards"],
         "legalRows": step["legalRows"],
         **{key: step[key] for key in _HARNESS_META_KEYS},
@@ -401,12 +401,12 @@ def _assert_packed_submit(result: PackedSubmitDict) -> None:
         _assert_harness_rewards(after, label="Packed submit afterSubmitRewards")
     _assert_packed_step(result["next"], label="Packed submit next")
     next_ended = _is_episode_ended_state(result["next"])
-    row_count = len(result["next"]["legalMoves"])
+    row_count = len(result["next"]["legalRows"])
     if next_ended:
         if row_count != 0:
-            raise GridironApiError("Packed submit terminal post-action requires empty legalMoves")
+            raise GridironApiError("Packed submit terminal post-action requires empty legalRows")
     elif row_count == 0:
-        raise GridironApiError("Packed submit continuing requires non-empty legalMoves")
+        raise GridironApiError("Packed submit continuing requires non-empty legalRows")
 
 
 def _assert_packed_harness_legal_rows(
@@ -481,7 +481,6 @@ def _assert_packed_step(step: PackedStepDict, *, label: str = "Packed step") -> 
             f"{label} schemaVersion={step['schemaVersion']} (harness expects {SCHEMA_VERSION})"
         )
     _require_key(step, "obs", label=label)
-    _require_key(step, "legalMoves", label=label)
     for key in _HARNESS_META_KEYS:
         _require_key(step, key, label=label)
     _require_bool(step, "trainingEpisodeEnded", label=label)
@@ -497,21 +496,20 @@ def _assert_packed_step(step: PackedStepDict, *, label: str = "Packed step") -> 
         raise GridironApiError(f"{label} obs must be a JSON array")
     if len(obs) != OBSERVATION_VECTOR_LENGTH:
         raise GridironApiError(f"{label} obs length {len(obs)} != {OBSERVATION_VECTOR_LENGTH}")
-    moves = step["legalMoves"]
-    if not isinstance(moves, list):
-        raise GridironApiError(f"{label} legalMoves must be a JSON array")
-    for index, row in enumerate(moves):
-        if not isinstance(row, list):
-            raise GridironApiError(f"{label} legalMoves[{index}] must be a JSON array")
-        if len(row) != FACTORS_PER_LEGAL_MOVE:
-            raise GridironApiError(
-                f"{label} legalMoves[{index}] width {len(row)} != {FACTORS_PER_LEGAL_MOVE}"
-            )
     _require_key(step, "legalRows", label=label)
-    row_count = len(moves)
-    _assert_packed_harness_legal_rows(step["legalRows"], label=label, expected_rows=row_count)
+    rows = step["legalRows"]
+    if not isinstance(rows, list):
+        raise GridironApiError(f"{label} legalRows must be a JSON array")
+    row_count = len(rows)
+    _assert_packed_harness_legal_rows(rows, label=label, expected_rows=row_count)
     ended = _is_episode_ended_state(step)
     if ended and row_count != 0:
-        raise GridironApiError(f"{label} terminal but legalMoves length {row_count} != 0")
+        raise GridironApiError(f"{label} terminal but legalRows length {row_count} != 0")
     if not ended and row_count == 0:
-        raise GridironApiError(f"{label} live decision has empty legalMoves")
+        raise GridironApiError(f"{label} live decision has empty legalRows")
+    if not ended and rows:
+        head = rows[0].get("policyHead")
+        if not head:
+            raise GridironApiError(f"{label} legalRows[0] missing policyHead")
+        if any(row.get("policyHead") != head for row in rows):
+            raise GridironApiError(f"{label} legalRows mix policyHead values")

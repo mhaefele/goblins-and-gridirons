@@ -73,8 +73,11 @@ object AiObsLayout {
      * Legal-row pack reordered (same 15 cols): kind → source square (aBall, srcXY, actor) →
      * dest (tBall, tgtXY) → block/throw → cards/faces — rhymes with cell hasBall/pitch/playerIndex
      * then blockDice/throwStat (folded before dump used 25).
+     * v26: multi-head policy — drop packed `legalMoves` int matrix / join-score Discrete(1024).
+     * Harness `legalRows` carry [AiPolicyHead] + typed resolve keys; kind vocab = [AtomicAction]
+     * (18). Soft-mask stays on rows (train sampling). ONNX / expert clone need re-export.
      */
-    const val SCHEMA_VERSION = 25
+    const val SCHEMA_VERSION = 26
 
     const val PLAY_WIDTH = 11
     const val PLAY_HEIGHT = 15
@@ -98,75 +101,17 @@ object AiObsLayout {
     /** Pack width: kind + d6 + [MAX_HELD_BLOCK_FACES] face slots. */
     const val HELD_CHECK_FIELD_COUNT = 1 + 1 + MAX_HELD_BLOCK_FACES
 
-    /**
-     * Packed legal-row width (15): kind, actorHasBall, sourceX/Y, actor, targetHasBall, targetX/Y,
-     * blockDiceCount, throwSuccessChancePercent, challengeSlot, attachedBonus, face0..2.
-     * Source block rhymes with cell hasBall → pitch → playerIndex. Absent axes → [SENTINEL]
-     * (not MultiDiscrete heads — join-score embeds like board).
-     */
-    const val ACTION_FACTOR_COUNT = 15
-
     const val ACTIVE_CHALLENGE_SLOTS = 3
-    /** [com.mhaefele.gridiron.model.catalog.BonusPlay.entries] — hand + legal-row bonus column. */
+    /** [com.mhaefele.gridiron.model.catalog.BonusPlay.entries] — hand emb vocab. */
     const val BONUS_PLAY_COUNT = 20
-    /** Boolean pack vocab (`0`/`1`) — same codes as [AiObsEncoding] `Boolean.toObsCode()`. */
-    val BOOL_PACK_WIDTH: Int = 2
-    /** Throw P(success)×100 on the wire (`0` = non-throw; `1..100` = chance). Not SENTINEL. */
-    val THROW_SUCCESS_CHANCE_PACK_WIDTH: Int = 101
-    /** Live block dice (`1..3`); absent → [SENTINEL]. */
-    val BLOCK_DICE_COUNT_PACK_WIDTH: Int = 3
-
-    /** Live actor codes `1..MAX`; absent → [SENTINEL] — emb pad row is separate. */
-    val ACTOR_PACK_WIDTH: Int = MAX_PLAYERS_PER_TEAM
-    /** [AiLegalKind.entries] — packed as ordinal on each legal row. */
-    val KIND_PACK_WIDTH: Int = AiLegalKind.entries.size
-    /** Live 0-based pitch x/y (`0..W-1` / `0..H-1`); absent → [SENTINEL]. */
-    val PITCH_X_PACK_WIDTH: Int = PLAY_WIDTH
-    val PITCH_Y_PACK_WIDTH: Int = PLAY_HEIGHT
-    /** Live challenge slots `0..ACTIVE_CHALLENGE_SLOTS-1`; absent → [SENTINEL]. */
-    val CHALLENGE_SLOT_PACK_WIDTH: Int = ACTIVE_CHALLENGE_SLOTS
-    /** Live [BonusPlay.ordinal]s; absent → [SENTINEL]. */
-    val ATTACHED_BONUS_PACK_WIDTH: Int = BONUS_PLAY_COUNT
-    /** Live [BlockDieFace.ordinal]s; absent → [SENTINEL]. */
+    /** [com.mhaefele.gridiron.shared.AtomicAction.entries] — policy-facing verb on legal rows. */
+    val ATOMIC_ACTION_COUNT: Int = com.mhaefele.gridiron.shared.AtomicAction.entries.size
+    /** Live [BlockDieFace.ordinal]s on held-check obs. */
     val BLOCK_FACE_PACK_SIZE: Int = 5
-    /** Column live-value widths — must match `ai/gridiron_ai/constants.py` ACTION_FACTOR_WIDTHS. Not MultiDiscrete heads. */
-    val ACTION_FACTOR_WIDTHS: IntArray = intArrayOf(
-        KIND_PACK_WIDTH,
-        BOOL_PACK_WIDTH, PITCH_X_PACK_WIDTH, PITCH_Y_PACK_WIDTH, ACTOR_PACK_WIDTH,
-        BOOL_PACK_WIDTH, PITCH_X_PACK_WIDTH, PITCH_Y_PACK_WIDTH,
-        BLOCK_DICE_COUNT_PACK_WIDTH, THROW_SUCCESS_CHANCE_PACK_WIDTH,
-        CHALLENGE_SLOT_PACK_WIDTH, ATTACHED_BONUS_PACK_WIDTH,
-        BLOCK_FACE_PACK_SIZE, BLOCK_FACE_PACK_SIZE, BLOCK_FACE_PACK_SIZE,
-    )
-    /** Pad width for the legal-row menu (Python ``MAX_LEGAL_MOVES``). */
-    const val MAX_LEGAL_MOVES = 1024
-    /** ONNX / policy output width — one score per padded legal-row slot. */
-    const val LEGAL_ROW_SCORE_WIDTH: Int = MAX_LEGAL_MOVES
-
-    /** Verb, then source square ≈ cell hasBall / pitch / playerIndex. */
-    const val FACTOR_KIND = 0
-    const val FACTOR_ACTOR_HAS_BALL = 1
-    const val FACTOR_SOURCE_X = 2
-    const val FACTOR_SOURCE_Y = 3
-    const val FACTOR_ACTOR = 4
-    /** Dest square ≈ cell hasBall / pitch. */
-    const val FACTOR_TARGET_HAS_BALL = 5
-    const val FACTOR_TARGET_X = 6
-    const val FACTOR_TARGET_Y = 7
-    /** Outcomes ≈ cell blockDice then throwStat order. */
-    const val FACTOR_BLOCK_DICE_COUNT = 8
-    const val FACTOR_THROW_SUCCESS_CHANCE = 9
-    /** Cards / specials. */
-    const val FACTOR_CHALLENGE_SLOT = 10
-    const val FACTOR_ATTACHED_BONUS = 11
-    const val FACTOR_FACE0 = 12
-    const val FACTOR_FACE1 = 13
-    const val FACTOR_FACE2 = 14
 
     /**
      * Mid-turn hand capacity for obs: end-of-turn trim keeps 3, Clean Sweep allows 3 claims in one
-     * turn → up to 6 before trim. Pad unused slots with null in obs. Play-bonus legal rows use
-     * [AiLegalKind], not a hand-slot factor.
+     * turn → up to 6 before trim. Pad unused slots with null in obs.
      */
     const val BONUS_HAND_SLOTS = 6
     /** Match scalars on [AiNestedObsDto] before challenges / deck / hand / heldCheck / cells. */

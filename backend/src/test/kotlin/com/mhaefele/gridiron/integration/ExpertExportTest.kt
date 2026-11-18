@@ -60,13 +60,11 @@ class ExpertExportTest : BaseApiTest() {
             val first = jsonMapper.readValue(lines.first(), ExpertStepRecord::class.java)
             assertThat(first.schemaVersion).isEqualTo(AiObsLayout.SCHEMA_VERSION)
             assertThat(first.policy.obs.values).hasSize(AiObsLayout.OBSERVATION_VECTOR_LENGTH)
-            assertThat(first.chosenFactors).hasSize(AiObsLayout.ACTION_FACTOR_COUNT)
+            assertThat(first.chosenLegalActionId.value).isNotBlank()
             assertThat(first.episodeFamily).isEqualTo(ExpertStepRecord.EPISODE_FAMILY_SCENARIO)
             assertThat(lines.first()).contains("\"episodeFamily\":\"scenario\"")
             assertThat(lines.first()).doesNotContain("softMaskLegal")
-            val chosenIndex = first.policy.legalMoves.indexOfFirst { it == first.chosenFactors }
-            assertThat(chosenIndex).isGreaterThanOrEqualTo(0)
-            assertThat(first.policy.legalMoves[chosenIndex]).isEqualTo(first.chosenFactors)
+            assertThat(lines.first()).doesNotContain("legalMoves")
         } finally {
             Files.deleteIfExists(out)
         }

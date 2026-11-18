@@ -38,9 +38,10 @@ Old flat module paths are gone — no pickle remaps for them. Re-clone / retrain
 | Obs packing / `schemaVersion` / cell layout | Kotlin `AiObsPacker`, `AiObsLayout`, `AiObsDto` | Re-encode eligibility or channel order in Python |
 | Gym Dict slice + spaces | `model/obs.py`, `model/constants.py` | Invent new obs facts client-side |
 | Feature extract (embed / pitch CNN / coords) | `model/features.py` — strategy in [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | Put legality into features |
-| Legal row pack / join-score action / soft-mask | Kotlin `AiLegalPacker` + `model/actions.py` / `model/legal_row_policy.py` | Hard-mask distractors; duplicate `expectedScenarioMove` in Python; factor MultiDiscrete remask; use packed ints for reward/business logic |
+| Multi-head action / masks / resolve / soft-mask flags | Kotlin `AiPolicyHeadAssigner` + `AiLegalChoiceMapper`; Python `model/heads.py` + `model/multi_head_policy.py` (+ `actions.py` resolve glue) | Revive join-score Discrete(1024); hard-mask distractors; treat shared `nvec` remask as product arch; use head axes for reward/business logic |
+| Policy architecture + learning-signal contract | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | Re-encode eligibility in features; silent board×move join |
 | Harness reward snapshot (`players` + status + `ballCoordinate`) | Kotlin `HarnessRewardSnapshotDto` / `AiGameStateMapper` | HxW cells; `hasBall` on every player; jam board facts onto legal rows |
-| Harness legal rows | Kotlin `AiLegalChoiceDto` (LegalAction + curriculum flags) | Actor / ball-carrier sidecars; scrape packed ints for reward |
+| Harness legal rows | Kotlin `AiLegalChoiceDto` (`LegalAction` + `AiPolicyHead` + resolve keys + curriculum flags) | Packed int-row encoding; scrape axes for reward |
 | HTTP create / step / submit / scenarios list | Kotlin `/api/ai/...` + `train/api/client.py` | Open `/events` from the harness |
 | Gym env (reset/step/reward call) | `train/api/env.py` | Own drill grading |
 | Harness wire TypedDicts / closed wire enums | `train/api/harness_wire.py` | Mirror scenario catalog membership |

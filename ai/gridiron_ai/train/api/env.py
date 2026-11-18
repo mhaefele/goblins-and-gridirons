@@ -4,9 +4,8 @@ Owner: Gymnasium reset/step/action_masks over ``GridironClient``; wires reward +
 episode metrics. Does **not** own packing (Kotlin), curriculum, or PPO loops.
 See ``ai/OWNERSHIP.md`` / ``DESIGN.md`` (seats).
 
-MaskablePPO callbacks: Dict obs; ``action_masks()`` enables ``0..legal_move_count-1``.
-Policy scores legal rows joined to the board (``LegalRowActorCriticPolicy``).
-Modes: ``computer`` / ``human``.
+MaskablePPO callbacks: Dict obs; ``action_masks()`` MultiDiscrete head axes from typed
+``legalRows``. Policy: ``MultiHeadActorCriticPolicy``. Modes: ``computer`` / ``human``.
 
 # DEVIATION: one POST /api/ai/.../submit per decision (reward frame + next obs).
 # forSeat tells the server this client plays one seat (policy_seat).
@@ -21,12 +20,8 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from gridiron_ai.model.actions import (
-    ResolvedAction,
-    legal_row_action_mask,
-    legal_row_action_n,
-    resolve_legal_row_index,
-)
+from gridiron_ai.model.actions import ResolvedAction, resolve_head_sample
+from gridiron_ai.model.heads import build_head_action_mask, head_action_space
 from gridiron_ai.train.api.client import GridironApiError, GridironClient, flatten_packed_submit, submit_rewards_after, submit_scoring, submit_terminal_meta
 from gridiron_ai.model.constants import SCHEMA_VERSION
 from gridiron_ai.debug.eval_debug import ScenarioEvalDebug, append_scenario_draw_log
@@ -153,7 +148,7 @@ class GridironEnv(gym.Env):
         self.verbose = verbose
 
         self.observation_space = dict_observation_space()
-        self.action_space = spaces.Discrete(legal_row_action_n())
+        self.action_space = head_action_space()
 
         self.match_id: str | None = None
         self._match_released = False
@@ -215,8 +210,8 @@ class GridironEnv(gym.Env):
             self._scenario_eval_debug = None
 
     def action_masks(self) -> np.ndarray:
-        """True for live legal-row indices this step (pad slots masked off)."""
-        return legal_row_action_mask(legal_move_count=len(self._legal_action_ids))
+        """Flat MultiDiscrete mask from typed harness legal rows (active head axes)."""
+        return build_head_action_mask(self._legal_rows)
 
     def reset(
         self, *, seed: int | None = None, options: dict[str, Any] | None = None
@@ -235,7 +230,7 @@ class GridironEnv(gym.Env):
         return self._build_observation(), self._get_match_metadata()
 
     def step(
-        self, chosen_row_index: np.ndarray | int
+        self, action: np.ndarray | list[int] | tuple[int, ...]
     ) -> tuple[dict[str, np.ndarray], float, bool, bool, dict[str, Any]]:
         self._ensure_match_is_active()
         self._pending_episode_summary = None
@@ -259,15 +254,14 @@ class GridironEnv(gym.Env):
                     f"episode_steps={self._episode_steps} scenario={self.scenario} "
                     f"opponent_mode={self.opponent_mode} policy_seat={self.policy_seat}"
                 )
-            resolved = resolve_legal_row_index(
-                chosen_row_index,
-                legal_moves=self._legal_moves,
-                legal_rows=self._legal_rows,
-            )
+            resolved = resolve_head_sample(action, legal_rows=self._legal_rows)
             self._action_stats.record(resolved.sampled_kind)
             self._action_stats.record_legal_count(len(self._legal_action_ids))
 
-            row_i = int(np.asarray(chosen_row_index, dtype=np.int64).reshape(-1)[0])
+            try:
+                row_i = self._legal_action_ids.index(resolved.legal_action_id)
+            except ValueError:
+                row_i = 0
             policy_obs = self._build_observation()
             # Train --verbose: freeze opening for PPO chosen-mass before→after (joined at episode end).
             if (
@@ -279,10 +273,11 @@ class GridironEnv(gym.Env):
                 from gridiron_ai.debug.eval_opening_diag import snapshot_opening_mispick
 
                 opening_rewards = self._harness_rewards(self._current_step_dto)
+                # TODO(multi-head debug): snapshot without packed legal_moves matrix.
                 self._episode_opening_snapshot = snapshot_opening_mispick(
                     rewards=opening_rewards,
                     policy_obs=policy_obs,
-                    legal_moves=np.asarray(self._legal_moves, dtype=np.int64),
+                    legal_moves=np.empty((0, 0), dtype=np.int64),
                     passing_legal=self._passing_legal,
                     soft_mask_legal=self._server_soft_mask_legal,
                     legal_row_meta=self._legal_row_meta,
@@ -347,12 +342,6 @@ class GridironEnv(gym.Env):
             self._match_released = True
 
     @property
-    def _legal_moves(self) -> list[list[int]]:
-        if self._current_step_dto is None:
-            return []
-        return list(self._current_step_dto["legalMoves"])
-
-    @property
     def _legal_rows(self) -> list[AiLegalChoiceDict]:
         if self._current_step_dto is None:
             return []
@@ -404,11 +393,7 @@ class GridironEnv(gym.Env):
 
     def _build_observation(self) -> dict[str, np.ndarray]:
         assert self._current_step_dto is not None
-        return slice_packed_step(
-            obs_flat=self._current_step_dto["obs"],
-            legal_moves=self._legal_moves,
-            soft_mask_legal=self._soft_mask_legal,
-        )
+        return slice_packed_step(obs_flat=self._current_step_dto["obs"])
 
     def _start_new_match_on_server(self, options: dict[str, Any]) -> None:
         self._release_match()
@@ -595,7 +580,7 @@ class GridironEnv(gym.Env):
                 step_reward=reward,
                 rewards_after=after_obs,
                 policy_obs=policy_obs,
-                legal_moves=self._legal_moves,
+                legal_moves=np.empty((0, 0), dtype=np.int64),
                 passing_legal=passing,
                 soft_mask_legal=self._server_soft_mask_legal,
                 legal_row_meta=self._legal_row_meta,
