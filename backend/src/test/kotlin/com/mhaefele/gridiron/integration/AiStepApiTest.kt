@@ -309,8 +309,7 @@ class AiStepApiTest : BaseApiTest() {
         val choice = step.harness.legalRows.first { it.action is LegalAction.ThrowTeammate &&(it.action as LegalAction.ThrowTeammate).playerId == thrown.player.id &&(it.action as LegalAction.ThrowTeammate).target.destination == Coordinate(5, 3) }
         val oneShot = choice.action as LegalAction.ThrowTeammate
 
-        // playerId = thrown (AI actor); throwerId spends the action budget.
-        // TODO(H1 TT actor): confirm actor axis stays thrown vs thrower.
+        // H1 actor = thrown; throwerId spends the action budget (PLAN settled).
         assertThat(oneShot.playerId).isEqualTo(thrown.player.id)
         assertThat(oneShot.throwerId).isEqualTo(thrower.player.id)
         assertThat(AiLegalActorDest.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)

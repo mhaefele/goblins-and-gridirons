@@ -17,7 +17,7 @@ Sibling docs: [`PLAN.md`](PLAN.md) (heads + product direction), [`atomic-actions
 | **TT ActionTypes + menus** | `THROW_TEAMMATE_SELECT` + `THROW_TEAMMATE`; human select→land; non-human one-shot on open RPA; `ThrowTeammate.playerId` = thrown, `throwerId` spends the action |
 | **Grant → Dance-Step menus** | Cut Off / Slip Away / Momentum / All-In → geometry + Decline (engine list shape done) |
 
-Head leftover (TT actor / pick-one): [`PLAN.md` Progress](PLAN.md#progress-settled-heads) / [`HEADS.md`](HEADS.md).
+TT actor + pick-one settled: [`PLAN.md` Progress](PLAN.md#progress-settled-heads) / [`HEADS.md`](HEADS.md).
 
 ---
 

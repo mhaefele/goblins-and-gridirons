@@ -81,12 +81,13 @@ Full overnight inventory: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
 
 | Path | Pitch after CNN `(N,128,15,11)` | Role |
 |------|--------------------------------|------|
-| **Value / shared features** | **GAP** → 128-d ‖ non-pitch → Linear → **512** | SB3 critic + MultiDiscrete action net input |
-| **Action** | *(no per-row join)* — stock MultiCategorical towers on the 512-d features | Mask from `legalRows`; resolve → id |
+| **Value** | **GAP** → 128-d ‖ non-pitch → Linear → **512** | Critic only (GAP OK here) |
+| **Action (plan — finish B)** | **Spatial features at move-named squares** → catalog logits | Mask `legalRows`; resolve → id |
+| **Action (live until B lands)** | GAP→512→Linear → Discrete(1870) | Half B — replace in the implement cut |
 
-There is **no** live board×move cross-attn. Reintroducing evaluate-every-row join or
-dest-conditioned attention is a **new named design**, not a silent default — see
-[`.cursor/rules/spatial-legal-join.mdc`](../.cursor/rules/spatial-legal-join.mdc).
+**Locked plan:** finish spatial B ([`PLAN`](action-heads/PLAN.md#spatial-cnn--finish-b-locked)).  
+**Do not** revive join-score `Discrete(MAX_LEGAL)` row scoring. First cut = **gather**
+(interim — Deferred **D0b**).
 
 ---
 
@@ -367,7 +368,7 @@ not re-litigate them. Incident detail for stuck openings:
 
 ## Next
 
-1. Stabilize named pick-one (S4b default); TT actor; ONNX/BC (sidecar shelved).
+1. Finish spatial B gather (D0b revisit later); expert dump + clone → catalog; schema15 stays.
 2. True per-head spaces / neural towers (bands are interim); H8 stays dest/coordinate 165.
 3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 

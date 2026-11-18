@@ -198,7 +198,7 @@ Revisit full merge/split — [`BACKLOG.md`](BACKLOG.md).
 
 | Head | Axes (product) | Size | Atoms | Bonus types | Still open |
 |------|----------------|-----:|------:|------------:|------------|
-| **H1** | actor **10** × dest **165** | **1650** | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | per-head Discrete(1650); **TT actor**; **pick-one default** (model sees no collisions); disambig/widen low-pri |
+| **H1** | actor **10** × dest **165** | **1650** | **10** — Run, Mark, Sidestep, Throw, ThrowTeammateSelect, ThrowTeammate, Block, Foul, StandUp, Reserves | **5\*** — Sprint, Weave, Press, Ice Cold, Hail Mary | per-head Discrete(1650); **TT actor = thrown**; **pick-one default**; disambig/widen low-pri |
 | **H1e** | actor **10** × dest **165** × escape **2** | **3300** | **7** — Run, Mark, Sidestep, Block, Throw, StandUp, Decline | **4\*\*** — Cut Off, Slip Away, Momentum, All-In | mask kills escape×geometry nonsense |
 | **H2 Claim** | challenge type **15** | **15** | **1** — ClaimChallenge | **0** | type axis; slot at resolve |
 | **H3 Replace** | challenge type **15** | **15** | **1** — ReplaceChallenge | **0** | same type width as H2; own menu |
@@ -223,7 +223,9 @@ tradeoffs live in [`BACKLOG.md` S4](BACKLOG.md#s4-h1--h1e--actordest--escape-ato
 **joint** catalog over a sequential kind/bonus head. Revisit when H1 lands or if pick-one
 collisions prove too lossy.
 
-**H1 / TT actor (decide before implement):** Wire + pack already key one-shot `throwTeammate` on the **thrown** teammate (`playerId` / FACTOR_ACTOR). Action budget still uses **`throwerId`**. H1’s actor axis must pick one story: mask/resolve as **thrown** (aligns with pack; TT rarely shares `(actor, dest)` with the thrower’s run/mark) **or** as **thrower** (matches who spends the action; restores TT↔run/mark collision groups). Prefer thrown unless pick-one / coach UX needs thrower.
+**H1 / TT actor — settled:** one-shot `throwTeammate` H1 actor = **thrown** (`playerId`);
+`throwerId` still spends the action budget. Matches pack / `AiLegalActorDest`. Keeps TT out of
+the thrower’s Run/Mark collision soup under pick-one.
 
 **Not settled yet:** route-vs-pending only (optional) — see [`HEADS.md` Not yet assigned](HEADS.md#not-yet-assigned). AI coach menus are otherwise stamped H1–H8 + H1e.
 
@@ -250,7 +252,8 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 | **H1 Discrete(1650)** / H1e **3300** | Action-head matmul + mask over thousands of logits every step (vs join’s 1024 or overnight’s 214) | Still cheaper than **99k** atom×bonus; specialist heads are tiny when live |
 | **Head swap / fixed-shape vec-env** | Subproc rollouts want a fixed action space; naive per-head Discrete widths fight that | BACKLOG A — need an explicit fixed-shape story before train scale-up |
 | **Sidecar attend over live rows** | If every step gathers meta for all legal rows (or pad-N), feature cost can dominate the Discrete head | Prefer small dense row table; value-on-chosen-only is cheaper (open knob) |
-| **Empty `net_arch` `{pi:[], vf:[]}`** | Logits straight from trunk — fine for small heads, weak capacity for 1650-way choice | BACKLOG D — restore stock MLPs or justify |
+| **Empty `net_arch` `{pi:[], vf:[]}`** | Logits straight from trunk — may be weak for 1870-way choice | **Deferred D0** — keep; reopen on capacity signals ([BACKLOG](BACKLOG.md#d0-empty-net_arch-pivf--top-of-deferred)) |
+| **CNN then GAP only for policy** | Spatial map built then discarded; dest left to vibe | **Superseded** — [finish B](#spatial-cnn--finish-b-locked) |
 | **Widening atom/bonus later** | ×6–×60 logits; mask sparsity ↑; sample/entropy noisier | Stay at 1650 until pick-one is proven insufficient ([BACKLOG S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
 
 **Speed upside vs join-score:** no evaluate-every-row board×move cross-attn; CNN+GAP once per obs. That was the expensive path.
@@ -261,7 +264,7 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 |--------------|--------------------------------|----------------------------|
 | **Assemble-a-move fuzz** (illegal actor×dest, kind after dest, …) | Returns if we sample **independent** factor margins or chain dest→kind→bonus heads | Joint product + hard mask; one index = one complete move |
 | **Pick-one silence** | ~**2.6%** steps hide a twin; model never sees the collision ([S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)) | **Accepted default**; reopen disambig / widen only if eval shows the floor ([S4](BACKLOG.md#s4-h1--h1e--actordest--escape-atom--bonus-on-sidecar--pick-one)) |
-| **Dest under-specified without join** | Policy must pick dest from trunk features alone (GAP is not a dest substitute) | Dest is *in* the product (H1/H1e/H8); soft-mask can force look-ats; watch opening mispicks |
+| **Dest under-specified without spatial bind** | GAP-only policy leaves dest to vibe | **Finish B** — policy reads CNN map at move squares; GAP = value ([below](#spatial-cnn--finish-b-locked)) |
 | **Bonus as emit vs read** | Turning full `BonusPlay` into an axis invites inventing spends | Sidecar-first; menu-local bonus width only if revisited |
 | **Soft-mask confused with reward** | Fail soft-masks look like “preferred” if misread | Bias is sampling tilt only; keep ≠ reward (BACKLOG C) |
 | **Wrong / empty menu assigner** | RPA fallback hides bugs; model trains on the wrong catalog | Hard error on empty menu (BACKLOG A) |
@@ -279,7 +282,28 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 
 ### Verdict (for implementers)
 
-Ship **per-head joint products at actor×dest (+ escape)** first. That buys the anti-fuzz win without the 99k blow-up. Treat atom/bonus-on-the-move and learned disambig as **measured revisits** when pick-one or twin-blindness shows up in eval — not as part of the first catalog cut. Keep speed wins by not reviving join-score attention and by resolving the vec-env fixed-shape story before overnight runs.
+Ship **per-head joint products at actor×dest (+ escape)** first. That buys the anti-fuzz win without the 99k blow-up. Treat atom/bonus-on-the-move and learned disambig as **measured revisits** when pick-one or twin-blindness shows up in eval — not as part of the first catalog cut. **Finish spatial B** (CNN map → policy at named squares; GAP for value) — not long-term GAP→flat Discrete. Do **not** revive join-score `Discrete(MAX_LEGAL)` row scoring.
+
+### Spatial CNN — finish B (**locked**)
+
+Half-built today: CNN → map → **GAP** → 512 → Linear → catalog. That is stock “board embedding,” not spatial action binding.
+
+**Plan:** finish **Default B** — spatial actions use spatial features.
+
+```
+pitch → CNN → map (C,H,W)
+              ├─ value: GAP(map) ‖ non_pitch → critic
+              └─ policy: features at squares the catalog move names → logits
+```
+
+| Locked | Interim / revisit |
+|--------|-------------------|
+| CNN map feeds **policy**; GAP = **value** only | |
+| Dest stays a Discrete axis (not “inferred from GAP”) | |
+| No join-score anonymous row Discrete | |
+| **First implement = gather-at-dest (+ actor)** on geometry heads | **D0b** — disliked; top Deferred revisit → plane / named attn later |
+
+Not: drop CNN to save GAP. Not: padded legal-row sidecar. See BACKLOG **D0b** + `spatial-legal-join.mdc`.
 
 ---
 
@@ -298,7 +322,7 @@ Ship **per-head joint products at actor×dest (+ escape)** first. That buys the 
 | Status | Work |
 |--------|------|
 | **Landed (engine / wire)** | `AtomicAction`; Decline unify; reroll no boolean; TT ActionTypes + one-shot; `ThrowTeammate.playerId` = thrown / `throwerId` tally; QR→`throw`; grant→Dance-Step menus — [`action-type-menu.md`](action-type-menu.md) |
-| **Heads leftover** | H1 TT-actor + pick-one → Progress table / [`HEADS.md`](HEADS.md) |
+| **Heads leftover** | (TT actor + pick-one settled — Progress / [`HEADS.md`](HEADS.md)) |
 | **Human / GUI leftover** | Offer cue + stop kind-sniff; cancel-TT once undo — [`action-type-menu.md` § Human / GUI](action-type-menu.md#human--gui-not-heads) (not head work) |
 
 ### Multi-head rewrite (after / with the above)
@@ -398,10 +422,18 @@ are better *shapes* when we reopen; not building either now.
 | 1 | Gym Dict (in obs) | Shelved with the rest — not a build commit |
 | 2–7 | Pad / index / coverage / F / who reads | **Shelved** — reopen only with a named design (catalog-sparse features, chosen-only, board affordances, or S4 widen) |
 | 8–9 | Atom/bonus off Discrete; no disambig (S4b) | **Still settled** for the gym product — independent of sidecar |
-| 10–11 | ONNX same shape; schema bump when ready | ONNX/BC still Must without sidecar; schema bump still parked until you say so |
+| 10–11 | ONNX / schema bump | See ONNX truths below; schema bump still parked until you say so |
 
 Historical options table (for reopen): pad ≠ `GYM_CATALOG_N`; expert menu sizes from
 `output/expert/lookahead.npz` (schema 23): p50≈113, p95≈326, max≈835.
+
+### ONNX / expert / clone — settled truths
+
+1. Schema **15** opponent keeps working until further notice.
+2. Schema **26** product ONNX seat is **not** required yet; when it lands, expect to
+   **delete** schema15 (not dual-seat forever).
+3. Expert dump + clone **must** be updated to the live catalog schema (implement with the
+   post-decision cut — not an optional fork).
 
 ---
 

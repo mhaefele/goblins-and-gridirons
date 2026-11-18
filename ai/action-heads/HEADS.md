@@ -119,7 +119,8 @@ collisions (one catalog cell → one id). Rule: no bonus → Mark over Run → l
 ([`BACKLOG` S4b](BACKLOG.md#s4b-pick-one--model-sees-no-collisions)). Covers these four
 signatures today. Disambig / widen atom·bonus = low-priority reopen if that floor hurts.
 
-**One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus) + playerId=thrown landed):** pack actor/source = thrown teammate. Whether H1’s **actor** axis is that same id or `throwerId` is still open — see [`PLAN.md` Progress](PLAN.md#progress-settled-heads). Re-check collision dumps after that choice; the four Run/Mark/bonus signatures above are unchanged either way.
+**One-shot TT ([AI2.35](../BACKLOG.md#ai235--throw-teammate-actiontypes--consumer-menus)):** H1 actor =
+**thrown** (`playerId`); `throwerId` spends the action. Settled in [`PLAN.md` Progress](PLAN.md#progress-settled-heads).
 
 **Wording (abilities vs bonus cards):**
 

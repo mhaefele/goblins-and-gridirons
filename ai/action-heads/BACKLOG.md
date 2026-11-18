@@ -60,7 +60,7 @@ fixed **or** accepted with one line here.
 - H4≠H5 kept; H4 width-3 co-list hack **accepted for now** — [PLAN #6](PLAN.md#decisions--single-discrete--mask). Reopen only with explicit ask.
 - **Decline per menu family** (not one global Decline index) — [PLAN #7](PLAN.md#decisions--single-discrete--mask).
 - [x] Route vs assigner-only — `policyHead` is a peer of `legalRows` on the harness step.
-- [ ] Empty-menu assigner → `REGULAR_PLAYER_ACTION` fallback — make hard error if it fires.
+- [ ] Empty-menu assigner → **hard error** (no `REGULAR_PLAYER_ACTION` fallback) — default R2; revisit D0c.
 - [ ] Assigner priority order documented + tested for new co-lists.
 - Multi-head spaces / towers → [Deferred](#deferred--wont-do-for-now--multi-head).
 
@@ -68,36 +68,39 @@ fixed **or** accepted with one line here.
 
 - [x] **Pick-one in Kotlin AI API** — [`AiCatalogPickOne`](../../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiCatalogPickOne.kt)
   (no bonus → Mark over Run → lower `BonusPlay.ordinal`). [S4b](#s4b-pick-one--model-sees-no-collisions).
-- [ ] **Disambig / tie-break head** (optional, **low priority**) — only if pick-one’s
-  ~2.6% silent loses hurt eval. Explicit ask. PLAN sidecar #9.
-- [ ] H1 TT actor: thrown vs thrower (`AiLegalChoiceDto` TODO).
-- [ ] Re-run actor×dest collision dumps after TT decision.
-- [ ] H1e escape×geometry illegal cells — only OK under a real product mask.
-- [ ] Binary encoding H4 vs H5 differs (0=keep vs 0=DoOver) — document in HEADS when implementing.
+- [x] **Disambig / tie-break head** — **no** for now (R3 / S4b); reopen only if ~2.6% floor hurts (D0c).
+- [x] H1 TT actor = **thrown** (`playerId`); `throwerId` = budget only.
+- [ ] Re-run actor×dest collision dumps (optional sanity after TT lock).
+- [x] H1e escape×geometry illegal cells — **OK under product mask** (R4); revisit D0c if mask lies.
+- [ ] Binary H4 vs H5 (0=keep vs 0=DoOver) — **keep + document in HEADS** (R5); revisit unify D0c.
 
 ### Soft-mask / curriculum (join-era carry)
 
 - [x] Remap `softMaskLegal` → catalog **move** logit bias (`build_catalog_soft_mask` → obs → policy).
 - [x] `policy.soft_mask_strength` + env `soft_mask_bias` wire the bias path (EVAL zeros channel).
-- [ ] **Spidey-sense:** soft-mask is “add bias to flagged catalog logits,” but SB3’s
-      `_get_action_dist_from_latent` never gets `obs`, so we stash Dict obs across
-      `extract_features` / `get_distribution` (`multi_head_policy.py`). Revisit if we
-      grow a custom distribution path, drop the obs channel, or SB3 gains an obs-aware
-      logit hook — today’s glue is correct but smells like the framework fighting a
-      one-line job.
-- [ ] Opening soft-mask exposure design (LBR empty-EZ distractors) — still valid under move catalogs?
+- [x] Soft-mask obs stash glue — **accept for now** (R8); revisit D0c / prior spidey TODO.
+- [x] LBR empty-EZ soft-mask distractors — **defer** (`BAD_SOFT_MASK_COUNT = 0` stays). Catalog bias
+      path is live; do not retune exposure until catalog train has a pulse.
+- [ ] **Follow-up (post-catalog pulse):** undo / revisit the pile of LBR “make pickup work” knobs
+      (empty-EZ soft-mask count, focus-until gates, d0–d1 one-shot end, baseline-vs-shaped slap,
+      related curriculum hedges in `PPO_LEARNING_DEBUG` / `LooseBallRunTrainingScenario`) — many were
+      join-era experiments; strip or re-justify once the new action space is the variable.
 - Soft-mask ≠ reward / `passingLegal` grades — **keep** unless changing curriculum (listed under Accept).
 
 ### Policy / features cleanup
 
-- [ ] Empty `net_arch` `{pi:[], vf:[]}` — restore stock MLPs or keep with reason.
-- [ ] Pitch CNN + GAP without join — lighter trunk? or keep with reason.
-- [ ] `share_features_extractor=True` required — keep or split with reason.
-- [ ] Board×move attention — **only** as new named design (not silent join revival).
+- Empty `net_arch` — **deferred (top of Deferred)**; keep `{pi:[], vf:[]}` until reopen signals fire.
+- [x] **Spatial trunk plan = finish B** — CNN map feeds **policy** at move-named squares;
+      GAP for **value** only. Not “lighten/drop CNN.” Not long-term GAP→512→Discrete.
+      ([PLAN](PLAN.md#spatial-cnn--finish-b-locked) · rule `spatial-legal-join.mdc`).
+- [x] **B variant for first implement = gather-at-dest (+ actor)** on geometry heads;
+      non-geometry keep a thin non-spatial path. **Disliked** — see Deferred **D0b**.
+- [ ] Implement B gather (after remaining decisions).
+- [x] `share_features_extractor=True` — **keep** (R1); split = D0c revisit.
 - [ ] Delete `LegalRowActorCriticPolicy` alias.
 - [ ] Delete `legal_row_policy.py` shim module (re-export only).
 - [ ] Rename package/docs “multi-head” → “per-menu catalog” where it misleads (assemble-a-move).
-- [ ] Hyperparams tuned for large Discrete / join (`ent_coef=0.005`, `lr=1e-3`) — re-baseline after catalog lands.
+- [x] Hyperparams join-era — **keep until first catalog overnight** (R9); re-baseline = D0c.
 - [ ] `gridiron_ai/__init__.py` still says “schema 16 legal-row join scores” + `resolve_legal_row_index` — scrub.
 - [ ] SB3 pickles entire obs `Dict` into zips (`obs.py` DEVIATION) — still true; don’t widen Boxes for train knobs (accept knobs-off-Box unless redesigning).
 
@@ -117,16 +120,22 @@ Sidecar track **shelved** — [`PLAN` § Sidecar — shelved](PLAN.md#sidecar--s
 Gym product still S4b (pick-one; atom/bonus off Discrete). Reopen sidecar only with a
 named design (catalog-sparse / chosen-only / board / S4 widen) — not padded `legalRows`.
 
+**ONNX / opponent truths (locked):**
+1. Schema **15** opponent keeps working until further notice.
+2. Schema **26** product ONNX seat is **not** required yet — when it lands, expect to
+   **delete** schema15 rather than dual-seat forever.
+3. Expert dump + clone are **not** optional forks — update them to the live catalog schema.
+
 - [x] Shelve padded legal-row sidecar (PLAN #1–7 parked; #8–9 stay S4b).
-- [ ] Multi-head / per-catalog ONNX export + seat (schema 26).
-- [ ] SCHEMA15_DELETE entire `schema15/` package + factory arms.
-- [ ] Update `Schema15Delete` text (still says “re-export at schema 16+” — wrong post-26).
-- [ ] Expert dump: move-index / catalog labels for BC (`ExpertStepRecord` TODO).
-- [ ] Rewrite `expert_clone/expert.py` (still pads to `MAX_LEGAL_MOVES` / packed factors).
-- [ ] Rewrite `expert_clone/clone.py` (Discrete + join policy class).
-- [ ] Rewrite `export_onnx.py` (still calls `encode_legal_rows` — **broken** vs live features).
-- [ ] Invalidation: old join zips / ONNX must not silently load.
-- [ ] AI2.32 / AI2.8 pointers when promoting row bits.
+- [x] Lock ONNX truths (15 stays; 26 seat later + then SCHEMA15_DELETE; expert/clone → catalog).
+- [ ] Expert dump: chosen **catalogIndex** (or resolve keys) on `ExpertStepRecord` / exporter.
+- [ ] Rewrite `expert_clone/expert.py` for catalog (drop `MAX_LEGAL_MOVES` factor pad).
+- [ ] Rewrite `expert_clone/clone.py` for `MultiHeadActorCriticPolicy` + Discrete(1870).
+- [ ] Re-export expert JSONL under live schema after dump contract lands.
+- [ ] Schema **26** ONNX export + Kotlin seat — **later** (not blocking train/BC).
+- [ ] Then SCHEMA15_DELETE entire `schema15/` package + factory arms.
+- [ ] Rewrite `export_onnx.py` with that 26 seat (join `encode_legal_rows` stays broken until then).
+- [ ] Invalidation: join-era zips / 16–25 ONNX must not silently load as 26.
 
 ### Debug / eval / tests / docs scrub
 
@@ -153,18 +162,77 @@ named design (catalog-sparse / chosen-only / board / S4 widen) — not padded `l
   (live path reads `catalogIndex` only; fixture band math lives in `test_heads.py`).
   Keep literal `GYM_CATALOG_N = 1870` until server metadata owns Discrete(n).
 - [ ] H7 leftover list: Kotlin-only (no Python catalog mirror).
+- [x] `GYM_CATALOG_N` literal in Python — **keep until server metadata** (R7); revisit D0c.
 - [ ] `ATOMIC_ACTION_COUNT` / other enum-size mirrors — audit vs no-mirrored-enums rule.
+- [x] S4 widen atom/bonus — **stay off** (R10 / S4b); reopen D0c only if pick-one floor hurts.
+- [x] Route-vs-pending optional — **defer** (R11); revisit D0c.
 
 ### Schema versioning
 
-- [ ] **No `schemaVersion` bump** until the complete-move catalog impl is **ready to test**
-  (see [`PLAN.md` § Schema versioning](PLAN.md#schema-versioning)). Stay on **26** through
-  iteration; one bump when the train/eval path is the cut you want to lock.
+- [x] **Stay on schema 26** until ready-to-test cut (R6); bump only when you say so.
 
 ---
 
 
-## Deferred / won’t do for now — multi-head
+## Deferred / won’t do for now
+
+### D0. Empty `net_arch` `{pi:[], vf:[]}` — **top of deferred**
+
+**Keep** empty pi/vf (512-d trunk → `action_net` / `value_net`). Do **not** restore stock
+`[64,64]` (crushes the trunk). Wider MLPs are the reopen path, not stock.
+
+**How we know we got it wrong** (reopen → try wider pi MLP, e.g. `[256,256]` / `[512]`):
+
+| Signal | What it looks like |
+|--------|--------------------|
+| Capacity starve | After soft-mask + catalog overnight: entropy stuck high, openings never concentrate, `opening_expected_p` / rank flat while smaller drills (tiny menus) learn fine |
+| Underfit vs join baseline | Same curriculum/reward, catalog policy can’t match prior join opening mass on easy drills that *should* be easier with complete moves |
+| Value OK, policy mush | Critic tracks return but action probs stay near-uniform on legal mask (Linear-on-512 can’t separate 1870-way structure) |
+
+**Not** a reopen signal by itself: one bad LBR run, soft-mask off, or hyperparams still join-tuned —
+fix those first. Explicit ask before changing `POLICY_NET_ARCH`.
+
+### D0c. Batch defaults (R1–R11) — **revisit later**
+
+Shrugged defaults locked for the implement cut; not re-litigated until explicit ask.
+
+| Id | Default locked | Revisit means |
+|----|----------------|---------------|
+| R1 | Keep `share_features_extractor=True` | Split pi/vf extractors |
+| R2 | Empty-menu → **hard error** | Restore RPA fallback |
+| R3 | No disambig head | Add tie-break Discrete |
+| R4 | H1e illegal cells OK under mask | Shrink product / denser encoding |
+| R5 | H4≠H5 binary keep + document | Unify 0=keep vs 0=DoOver |
+| R6 | Stay schema **26** | Bump when ready-to-test |
+| R7 | Python `GYM_CATALOG_N` literal | Server metadata owns Discrete(n) |
+| R8 | Accept soft-mask obs stash | Obs-aware logit hook / drop channel |
+| R9 | Keep join-era ent/lr for first overnight | Re-baseline hypers |
+| R10 | Atom/bonus stay off Discrete | S4 widen |
+| R11 | Ignore route-vs-pending | Investigate assigner vs pending |
+
+### D0b. Spatial B via **gather** — **top revisit** (implement gather anyway)
+
+**First cut:** gather CNN features at **dest** (+ **actor** square) → score that catalog cell;
+non-geometry heads use a thin non-spatial path. Finishes B without join-score row Discrete.
+
+**Owner dislike:** gather feels like a thin lookup hack / easy to get wrong for
+multi-square meaning — accepted as interim so the map is actually *used*.
+
+**Revisit candidates (explicit ask):** spatial policy plane (1×1 / AlphaZero-ish), named
+candidate attn (not `Discrete(MAX_LEGAL)` join), or another named bind — replace gather,
+don’t silently grow it into join.
+
+**How we know gather was the wrong bind:**
+
+| Signal | What it looks like |
+|--------|--------------------|
+| Dest-local blind | Policy still ignores neighborhood the CNN mixed (plays like GAP vibe); gather features unused / near-zero ablation ≈ full model |
+| Geometry OK, rest broken | H1 learns; H2–H7 path is a franken bolted on |
+| Better plane in a spike | Small 1×1-plane prototype beats gather on opening rank with same trunk |
+
+---
+
+### Multi-head policy (architecture)
 
 **Not deleting menu families.** We still say **H1–H8** / H1e and keep [`HEADS.md`](HEADS.md).
 What is parked is **multi-head as policy architecture**.
@@ -413,14 +481,16 @@ Every weird/join/overnight thing found in a pass. **Bucket** = Must section or S
 | Pick-first on collisions | `resolve_head_action`, mapper | Must · resolve |
 | H4+H5 binary width 3 | `AiPolicyHeadAxes.BINARY` | Must · spaces |
 | H8 shares dest 165 | Kotlin H8 band | Settled S3 |
-| Empty `net_arch` pi/vf | `multi_head_policy.py` | Must · policy |
+| Empty `net_arch` pi/vf | `multi_head_policy.py` | Deferred D0 |
+| Spatial CNN finish B | PLAN / `spatial-legal-join.mdc` | **Locked** |
+| B variant = gather (interim) | BACKLOG D0b | Implement 1st · **top revisit** |
 | Soft-mask catalog bias | `heads.py` / `obs.py` / `multi_head_policy.py` | **Done** |
 | `LegalRowActorCriticPolicy` alias | `multi_head_policy.py` | Must · policy |
 | `legal_row_policy.py` shim | `model/legal_row_policy.py` | Must · policy |
 | Retired constants `= 0` / empty | `constants.py` | Must · stubs |
 | Retired obs key strings | `constants.py` | Must · stubs |
 | Sidecar TODO | `AiLegalActorDest`, PLAN | Must · sidecars |
-| TT actor TODO | `AiLegalChoiceDto` | Must · resolve |
+| TT actor = thrown | `AiLegalActorDest` / pack | **Done** |
 | Expert BC TODO | `ExpertStepRecord`, recorder | Must · ONNX/BC |
 | `export_onnx.py` join + `encode_legal_rows` | **broken** vs live `features.py` | Must · ONNX/BC |
 | Expert pad `MAX_LEGAL_MOVES` | `expert.py` | Must · ONNX/BC |

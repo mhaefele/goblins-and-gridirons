@@ -1,5 +1,5 @@
 ---
-description: Multi-head dest binding — do not revive join-score without an explicit ask
+description: Catalog dest binding — finish spatial CNN for policy; do not revive join-score
 alwaysApply: true
 ---
 
@@ -10,26 +10,35 @@ alwaysApply: true
 legal — not factor soup / not anonymous legal-row pads. See
 [`ai/action-heads/PLAN.md`](ai/action-heads/PLAN.md) § Gym space +
 [`HEADS.md`](ai/action-heads/HEADS.md). Typed harness `legalRows`
-(`AiPolicyHead` + resolve keys). Pitch CNN + GAP = **value** / shared features;
-**no** evaluate-every-row cross-attn.
+(`AiPolicyHead` + resolve keys).
 
-**Live gym:** `Discrete(1855)` partitioned bands; Kotlin `policyHead` + mask selects
+**Spatial trunk — plan locked (finish B):** pitch CNN builds a spatial map; **policy
+scores catalog moves using that map at the squares the move names**. **First cut =
+gather-at-dest (+ actor)** (geometry); non-geometry thin non-spatial path. Gather is
+**interim / disliked** — Deferred **D0b** (revisit plane or named attn; not join-score).
+**GAP is for value (critic)**, not a substitute for dest. Live code may still be
+GAP→512→Linear until B lands.
+
+**Live gym:** `Discrete(1870)` partitioned bands; Kotlin `policyHead` + mask selects
 the live band — [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md) S1.
 
 ```
-pitch CNN → GAP ‖ non_pitch → features_dim   # critic / stock extractor
-Discrete(complete-move bands) → mask legalRows → resolve → legalActionId
+pitch CNN → map (C,H,W)
+  ├─ value: GAP(map) ‖ non_pitch → critic
+  └─ policy: spatial features @ move’s squares → catalog logits (mask legalRows)
+Discrete(complete-move bands) → resolve → legalActionId
 ```
 
 ## Do not
 
 - Quietly reintroduce **join-score** / `Discrete(MAX_LEGAL_MOVES)` row scoring
 - Sample **independent** actor/dest factor spaces without the joint product (≤15 failure)
-- Treat GAP as a substitute for **dest** — dest is part of the move product (H1 / H1e / H8)
+- Treat **GAP** as a substitute for **dest** — dest is part of the move product (H1 / H1e / H8)
+- Leave CNN→GAP→flat Discrete as the long-term story (that’s half B)
 
 ## Do
 
 - Keep resolve keys typed from Kotlin (`actorIndex`, `dest`, …)
-- Flag if a named redesign wants board×move attention again (sidecar / candidate attn)
+- Implement spatial policy binding as the locked plan ([`BACKLOG` / PLAN spatial B](ai/action-heads/BACKLOG.md))
 
 See [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md), [`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md).
