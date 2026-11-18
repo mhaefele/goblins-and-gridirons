@@ -46,7 +46,7 @@ H4_CATALOG_N = BINARY_N
 H5_CATALOG_N = H5_BINARY_N
 H6_CATALOG_N = FACE_N
 H7_CATALOG_N = PLAY_BONUS_N
-# H8 dest-linear 165 — soft revisit Discrete(~8); may never change.
+# H8 dest-linear 165 — Ball Guard by coordinate (not direction); BACKLOG S3.
 H8_CATALOG_N = DEST_N
 
 # Non-overlapping bands: each cell is one complete move (must match Kotlin

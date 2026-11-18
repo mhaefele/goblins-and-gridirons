@@ -33,6 +33,6 @@ enum class AiPolicyHead {
     /** H7 — leftover Play* type or decline; catalog size 13. */
     PLAY_BONUS_OR_DECLINE,
 
-    /** H8 — Ball Guard; target catalog ~8 bounce dests (not H1×165). */
+    /** H8 — Ball Guard; dest-linear 165 by coordinate (not direction). */
     BALL_GUARD,
 }

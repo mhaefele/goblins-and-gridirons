@@ -22,12 +22,13 @@ Catalog of **head families** for multi-head action sampling. Each head owns one 
 
 ## Size scoreboard (running)
 
-**Size** = **cross product** of that head’s free axes — the complete-move catalog you’d
-emit if only that menu were live (`Discrete(size)` or equivalent), then mask to legal.
-Masking does not shrink the width you chose.
+**Product** = cross product of that head’s free axes — ideal `Discrete(n)` if only that
+menu were live (then mask to legal). **Live band Δ** = how many cells that head **adds**
+to the shared gym `Discrete(GYM_CATALOG_N)` under partitioned bands (shares → **+0** or a
+tiny escape slot). Masking does not shrink either width.
 
 **Why inventory the heads:** so each product stays reasonable (H1 = 10×165 = **1650**,
-H7 = **13**, H8 ≈ **8**) instead of one giant all-factor space. The unit of choice is a
+H7 = **13**, H8 dest **165**) instead of one giant all-factor space. The unit of choice is a
 **whole move**, not independent factor samples.
 
 **Do not:**
@@ -38,22 +39,22 @@ H7 = **13**, H8 ≈ **8**) instead of one giant all-factor space. The unit of ch
 Constants (schema-25 board): roster actors `MAX_PLAYERS_PER_TEAM` = **10**; pitch dests
 `PITCH_SQUARE_COUNT` = **165** (11×15). Challenge types: `ChallengeClaimCondition` = **15**.
 
-| Head | Free axes | Product (head size) | Notes |
-|------|-----------|--------------------:|-------|
-| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | Collisions → **pick-one** (model sees none; default) |
-| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | Sibling menu; mask kills escape×geometry nonsense |
-| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | Never co-appears with pitch heads |
-| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | Same type width as H2; different window |
-| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** | **2** | Pinpoint / Second Swing |
-| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | Adjust \| decline |
-| [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | Enforcer |
-| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover types + decline | **13** | Flat choice set (not 12×2) |
-| [H8 Ball Guard](#h8--ball-guard) | bounce dests **~8** | **~8** | Place ball — **not** 10×165; [BACKLOG S3](BACKLOG.md#s3-h8-catalog--dest-165-not-8) |
-| **Sum of per-head products** | | **~5011** | Informative only — menus never co-load all heads |
+| Head | Free axes | Product | Live band Δ | Notes |
+|------|-----------|-------:|------------:|-------|
+| [H1 Regular player action](#h1--regular-player-action) | actor **10** × dest **165** | **1650** | **+1650** | Geometry band; shared with H1e takes. Pick-one on collisions. |
+| [H1e Geometry or escape](#h1e--geometry-or-escape) | actor **10** × dest **165** × escape **2** | **3300** | **+1** | Escape slot only; takes reuse H1’s **1650** (not +3300). |
+| [H2 Claim challenge](#h2--claim-challenge) | challenge type **15** | **15** | **+15** | Challenge-type band; shared with H3. |
+| [H3 Replace challenge](#h3--replace-challenge) | challenge type **15** | **15** | **+0** | Same band as H2. |
+| [H4 Keep or reroll](#h4--keep-or-reroll) | binary **2** (ideal) | **2** | **+3** | Live co-list width **3** (keep \| reroll \| Do-Over); see BACKLOG. |
+| [H5 Do-Over or decline](#h5--do-over-or-decline) | binary **2** | **2** | **+2** | Own band. |
+| [H6 Block face order](#h6--block-face-order) | perm **6** (3!) | **6** | **+6** | |
+| [H7 Play bonus or decline](#h7--play-bonus-or-decline) | 12 leftover + decline | **13** | **+13** | |
+| [H8 Ball Guard](#h8--ball-guard) | dest **165** | **165** | **+165** | By **coordinate**, not direction ([S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction)). |
+| **Sum of products** (if every head had its own full Discrete) | | **~5011** | — | Informative only — menus never co-load all heads. |
+| **Live gym `GYM_CATALOG_N`** | partitioned bands | — | **1855** | 1650+1+15+3+2+6+13+165. [BACKLOG S1](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855). |
 
-Live gym: `Discrete(1855)` **partitioned bands** (H1/H1e share geometry; H2/H3 share
-type; shared escape). Kotlin `policyHead` + mask selects the live band. See
-[`BACKLOG` S1 bands](BACKLOG.md#s1-partitioned-bands--one-gym-discrete1855).
+Sharing saved **~5011 − 1855 ≈ 3156** catalog cells vs naively summing every head’s product
+(mostly H1e’s second 1650 + H3’s 15). Kotlin `policyHead` + hard mask selects the live band.
 
 ---
 
@@ -275,11 +276,11 @@ Almost always singleton actor (pending-fixed). **Not** independent factor sampli
 ### H8 — Ball Guard
 
 **Status:** own head family; **not** open-RPA  
-**Size:** dest-linear **165** (kept; soft revisit ~8 — may never change)  
+**Size:** dest-linear **165** — **by coordinate**, not direction ([BACKLOG S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction))
 
 **Owns menus:** [K1](inventory-by-pending.md#k1-handle_place) / [shape §2](inventory-by-shape.md#2-dest-only--fixed-actor-geometry-no-escape-row) Ball Guard rows only (`placeLooseBall`).  
 **Obs deps:** pitch (loose ball / knock context); live `PlaceLooseBall` rows (`from` fixed → `to`).  
-**Policy:** choose among ≤8 adjacent empty/legal bounce squares → `PlaceLooseBall`. **No** escape / decline (forced place). Not a player-action budget ask — do not fold into H1.
+**Policy:** choose **dest square** (board key). This step usually has ≤8 legal bounce squares — hard mask over the 165 catalog. **No** escape / decline (forced place). Not a player-action budget ask — do not fold into H1.
 
 ---
 

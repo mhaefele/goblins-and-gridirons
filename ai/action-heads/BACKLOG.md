@@ -247,16 +247,17 @@ H2/H3 interference.
 
 Also listed as soft product nose: [merge H1+H1e?](#s5-h1-vs-h1e--separate-heads-shared-geometry).
 
-### S3. H8 catalog = dest **165** (not ~8)
+### S3. H8 Ball Guard = **coordinate (dest)**, not direction
 
-**Decision today:** Ball Guard uses dest-linear **165** (same geometry encoding family).
-Soft option: Discrete(~8) bounce targets — **may never change**.
+**Decision today:** encode place-ball as **pitch dest** (linear **165**), same board-key
+family as H1. **Not** compass/direction indices. Live band width **165**; mask leaves the
+few legal bounce squares (~≤8 this step).
 
-| Keep 165 | Shrink to ~8 |
-|----------|--------------|
-| One geometry encoding story; trivial mask | Tighter logits; less idle capacity |
-| Bounce set varies; 165 always covers | Must define stable bounce ordering / pad |
-| Soft — not blocking train | Tiny win vs wiring cost |
+| Keep dest **165** (settled) | Rejected / do not reopen lightly |
+|-----------------------------|----------------------------------|
+| Coordinate = board key; matches “dest is always the key” | Direction / facing axis |
+| Mask handles “only a few legal squares” | Discrete(~8) pad of anonymous bounce slots (unstable order) |
+| Same linearization as geometry | Shrinking catalog for density alone |
 
 ### S4. H1 / H1e = actor×dest (± escape); atom / bonus on sidecar + pick-one
 
@@ -361,6 +362,7 @@ Listed so they are not “fixed” by accident.
 
 - [x] **Pick-one on catalog collisions** — model sees no collisions (~2.6% hide a twin);
   disambig / widen only if eval hurts ([S4b](#s4b-pick-one--model-sees-no-collisions))
+- [x] **H8 Ball Guard by coordinate (dest 165)**, not direction ([S3](#s3-h8-ball-guard--coordinate-dest-not-direction))
 - [x] Soft-mask ≠ reward; `passingLegal` curriculum grade
 - [x] One HTTP submit per decision (reward frame) — `env.py` DEVIATION
 - [x] Dest = board key; challenge axis = type not slot

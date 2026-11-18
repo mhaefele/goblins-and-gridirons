@@ -88,7 +88,7 @@ separable; see [`BACKLOG` S0](BACKLOG.md#s0-complete-move-catalogs-vs-multi-head
 | Keep/reroll / Do-Over (H4 / H5) | binary | **2** |
 | Face order (H6) | 3! perms | **6** |
 | Play bonus or decline (H7) | 12 types + decline | **13** |
-| Ball Guard (H8) | bounce dests | **~8** |
+| Ball Guard (H8) | dest (coordinate) | **165** |
 
 **Every deviation / leftover / join-era hangover to revisit:** [`BACKLOG.md`](BACKLOG.md)
 (master checklist — do not leave smells only in `# DEVIATION` comments).
@@ -144,7 +144,7 @@ Revisit full merge/split — [`BACKLOG.md`](BACKLOG.md).
 | **H5 Do-Over/decline** | adjust \| decline **2** | **2** | **2** — DoOver, Decline | **1** — Do-Over | co-list vs H4 |
 | **H6 Face order** | perm **6** (3!) | **6** | **1** — FaceOrder | **0** | — |
 | **H7 Play bonus/decline** | 12 leftover types + decline | **13** | **2** — PlayBonus, Decline | **12** leftover Play* only | already a flat choice set |
-| **H8 Ball Guard** | bounce dests **~8** | **~8** | **1** — PlaceLooseBall | **0** | not 10×165; see BACKLOG P0 |
+| **H8 Ball Guard** | dest **165** | **165** | **1** — PlaceLooseBall | **0** | by **coordinate**, not direction — [BACKLOG S3](BACKLOG.md#s3-h8-ball-guard--coordinate-dest-not-direction) |
 | **Sum of per-head products** | | **~5011** | | | Informative only — menus never co-load all heads |
 
 Catalog sizes for context: `AtomicAction` enum = **18**; full `BonusPlay` = **20**; leftover H7 subset = **12** (not the full 20).
@@ -211,7 +211,7 @@ accuracy/fuzziness. Not a go/no-go — flags to watch when implementing.
 1. **Route vs assigner** — Python trusting `legalRows[0]` while Kotlin stamps `policyHead` can drift; one source of truth.
 2. **ONNX / BC still join-shaped** — silent load of old zips or broken export will look like “catalogs don’t work.”
 3. **Mirrors** (`AiPolicyHead`, `HEAD_ACTION_NVEC`) — closed catalogs in Python fight server ownership; freeze or delete deliberately.
-4. **H8 still on 165** in live gym — teaches the wrong dest prior until P0 lands.
+4. ~~**H8 still on 165**~~ — settled: Ball Guard **is** dest/coordinate **165** (not direction / not ~8 slots).
 5. **Disambig-as-pipeline** — a *conditioned* follow-up only on colliding keys is OK; a default multi-step decode for every RPA move is the ≤15 smell again.
 
 ### Verdict (for implementers)

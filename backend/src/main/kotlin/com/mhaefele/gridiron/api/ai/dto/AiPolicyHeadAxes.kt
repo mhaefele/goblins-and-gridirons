@@ -32,7 +32,7 @@ object AiPolicyHeadAxes {
     const val H5_CATALOG = H5_BINARY
     const val H6_CATALOG = FACE_ORDER
     const val H7_CATALOG = PLAY_BONUS_OR_DECLINE
-    /** Dest-linear 165 — soft revisit ~8; may never change. */
+    /** Dest-linear 165 — Ball Guard by coordinate (not direction). */
     const val H8_CATALOG = DEST
 
     // Band bases (non-overlapping).

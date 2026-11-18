@@ -370,7 +370,7 @@ not re-litigate them. Incident detail for stuck openings:
 ## Next
 
 1. Soft-mask onto catalog logits; stabilize named pick-one (S4b default); sidecars; TT actor.
-2. True per-head spaces / neural towers (bands are interim); H8~8 soft.
+2. True per-head spaces / neural towers (bands are interim); H8 stays dest/coordinate 165.
 3. ONNX + expert/BC labels; scrub `ACTION_SAMPLING.md`.
 
 Living checklist: [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md).
