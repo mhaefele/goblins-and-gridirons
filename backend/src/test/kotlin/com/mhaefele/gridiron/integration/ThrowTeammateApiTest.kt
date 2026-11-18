@@ -74,10 +74,11 @@ class ThrowTeammateApiTest : BaseApiTest() {
 
     @Test
     fun `non-human open RPA offers one-shot ThrowTeammate without select or cancel`() {
+        lateinit var thrower: PlacedPlayer
         lateinit var thrown: PlacedPlayer
         val match = match {
             homeControlledBy(CoachControl.HARNESS)
-            val thrower = addPlayer(5, 6, profile = throwerProfile)
+            thrower = addPlayer(5, 6, profile = throwerProfile)
             thrown = addPlayer(5, 5, team = thrower.team, profile = teammateProfile)
         }
 
@@ -86,7 +87,8 @@ class ThrowTeammateApiTest : BaseApiTest() {
         assertThat(match.legalActions<LegalAction.Run>()).isNotEmpty()
 
         val oneShot = match.legalActions<LegalAction.ThrowTeammate>()
-            .single { it.teammateId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
+            .single { it.playerId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
+        assertThat(oneShot.throwerId).isEqualTo(thrower.player.id)
 
         dice.queueD6(6)
         val response = match.play(oneShot)
@@ -104,6 +106,7 @@ class ThrowTeammateApiTest : BaseApiTest() {
                 checkResult = DiceCheckResult.PASS,
             ),
             DomainEvent.PlayerMoved(thrown.player.id, Coordinate(5, 5), Coordinate(5, 3)),
+            DomainEvent.ActionComplete(thrower.player.id, Coordinate(5, 6), ActionType.THROW_TEAMMATE),
         )
     }
 

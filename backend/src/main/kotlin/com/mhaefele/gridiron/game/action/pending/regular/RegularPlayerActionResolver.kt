@@ -74,8 +74,13 @@ class RegularPlayerActionResolver(
         }
         val playerAction = command as? LegalAction.PlayerLegalAction ?: error("RegularPlayerAction expects PlayerLegalAction, was ${command::class.simpleName}")
         // Human TT select is a wire step; the open action / ActionComplete verb is THROW_TEAMMATE.
-        val openActionType = if(command is LegalAction.ThrowTeammateSelect) ActionType.THROW_TEAMMATE else playerAction.actionType
-        session.beginPlayerAction(playerAction.playerId, openActionType, OpenPlayerAction.Origin.BUDGETED)
+        val openActionType = if (command is LegalAction.ThrowTeammateSelect) ActionType.THROW_TEAMMATE else playerAction.actionType
+        // ThrowTeammate.playerId is the thrown teammate; budget / ActionComplete still belong to the thrower.
+        val actingPlayerId = when (command) {
+            is LegalAction.ThrowTeammate -> command.throwerId
+            else                         -> playerAction.playerId
+        }
+        session.beginPlayerAction(actingPlayerId, openActionType, OpenPlayerAction.Origin.BUDGETED)
         maybeConvertDanceStepSidestepToFree(session, command)
         return decision.copy(delegate = beginSelected(session, command))
     }

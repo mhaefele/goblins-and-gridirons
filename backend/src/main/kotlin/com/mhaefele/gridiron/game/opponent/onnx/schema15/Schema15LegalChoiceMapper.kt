@@ -103,8 +103,8 @@ class Schema15LegalChoiceMapper(
             is LegalAction.DeclareRun          -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()
             is LegalAction.Throw               -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()
             is LegalAction.ThrowTeammateSelect -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()
-            // Actor sugar = thrown teammate (source square), not the thrower — same as live AiLegalPacker.
-            is LegalAction.ThrowTeammate        -> listOf(pitchOf(targetCoordinate)) to listOf(actorOf(teammateId))
+            // Actor sugar = thrown teammate (playerId); thrower is throwerId — same as live AiLegalPacker.
+            is LegalAction.ThrowTeammate        -> listOf(pitchOf(targetCoordinate)) to listOf(actorOf(playerId))
             is LegalAction.CancelThrowTeammate  -> error("CancelThrowTeammate is excluded from schema-15 AI legals")
             is LegalAction.Block                -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()
             is LegalAction.Foul                 -> listOf(actorOf(playerId), pitchOf(targetCoordinate)) to emptyList()

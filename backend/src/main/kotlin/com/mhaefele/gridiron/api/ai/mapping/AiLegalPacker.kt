@@ -113,11 +113,11 @@ class AiLegalPacker(
         fun actorPlayerId(action: LegalAction): PlayerId? =
             when (action) {
                 // Packed actor / source square — who the move is “about” on the board.
-                // ThrowTeammate: thrown teammate (landing / one-shot), not the thrower.
-                is LegalAction.ThrowTeammate        -> action.teammateId
+                // ThrowTeammate.playerId is already the thrown teammate (thrower is throwerId).
                 is LegalAction.PathMovement,
                 is LegalAction.DeclareRun,
                 is LegalAction.Throw,
+                is LegalAction.ThrowTeammate,
                 is LegalAction.ThrowTeammateSelect,
                 is LegalAction.Block,
                 is LegalAction.Foul,

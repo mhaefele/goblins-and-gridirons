@@ -412,12 +412,19 @@ export function isBonusCardChoice(action: LegalActionWire): action is ForcedBonu
 }
 
 export function actionsForPlayer(actions: LegalActionWire[], playerId: PlayerId): LegalActionWire[] {
-    return actions.filter((action) => "playerId" in action && action.playerId === playerId);
+    return actions.filter((action) => {
+        // ThrowTeammate.playerId is the thrown teammate; the menu still belongs to the thrower.
+        if (action.kind === "throwTeammate") return action.throwerId === playerId;
+        return "playerId" in action && action.playerId === playerId;
+    });
 }
 
 export function eligiblePlayerIds(actions: LegalActionWire[]): Set<PlayerId> {
     return new Set(
-        actions.flatMap((action) => ("playerId" in action ? [action.playerId] : [])),
+        actions.flatMap((action) => {
+            if (action.kind === "throwTeammate") return [action.throwerId];
+            return "playerId" in action ? [action.playerId] : [];
+        }),
     );
 }
 

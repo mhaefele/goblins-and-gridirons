@@ -346,11 +346,12 @@ class AiStepApiTest : BaseApiTest() {
         }
         val step = api.aiStep(match)
         val oneShot = step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.ThrowTeammate>()
-            .first { it.teammateId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
+            .first { it.playerId == thrown.player.id && it.target.destination == Coordinate(5, 3) }
         val packed = step.policy.legalMoves[step.harness.legalRows.indexOfFirst { it.action == oneShot }]
 
-        // Wire playerId stays the thrower (action budget / ActionComplete); pack actor/source = thrown.
-        assertThat(oneShot.playerId).isEqualTo(thrower.player.id)
+        // playerId = thrown (AI actor/source); throwerId spends the action budget.
+        assertThat(oneShot.playerId).isEqualTo(thrown.player.id)
+        assertThat(oneShot.throwerId).isEqualTo(thrower.player.id)
         assertThat(AiLegalPacker.actorPlayerId(oneShot)).isEqualTo(thrown.player.id)
         // Roster index: trailing digits of PlayerId (h0 → 1, h1 → 2).
         assertThat(packed[AiObsLayout.FACTOR_ACTOR]).isEqualTo(2)

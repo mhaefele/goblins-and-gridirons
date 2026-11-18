@@ -177,9 +177,9 @@ describe("ballEncounter cues", () => {
             {
                 kind: "throwTeammate",
                 id: "tt",
-                playerId: "ogre",
+                playerId: "gob",
                 actionType: "THROW_TEAMMATE",
-                teammateId: "gob",
+                throwerId: "ogre",
                 targetCoordinate: { x: 5, y: 6 },
                 target: { destination: { x: 5, y: 6 }, range: "SHORT", obstructed: false, throwCheckNeeded: 3 },
             },

@@ -119,7 +119,7 @@ class LivingGamePlaythrough(
             is LegalAction.Sidestep             -> "SIDESTEP ${action.playerId.value}"
             is LegalAction.Throw                -> "THROW ${action.playerId.value} → ${action.target.destination.display()}"
             is LegalAction.ThrowTeammateSelect  -> "THROW TEAMMATE SELECT ${action.playerId.value} → ${action.teammateId.value}"
-            is LegalAction.ThrowTeammate        -> "THROW TEAMMATE ${action.playerId.value} ${action.teammateId.value} → ${action.target.destination.display()}"
+            is LegalAction.ThrowTeammate        -> "THROW TEAMMATE ${action.throwerId.value} throws ${action.playerId.value} → ${action.target.destination.display()}"
             is LegalAction.CancelThrowTeammate  -> "CANCEL THROW TEAMMATE ${action.playerId.value}"
             is LegalAction.Block                -> "BLOCK ${action.playerId.value} → ${action.destination.display()}"
             is LegalAction.Foul                 -> "FOUL ${action.playerId.value} → ${action.destination.display()}"

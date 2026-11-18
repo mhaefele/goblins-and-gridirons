@@ -50,10 +50,10 @@ class ThrowTeammateResolver(
      * (same path as landing after select).
      */
     fun beginThrowTeammateOneShot(session: MatchMutator, action: LegalAction.ThrowTeammate): ThrowTeammateContinuation {
-        requireAdjacentThrowable(session, action.playerId, action.teammateId)
+        requireAdjacentThrowable(session, action.throwerId, action.playerId)
         check(session.currentPlayerAction != null) { "Throw Team-mate one-shot expects a current player action" }
         val ongoing = OngoingThrowTeammateMutator(
-            OngoingThrowTeammate(action.playerId, action.teammateId, OngoingThrowTeammate.ThrowTeammateStage.AWAITING_LANDING),
+            OngoingThrowTeammate(action.throwerId, action.playerId, OngoingThrowTeammate.ThrowTeammateStage.AWAITING_LANDING),
         )
         rollThrowCheck(session, ongoing, action)
         return ThrowTeammateContinuation(advance(session, ongoing))
@@ -89,7 +89,7 @@ class ThrowTeammateResolver(
                     ongoing.stage = OngoingThrowTeammate.ThrowTeammateStage.DONE
                 }
                 is LegalAction.ThrowTeammate       -> {
-                    check(command.playerId == ongoing.throwerId && command.teammateId == ongoing.teammateId) { "Landing thrower/teammate drifted from ongoing ${ongoing.throwerId}/${ongoing.teammateId}" }
+                    check(command.throwerId == ongoing.throwerId && command.playerId == ongoing.teammateId) { "Landing thrower/teammate drifted from ongoing ${ongoing.throwerId}/${ongoing.teammateId}" }
                     check(session.currentPlayerAction != null) { "Throw Team-mate landing expects a current player action" }
                     rollThrowCheck(session, ongoing, command)
                 }
@@ -166,18 +166,18 @@ class ThrowTeammateResolver(
     /** Roll the Throw Check, stash throw facts, enter the empty or occupied path (Fumble → DONE). */
     private fun rollThrowCheck(session: MatchMutator, ongoing: OngoingThrowTeammateMutator, action: LegalAction.ThrowTeammate) {
         val mutator = session.board
-        val thrower = mutator.getPlayer(action.playerId)
-        val teammate = mutator.getPlayer(action.teammateId)
-        require(isThrowableTeammate(thrower, teammate)) { "${action.teammateId.value} is not a throwable team-mate for ${action.playerId.value}" }
+        val thrower = mutator.getPlayer(action.throwerId)
+        val teammate = mutator.getPlayer(action.playerId)
+        require(isThrowableTeammate(thrower, teammate)) { "${action.playerId.value} is not a throwable team-mate for ${action.throwerId.value}" }
         val target = throwTeammateLandingTarget(thrower, action.target.destination, mutator.board)
         check(target.range == action.target.range && target.obstructed == action.target.obstructed) { "Landing target geometry drifted for ${action.target.destination}" }
 
         val roll = dice.d6()
         mutator.record(throwDiceRolled(roll, thrower.profile.stats.throwStat, target.range, target.obstructed))
         when (val outcome = throwCheck(roll, thrower.profile.stats.throwStat, target.range, target.obstructed)) {
-            ThrowCheckOutcome.Unthrowable                        -> error("Throw Team-mate requires a throw value, ${action.playerId.value} is unthrowable")
+            ThrowCheckOutcome.Unthrowable                        -> error("Throw Team-mate requires a throw value, ${action.throwerId.value} is unthrowable")
             ThrowCheckOutcome.Fumble                             -> {
-                resolveFumble(mutator, action.teammateId, action.playerId)
+                resolveFumble(mutator, action.playerId, action.throwerId)
                 ongoing.stage = OngoingThrowTeammate.ThrowTeammateStage.DONE
             }
             ThrowCheckOutcome.Success, is ThrowCheckOutcome.Fail -> {

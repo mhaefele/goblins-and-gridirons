@@ -146,7 +146,8 @@ export type LegalActionWire =
       })
     | (BoardTargetedLegalActionBase & {
           kind: "throwTeammate";
-          teammateId: PlayerId;
+          /** Thrown team-mate (also [playerId]). */
+          throwerId: PlayerId;
           target: ThrowTargetWire;
       })
     | (PlayerLegalActionBase & { kind: "cancelThrowTeammate" })

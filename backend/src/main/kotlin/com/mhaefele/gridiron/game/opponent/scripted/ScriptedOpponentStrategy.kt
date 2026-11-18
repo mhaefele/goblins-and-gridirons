@@ -53,7 +53,7 @@ class ScriptedOpponentStrategy : OpponentStrategy {
 
         // Throw Team-mate two-step: prefer landing (not cancel); prefer selecting a teammate with the ball.
         legal.filterIsInstance<LegalAction.ThrowTeammate>().maxByOrNull { action ->
-            val teammateHolds = state.board.players[action.teammateId]?.heldBallId != null
+            val teammateHolds = state.board.players[action.playerId]?.heldBallId != null
             val empty = state.board.squareAt(action.target.destination).playerId == null
             (if (teammateHolds) 100 else 0) + (if (empty) 10 else 0) - action.target.destination.y
         }?.let { return it }

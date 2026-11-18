@@ -215,12 +215,12 @@ sealed interface LegalAction {
     }
 
     /**
-     * Throw Team-mate landing — human step 2 after select, or **non-human one-shot** on open RPA
-     * (thrower + teammate + dest in one row).
+     * Throw Team-mate landing — human step 2 after select, or **non-human one-shot** on open RPA.
+     * [playerId] is the **thrown** team-mate (AI source / actor); [throwerId] is who spends the action.
      */
     data class ThrowTeammate(
         override val playerId: PlayerId,
-        val teammateId: PlayerId,
+        val throwerId: PlayerId,
         val target: ThrowTarget,
         override val requiredBonusCard: BonusPlay? = null,
         override val availableBonusCards: List<BonusPlay> = emptyList(),
@@ -489,7 +489,7 @@ private fun LegalAction.getLegalActionIdString(): String {
             is LegalAction.PathMovement             -> add(token(action.path))
             is LegalAction.ThrowTeammateSelect      -> add(token(action.teammateId.value))
             is LegalAction.ThrowTeammate            -> {
-                add(token(action.teammateId.value))
+                add(token(action.throwerId.value))
                 add(token(action.target.destination))
             }
             is LegalAction.CancelThrowTeammate      -> add("cancel")

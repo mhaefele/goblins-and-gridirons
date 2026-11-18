@@ -250,9 +250,9 @@ object ActionAttachedClaims {
             distanceGained(ownEndZoneY, from, action.target.destination)
         }
         is LegalAction.ThrowTeammate -> {
-            val teammate = board.players.getValue(action.teammateId)
+            val teammate = board.players.getValue(action.playerId)
             if (!teammate.holdsBall()) null
-            else distanceGained(ownEndZoneY, board.findSquare(action.teammateId).coordinate, action.target.destination)
+            else distanceGained(ownEndZoneY, board.findSquare(action.playerId).coordinate, action.target.destination)
         }
         is LegalAction.Run           -> {
             if (heldAtStart == null) null

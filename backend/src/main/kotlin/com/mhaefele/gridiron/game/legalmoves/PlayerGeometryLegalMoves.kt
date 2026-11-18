@@ -194,7 +194,7 @@ private fun throwTeammateLandingTargets(
         .filter { square -> !square.isBlocked() }
         .filter { square -> square.coordinate != teammateAt }
         .map { square -> throwTeammateLandingTarget(thrower, square.coordinate, board) }
-        .map { target -> LegalAction.ThrowTeammate(thrower.id, teammateId, target) }
+        .map { target -> LegalAction.ThrowTeammate(playerId = teammateId, throwerId = thrower.id, target = target) }
         .toList()
 }
 

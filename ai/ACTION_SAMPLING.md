@@ -410,7 +410,7 @@ How we map today — candidates to treat as separate buckets in stats.
 
 | Kind | Free | `target` | Sugar | Notes |
 |------|------|----------|-------|--------|
-| `throwTeammate` | `[]` | dest | `[Actor]` | Pack actor/source = **thrown teammate** (wire `playerId` still thrower). |
+| `throwTeammate` | `[]` | dest | `[Actor]` | Wire `playerId` = thrown; `throwerId` spends the action / tally. |
 | `quickReleaseThrow` | `[]` | dest | `[Actor]` | Victim is fixed. |
 | `placeLooseBall` | `[]` | dest | `[Actor]` | `from` / player from pending. |
 
