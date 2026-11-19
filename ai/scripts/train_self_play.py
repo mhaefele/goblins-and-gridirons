@@ -155,6 +155,7 @@ from gridiron_ai.train.train_mix import (
     HEALTHY_D5_EVAL_EVERY_CYCLES,
     TrainMix,
 )
+from gridiron_ai.train.ppo_stability import PpoKnobs, PpoStabilityController, knobs_for_level
 from gridiron_ai.train.api.scenarios import refresh_catalog, require_catalog, resolve_scenario_pin
 from gridiron_ai.train.persistence.scenario_focus import clear_focus, path_for_focus, write_focus
 from gridiron_ai.debug.ppo_update_evidence import PpoUpdateEvidenceCallback
@@ -263,10 +264,16 @@ def _ppo_train_health(model: MaskablePPO) -> dict[str, float]:
     if not isinstance(values, dict):
         return {}
     out: dict[str, float] = {}
-    raw = values.get("train/approx_kl")
-    if raw is not None:
+    for key, dest in (
+        ("train/approx_kl", "approx_kl"),
+        ("train/clip_fraction", "clip_fraction"),
+        ("train/explained_variance", "explained_variance"),
+    ):
+        raw = values.get(key)
+        if raw is None:
+            continue
         try:
-            out["approx_kl"] = float(raw)
+            out[dest] = float(raw)
         except (TypeError, ValueError):
             pass
     return out
@@ -838,27 +845,35 @@ def _set_vf_coef(model: MaskablePPO) -> None:
     model.vf_coef = DEFAULT_VF_COEF
 
 
-def _set_ppo_stability(model: MaskablePPO) -> None:
+def _set_ppo_stability(model: MaskablePPO, knobs: PpoKnobs | None = None) -> None:
     """Apply PPO epoch/clip/KL knobs on create and resume (zip may carry factor-era values)."""
     from stable_baselines3.common.utils import FloatSchedule
 
-    model.n_epochs = N_EPOCHS
+    live = knobs if knobs is not None else knobs_for_level(0)
+    model.n_epochs = live.n_epochs
     model.clip_range = FloatSchedule(float(CLIP_RANGE))
-    model.target_kl = TARGET_KL
+    model.target_kl = live.target_kl
+
+
+def _apply_ppo_knobs(model: MaskablePPO, knobs: PpoKnobs) -> None:
+    """Push adaptive (or stock) lr + epoch/KL knobs onto a live model."""
+    _set_learning_rate(model, knobs.learning_rate)
+    _set_ppo_stability(model, knobs)
 
 
 @contextmanager
-def _sb3_kl_early_stop_explained() -> Iterator[None]:
+def _sb3_kl_early_stop_explained(model: MaskablePPO) -> Iterator[None]:
     """Rewrite MaskablePPO's stock KL early-stop print into a one-line human gloss.
 
     SB3 trips when approx KL > 1.5×``target_kl`` and skips remaining PPO epochs for that update.
-    No-op when ``TARGET_KL`` is None (stock SB3 — no early stop).
+    No-op when ``model.target_kl`` is None (stock SB3 — no early stop).
     """
-    if TARGET_KL is None:
+    target_kl = model.target_kl
+    if target_kl is None:
         yield
         return
     real_print = builtins.print
-    trip = 1.5 * TARGET_KL
+    trip = 1.5 * float(target_kl)
 
     def _print(*args: object, **kwargs: object) -> None:
         if (
@@ -869,7 +884,7 @@ def _sb3_kl_early_stop_explained() -> Iterator[None]:
         ):
             gloss = (
                 f"{args[0].rstrip()} — policy shifted too far this update "
-                f"(approx KL > {trip:g} = 1.5×target_kl={TARGET_KL}); "
+                f"(approx KL > {trip:g} = 1.5×target_kl={float(target_kl):g}); "
                 f"skipping remaining PPO epochs to stay stable."
             )
             real_print(gloss, *args[1:], **kwargs)
@@ -1150,7 +1165,7 @@ def _train_segment(
         callbacks.append(PeriodicFinalSaveCallback(save_stem, FINAL_SAVE_FREQ))
 
     try:
-        with _sb3_kl_early_stop_explained():
+        with _sb3_kl_early_stop_explained(model):
             model.learn(
                 total_timesteps=timesteps,
                 callback=CallbackList(callbacks),
@@ -1341,6 +1356,7 @@ def _train_scenarios_segment(
     profile: RewardProfileName,
     runs_key: str,
     game_phase: bool,
+    ppo_health_samples: list[dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     """Climbing: train → after-eval. Game phase: eval all, then train stragglers → after-eval."""
     scenarios = _scenario_names(pin=args.scenario)
@@ -1455,15 +1471,16 @@ def _train_scenarios_segment(
                 if prior is not None:
                     before = prior
 
-            # 8× = more timesteps (+ 100-game after-eval); LR / soft-mask stay stock.
+            # 8× = more timesteps (+ 100-game after-eval); soft-mask stays stock.
             # Proxies: score-margin (+ shaping) only — no curriculum ± / terminals.
             is_proxy = scenario in proxy_sources
+            live_lr = float(model.learning_rate)
             if do_eval:
-                train_detail = f"{timesteps} ts lr={_DEFAULT_LEARNING_RATE:g}"
+                train_detail = f"{timesteps} ts lr={live_lr:g}"
             else:
                 proxy = require_catalog().curriculum_key(scenario)
                 train_detail = (
-                    f"{timesteps} ts lr={_DEFAULT_LEARNING_RATE:g}; "
+                    f"{timesteps} ts lr={live_lr:g}; "
                     f"score-only rewards; no eval — tracks {proxy}"
                 )
             write_focus(focus_path, scenario=scenario, difficulty=difficulty, phase="train")
@@ -1494,6 +1511,8 @@ def _train_scenarios_segment(
             did_train = True
             row.update(_cycle_stats_fields(f"train_scenario_{slug}", stats))
             train_health = _ppo_train_health(model)
+            if train_health and ppo_health_samples is not None:
+                ppo_health_samples.append(train_health)
             drill_stats = record_train_cycles(drill_stats, scenario, units=units)
             save_drill_stats(drill_stats_path, drill_stats)
             _scenario_phase_banner(
@@ -2373,6 +2392,7 @@ def _run_one_cycle(
     save_dir: Path,
     name_prefix: str,
     first_train_resets_timesteps: bool,
+    ppo_health_samples: list[dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     profile = target.reward_profile
     runs_key = target.checkpoint_key
@@ -2383,6 +2403,7 @@ def _run_one_cycle(
         "profile": profile,
     }
     did_train = False
+    health_samples = ppo_health_samples if ppo_health_samples is not None else []
 
     levels = load_levels(path_for_stem(save_stem))
     gate_failures = load_gate_failures(path_for_gate_failures(save_stem))
@@ -2498,6 +2519,7 @@ def _run_one_cycle(
             profile=profile,
             runs_key=runs_key,
             game_phase=game_phase,
+            ppo_health_samples=health_samples,
         )
         row.update(scenario_row)
         if scenario_row:
@@ -2529,6 +2551,9 @@ def _run_one_cycle(
             )
             did_train = True
             row.update(_cycle_stats_fields(key, stats))
+            health = _ppo_train_health(model)
+            if health:
+                health_samples.append(health)
         for games, mode, computer, onnx_name, key in eval_jobs:
             if games <= 0:
                 continue
@@ -2788,6 +2813,7 @@ def main() -> None:
     loaded_key: str | None = None
     first_train_resets = True
     continued_any = False
+    stability = PpoStabilityController()
 
     _print_startup_train_plan(args, mix, targets=startup_targets, forever=forever)
 
@@ -2805,22 +2831,6 @@ def main() -> None:
             reward_config = RewardConfig.for_profile(target.reward_profile)
             start = _utc_now()
             t0 = time.perf_counter()
-            print(
-                f"\n=== Cycle {cycle_index} phase={target.phase} key={target.checkpoint_key} "
-                f"profile={target.reward_profile} {_fmt_utc(start)} "
-                f"ent_coef={DEFAULT_ENT_COEF} "
-                f"vf_coef={DEFAULT_VF_COEF} "
-                f"n_epochs={N_EPOCHS} clip_range={CLIP_RANGE} target_kl={TARGET_KL} "
-                f"shaping(idle={reward_config.shaping.idle_turn_penalty}, ball={reward_config.shaping.ball_possession_bonus}, "
-                f"approach={reward_config.shaping.approach_ball_bonus}, gained={reward_config.shaping.us_gained_ball_bonus}, "
-                f"uncert={reward_config.shaping.uncertain_challenge_bonus}, "
-                f"td={reward_config.shaping.touchdown_bonus}, block={reward_config.shaping.any_block_bonus}, "
-                f"block_bc={reward_config.shaping.block_ball_carrier_bonus}, "
-                f"bc_act={reward_config.shaping.ball_carrier_action_bonus}, "
-                f"empty_ez={reward_config.shaping.empty_scoring_endzone_penalty}, "
-                f"cover={reward_config.shaping.covering_radius_delta_bonus}) ===",
-                flush=True,
-            )
 
             if model is None or not keep_model or loaded_key != target.checkpoint_key:
                 model, save_stem, save_dir, name_prefix, continued, session_log = _load_or_create_model(
@@ -2834,9 +2844,30 @@ def main() -> None:
                 loaded_key = target.checkpoint_key
                 continued_any = continued_any or continued
                 first_train_resets = not continued
+                assert save_stem is not None
+                stability = PpoStabilityController.load(save_stem)
 
             assert model is not None and save_stem is not None and save_dir is not None
             assert name_prefix is not None and session_log is not None
+            knobs = stability.knobs
+            _apply_ppo_knobs(model, knobs)
+            print(
+                f"\n=== Cycle {cycle_index} phase={target.phase} key={target.checkpoint_key} "
+                f"profile={target.reward_profile} {_fmt_utc(start)} "
+                f"ent_coef={DEFAULT_ENT_COEF} "
+                f"vf_coef={DEFAULT_VF_COEF} "
+                f"n_epochs={knobs.n_epochs} clip_range={CLIP_RANGE} target_kl={knobs.target_kl} "
+                f"lr={knobs.learning_rate:g} ppo_stability_level={stability.level} "
+                f"shaping(idle={reward_config.shaping.idle_turn_penalty}, ball={reward_config.shaping.ball_possession_bonus}, "
+                f"approach={reward_config.shaping.approach_ball_bonus}, gained={reward_config.shaping.us_gained_ball_bonus}, "
+                f"uncert={reward_config.shaping.uncertain_challenge_bonus}, "
+                f"td={reward_config.shaping.touchdown_bonus}, block={reward_config.shaping.any_block_bonus}, "
+                f"block_bc={reward_config.shaping.block_ball_carrier_bonus}, "
+                f"bc_act={reward_config.shaping.ball_carrier_action_bonus}, "
+                f"empty_ez={reward_config.shaping.empty_scoring_endzone_penalty}, "
+                f"cover={reward_config.shaping.covering_radius_delta_bonus}) ===",
+                flush=True,
+            )
 
             _maybe_probe_expert_scenario_floors(
                 model,
@@ -2848,6 +2879,7 @@ def main() -> None:
                 phase=target.phase,
             )
 
+            health_samples: list[dict[str, float]] = []
             row = _run_one_cycle(
                 model,
                 args,
@@ -2861,12 +2893,23 @@ def main() -> None:
                 save_dir=save_dir,
                 name_prefix=name_prefix,
                 first_train_resets_timesteps=first_train_resets,
+                ppo_health_samples=health_samples,
             )
             first_train_resets = False
+            adapt_msg = stability.observe(health_samples)
+            stability.save(save_stem)
+            if adapt_msg:
+                print(adapt_msg, flush=True)
+            _apply_ppo_knobs(model, stability.knobs)
             wall_s = time.perf_counter() - t0
             row["start_utc"] = _fmt_utc(start)
             row["end_utc"] = _fmt_utc(_utc_now())
             row["wall_s"] = f"{wall_s:.3f}"
+            row["ppo_stability_level"] = stability.level
+            if stability.last_approx_kl is not None:
+                row["ppo_approx_kl"] = f"{stability.last_approx_kl:.6f}"
+            if stability.last_clip_fraction is not None:
+                row["ppo_clip_fraction"] = f"{stability.last_clip_fraction:.6f}"
             _append_tsv_row(cycle_log, row)
             _append_tsv_row(
                 session_log,

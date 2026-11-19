@@ -860,6 +860,8 @@ def _collect_scenario_warnings(targets: list[TrainTarget]) -> list[str]:
             opening = last_eval_metrics(last_eval, scenario, level)
             eval_path, stats = _latest_scenario_eval(eval_dir, scenario)
             eval_d = _scenario_eval_difficulty(eval_path, stats)
+            drill_stuck = False
+            drill_bit = ""
             if (
                 stats is not None
                 and eval_d == level
@@ -869,9 +871,9 @@ def _collect_scenario_warnings(targets: list[TrainTarget]) -> list[str]:
                 wins = int(stats.get("wins") or 0)
                 games = int(stats.get("episodes") or 0)
                 if games > 0 and wins < eval_pass_min_wins(games):
-                    warnings.append(
-                        f"STUCK! {tag} drill_rate={_pct(float(stats['winrate']))} "
-                        f"W{wins}/{games} after {cycles} cycles — not reaching pass bar"
+                    drill_stuck = True
+                    drill_bit = (
+                        f"drill_rate={_pct(float(stats['winrate']))} W{wins}/{games}"
                     )
 
             rank = None
@@ -881,15 +883,26 @@ def _collect_scenario_warnings(targets: list[TrainTarget]) -> list[str]:
                     rank = float(raw_rank) if raw_rank is not None else None
                 except (TypeError, ValueError):
                     rank = None
-            if (
+            opening_stuck = (
                 rank is not None
                 and rank >= SCENARIO_OPENING_RANK_STUCK
                 and cycles >= SCENARIO_CYCLES_BEFORE_OPENING_STUCK
                 and level < MAX_DIFFICULTY
-            ):
+            )
+            if drill_stuck or opening_stuck:
+                bits: list[str] = []
+                if drill_stuck:
+                    bits.append(drill_bit)
+                if opening_stuck:
+                    bits.append(f"expected_best_rank={rank:.1f}")
+                if drill_stuck and opening_stuck:
+                    why = "not reaching pass bar; opening still not ranking expected row"
+                elif drill_stuck:
+                    why = "not reaching pass bar"
+                else:
+                    why = "opening policy still not ranking the expected row"
                 warnings.append(
-                    f"STUCK! {tag} expected_best_rank={rank:.1f} after {cycles} cycles — "
-                    "opening policy still not ranking the expected row"
+                    f"STUCK! {tag} {', '.join(bits)} after {cycles} cycles — {why}"
                 )
     return warnings
 
