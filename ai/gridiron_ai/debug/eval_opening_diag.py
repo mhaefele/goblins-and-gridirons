@@ -91,15 +91,26 @@ def snapshot_opening_mispick(
     }
 
 
+def _rank_by_index_from_probs(probs: np.ndarray) -> dict[int, tuple[int, float]]:
+    """Map legal-row index → (1-based rank, p) from a dense menu probability vector."""
+    if probs.size == 0:
+        return {}
+    order = np.argsort(-probs)
+    return {int(idx): (rank, float(probs[idx])) for rank, idx in enumerate(order, start=1)}
+
+
 def diagnose_opening_mispick(
     policy: Any,
     snapshot: dict[str, Any],
     *,
     all_rows: bool = False,
 ) -> dict[str, Any]:
-    """Score the opening legal menu (plain vs soft-mask-biased) at the mispick."""
-    from gridiron_ai.debug.eval_debug import ScenarioEvalDebug
+    """Score the opening legal menu (plain vs soft-mask-biased) at the mispick.
 
+    Hot path (``all_rows=False``): chosen + PASS aggregates + slim top/carrier bits — no
+    per-legal ``format_action`` labels. Full annotated ``ranked_rows`` only when
+    ``all_rows`` (``--super-verbose`` mispick menu).
+    """
     policy.set_training_mode(False)
     obs_tensor, _ = policy.obs_to_tensor(snapshot["policy_obs"])
     with th.no_grad():
@@ -177,43 +188,6 @@ def diagnose_opening_mispick(
             return 0
         return int(player["playerIndex"])
 
-    rows: list[dict[str, Any]] = []
-    for index in range(legal_count):
-        action = _row_action(index)
-        rows.append(
-            {
-                "index": index,
-                "catalog_index": int(catalog_idxs[index]),
-                "actor": _row_actor(index),
-                "kind": _row_kind(index),
-                "label": ScenarioEvalDebug.format_action(
-                    action,
-                    rewards=rewards,
-                    expected_move=bool(passing[index]),
-                ),
-                "p_plain": float(prob_plain[index]),
-                "p_biased": float(prob_biased[index]),
-                "logit": float(plain[index]),
-                "logit_acting": float(acting[index]),
-                "soft_mask": bool(soft_mask[index]),
-                "passing": bool(passing[index]),
-            }
-        )
-    # Top list follows acting ranking (biased when episode_mode=TRAIN packed soft flags).
-    rows.sort(key=lambda row: row["p_biased"] if acting_biased else row["p_plain"], reverse=True)
-    for rank, row in enumerate(rows, start=1):
-        row["rank"] = rank
-
-    carrier = ball_carrier_player_index(rewards)
-    carrier_kinds: dict[str, dict[str, float]] = {}
-    if carrier is not None:
-        for row in rows:
-            if row["actor"] != carrier:
-                continue
-            bucket = carrier_kinds.setdefault(row["kind"], {"p_plain": 0.0, "p_biased": 0.0})
-            bucket["p_plain"] = max(bucket["p_plain"], row["p_plain"])
-            bucket["p_biased"] = max(bucket["p_biased"], row["p_biased"])
-
     chosen_ok = 0 <= chosen_i < legal_count
     # Ranks / gap use acting logits (what deterministic predict actually ranked).
     order = np.argsort(-acting) if legal_count else np.zeros(0, dtype=np.int64)
@@ -237,6 +211,58 @@ def diagnose_opening_mispick(
         for index in passing_indices
     ]
 
+    # Slim top / carrier — kinds only (no format_action); enough for policy_diag.
+    acting_probs = prob_biased if acting_biased else prob_plain
+    top_order = np.argsort(-acting_probs) if legal_count else np.zeros(0, dtype=np.int64)
+    top_rows = [
+        {
+            "kind": _row_kind(int(idx)),
+            "p_plain": float(prob_plain[int(idx)]),
+            "p_biased": float(prob_biased[int(idx)]),
+        }
+        for idx in top_order[:6]
+    ]
+    carrier = ball_carrier_player_index(rewards)
+    carrier_kinds: dict[str, dict[str, float]] = {}
+    if carrier is not None:
+        for index in range(legal_count):
+            if _row_actor(index) != carrier:
+                continue
+            kind = _row_kind(index)
+            bucket = carrier_kinds.setdefault(kind, {"p_plain": 0.0, "p_biased": 0.0})
+            bucket["p_plain"] = max(bucket["p_plain"], float(prob_plain[index]))
+            bucket["p_biased"] = max(bucket["p_biased"], float(prob_biased[index]))
+
+    ranked_rows: list[dict[str, Any]] | None = None
+    if all_rows and legal_count:
+        from gridiron_ai.debug.eval_debug import ScenarioEvalDebug
+
+        # Acting order (same as former full-menu sort).
+        ranked_rows = []
+        for rank, raw_index in enumerate(top_order, start=1):
+            index = int(raw_index)
+            action = _row_action(index)
+            ranked_rows.append(
+                {
+                    "index": index,
+                    "catalog_index": int(catalog_idxs[index]),
+                    "actor": _row_actor(index),
+                    "kind": _row_kind(index),
+                    "label": ScenarioEvalDebug.format_action(
+                        action,
+                        rewards=rewards,
+                        expected_move=bool(passing[index]),
+                    ),
+                    "p_plain": float(prob_plain[index]),
+                    "p_biased": float(prob_biased[index]),
+                    "logit": float(plain[index]),
+                    "logit_acting": float(acting[index]),
+                    "soft_mask": bool(soft_mask[index]),
+                    "passing": bool(passing[index]),
+                    "rank": rank,
+                }
+            )
+
     return {
         "chosen": snapshot.get("chosen_label"),
         "chosen_row": {
@@ -254,8 +280,9 @@ def diagnose_opening_mispick(
         "soft_rank": soft_rank,
         "ball_carrier_player_index": carrier,
         "carrier_kind_mass": carrier_kinds,
-        "top_rows": rows[:6],
-        "ranked_rows": list(rows) if all_rows else None,
+        "top_rows": top_rows,
+        "ranked_rows": ranked_rows,
+        "plain_rank_by_index": _rank_by_index_from_probs(prob_plain),
         "acting_biased": acting_biased,
         "soft_mask_bias": SOFT_MASK_LOGIT_BIAS,
         "legal_count": legal_count,

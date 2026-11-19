@@ -159,5 +159,4 @@ Parked ideas (Extra Effort collapse, legal-actions envelope, DeclareRun split) s
 | [AI2.8](../BACKLOG.md#ai28--evaluate-obs-enrichment-vs-encoding-legals) | Board affordances |
 | [AI2.10](../BACKLOG.md#ai210--legal-move-inputs--obs-dict-shape) | Feeding menu to net |
 | [AI2.6](../BACKLOG.md#ai26--onnx-export--kotlin-compute-opponent) | ONNX seat |
-| [AI2.20](../BACKLOG.md#ai220--remove-local-sb3-pickle-aliases) | Pickle alias cleanup |
 | AI2.33–35 | ActionType / TT / human-GUI |

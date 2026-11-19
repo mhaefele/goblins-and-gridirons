@@ -330,11 +330,6 @@ class ScenarioEvalDebug:
         elif summary.get("opening_mispick"):
             line5 = "\n            policy_diag=pending"
 
-        # ball_swap_probe — removable; see eval_ball_swap_probe.py
-        from gridiron_ai.debug.eval_ball_swap_probe import format_ball_swap_turn1_line
-
-        line_ball_swap = format_ball_swap_turn1_line(summary)
-
         parts: list[str] = []
         if line1_bits:
             parts.append(" " + " ".join(line1_bits))
@@ -342,8 +337,6 @@ class ScenarioEvalDebug:
             parts.append(f"\n{indent}" + " ".join(line2_bits))
         if line3:
             parts.append(f"\n{line3}")
-        if line_ball_swap:
-            parts.append(line_ball_swap)
         if line_cards:
             parts.append(line_cards)
         if line4:
@@ -467,7 +460,7 @@ def format_eval_game_line(
     truncated: bool = False,
     scenario: str | None = None,
 ) -> str:
-    """Train/eval stdout game line + scenario turn1 / expected / ball_opp suffix."""
+    """Train/eval stdout game line + scenario turn1 / expected suffix."""
     from gridiron_ai.debug.eval_outcome import format_eval_outcome
 
     if summary is None:

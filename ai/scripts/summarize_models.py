@@ -415,7 +415,7 @@ def _fmt_scenario_fail_eval_games(target: TrainTarget) -> str | None:
             f"games 1–{len(games)}:"
         )
         for index, episode in enumerate(games, start=1):
-            # Same stdout as train after-eval (expected= / turn1= / ball_opp).
+            # Same stdout as train after-eval (expected= / turn1=).
             block = format_eval_game_line(
                 episode,
                 game_num=index,
@@ -1064,7 +1064,7 @@ def _legend() -> str:
             f"(claims only; threshold {GATE_PROGRESS_WAIVE_FAILURES}; boards never waive)",
             "  gate_fails             current-difficulty / all-time imperfect after-evals (omitted for proxy drills)",
             "  failed scenario evals  --verbose: first 10 train-format game lines "
-            "(expected= / turn1= / ball_opp) for active drills (same as train sandwich) "
+            "(expected= / turn1=) for active drills (same as train sandwich) "
             "whose latest eval_*.json at the current curriculum d failed "
             "(skips just-promoted: pass at previous d)",
             f"  train 1×/2×/8×         next-cycle PPO budget multiplier (gating drills; see criteria under drill lists)",

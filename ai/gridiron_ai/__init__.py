@@ -29,8 +29,4 @@ Kotlin owns match rules + AI DTOs. Python splits those DTO numbers into a gym Di
 Open smells / leftovers: ``ai/action-heads/BACKLOG.md``.
 """
 
-from gridiron_ai.train.checkpoints import install_legacy_pickle_aliases
-
 __version__ = "0.1.0"
-
-install_legacy_pickle_aliases()

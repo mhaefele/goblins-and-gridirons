@@ -117,7 +117,6 @@ from gridiron_ai.train.scenario_curriculum import (
     gate_failure_count,
     gating_scenarios_mastered,
     get_difficulty,
-    last_eval_history,
     last_eval_metrics,
     last_eval_rank_history,
     last_eval_winrate_history,
@@ -1270,12 +1269,6 @@ def _eval_one_scenario(
     stored_ranks = last_eval_rank_history(stored, scenario, difficulty)
     stored_rates = last_eval_winrate_history(stored, scenario, difficulty)
     stored_trail = last_eval_winrate_trail(stored, scenario, difficulty)
-    # ball_swap_probe — removable
-    from gridiron_ai.debug.eval_ball_swap_probe import ball_swap_rank_trail_from_history
-
-    stored_ball_swap_ranks = ball_swap_rank_trail_from_history(
-        last_eval_history(stored, scenario, difficulty, own_train_only=True)
-    )
     stats = _eval_segment(
         model,
         args=args,
@@ -1292,7 +1285,6 @@ def _eval_one_scenario(
         rank_history_before=stored_ranks,
         winrate_history_before=stored_rates,
         winrate_trail_before=stored_trail,
-        ball_swap_rank_history_before=stored_ball_swap_ranks,
         train_health=train_health,
         eval_source=source,
     )
@@ -1774,7 +1766,6 @@ def _attach_opening_move_scores(
     *,
     verbose: bool = False,
     all_rows: bool = False,
-    scenario: str | None = None,
 ) -> None:
     """Score opening catalog-logit mass for expected/turn1 rank+p; full diag on verbose THEM mispicks.
 
@@ -1797,7 +1788,6 @@ def _attach_opening_move_scores(
         summary.pop("opening_mispick_chosen", None)
         summary.pop("opening_mispick_diag", None)
         summary.pop("opening_move_scores", None)
-        summary.pop("opening_ball_swap", None)  # ball_swap_probe
         return
     try:
         diag = diagnose_opening_mispick(
@@ -1807,7 +1797,6 @@ def _attach_opening_move_scores(
         )
     except Exception as exc:
         summary.pop("opening_move_scores", None)
-        summary.pop("opening_ball_swap", None)  # ball_swap_probe
         if verbose and summary.get("opening_mispick") and summary.get("result_winner_rel") == "THEM":
             summary["opening_mispick_diag"] = {"error": str(exc)}
         else:
@@ -1820,13 +1809,6 @@ def _attach_opening_move_scores(
         summary["opening_move_scores"] = scores
     else:
         summary.pop("opening_move_scores", None)
-    # ball_swap_probe — removable (eval_ball_swap_probe.py)
-    from gridiron_ai.debug.eval_ball_swap_probe import attach_ball_swap_opening_scores
-
-    try:
-        attach_ball_swap_opening_scores(model.policy, snapshot, summary, scenario=scenario)
-    except Exception:
-        summary.pop("opening_ball_swap", None)
     keep_verbose_diag = (
         verbose
         and summary.get("opening_mispick")
@@ -1850,7 +1832,6 @@ def _drop_opening_mispick_snapshot(summary: dict[str, Any]) -> None:
     summary.pop("opening_mispick_chosen", None)
     summary.pop("opening_mispick_diag", None)
     summary.pop("opening_move_scores", None)
-    summary.pop("opening_ball_swap", None)  # ball_swap_probe
 
 
 def _log_eval_game(
@@ -1892,7 +1873,6 @@ def _eval_segment(
     rank_history_before: list[float] | None = None,
     winrate_history_before: list[float] | None = None,
     winrate_trail_before: list[tuple[float, str]] | None = None,
-    ball_swap_rank_history_before: list[float] | None = None,
     train_health: dict[str, float] | None = None,
     eval_source: str = LAST_EVAL_SOURCE_AFTER,
 ) -> dict[str, Any]:
@@ -1902,7 +1882,6 @@ def _eval_segment(
     ``before→after`` drift (``_eval_one_scenario`` supplies the last eval this process).
     ``rank_history_before`` / ``winrate_history_before``: stored trails; current appended.
     ``winrate_trail_before``: own-train ``(rate, before|after)`` trail for ``61%(b)→38%(a)``.
-    ``ball_swap_rank_history_before``: removable probe trail (``eval_ball_swap_probe``).
     ``train_health``: optional PPO logger scalars (``approx_kl``) from the preceding train segment.
     ``eval_source``: ``before`` / ``after`` / ``peer`` tag for the current trail point + persist.
     """
@@ -1966,7 +1945,6 @@ def _eval_segment(
                             summary,
                             verbose=bool(args.verbose),
                             all_rows=bool(args.super_verbose),
-                            scenario=scenario,
                         )
                     else:
                         _drop_opening_mispick_snapshot(summary)
@@ -1998,10 +1976,6 @@ def _eval_segment(
         decision_steps = aggregate_decision_steps(episodes)
         if decision_steps:
             stats["decision_steps"] = decision_steps
-        # ball_swap_probe — removable
-        from gridiron_ai.debug.eval_ball_swap_probe import aggregate_ball_swap_scores
-
-        stats.update(aggregate_ball_swap_scores(episodes))
     quiet_perfect = quiet_scenario and _eval_batch_all_wins(stats, games=games)
     if quiet_perfect:
         _record_scenario_perfect_summary(
@@ -2050,24 +2024,6 @@ def _eval_segment(
                 winrate_trail=winrate_trail,
                 indent=body_indent,
             )
-            # ball_swap_probe — removable second line (TD_RUN / LOOSE_BALL_RUN only)
-            from gridiron_ai.debug.eval_ball_swap_probe import format_ball_swap_headline_bits, probe_enabled_for
-
-            if probe_enabled_for(scenario):
-                ball_swap_rank_history: list[float] | None = None
-                if ball_swap_rank_history_before is not None:
-                    ball_swap_rank_history = list(ball_swap_rank_history_before)
-                    cur_swap = stats.get("opening_ball_swap_expected_rank_best_mean")
-                    if cur_swap is not None:
-                        ball_swap_rank_history.append(float(cur_swap))
-                    ball_swap_rank_history = ball_swap_rank_history[-LAST_EVAL_HISTORY_MAX:]
-                bit = format_ball_swap_headline_bits(
-                    stats,
-                    prior=metrics_prior,
-                    rank_history=ball_swap_rank_history,
-                )
-                if bit:
-                    _section_print(bit.lstrip(), indent=body_indent)
         else:
             print_metrics(f"Eval {tagged}", stats, prior=metrics_prior, indent=body_indent)
         _note_kind_mix(

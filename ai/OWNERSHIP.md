@@ -52,7 +52,6 @@ Old flat module paths are gone — no pickle remaps for them. Re-clone / retrain
 | Train/eval mix knobs + cadence (do we run X / how many?) | `train/train_mix.py` — `TrainMix.from_args` | Re-read CLI amounts / cadence in `train_self_play` call sites; curriculum *policy* stays in `scenario_curriculum` |
 | Episode metrics / TB aggregates / eval·learn stdout lines | `train/metrics.py`, `train/tb_callback.py` (opening bits → `debug/eval_opening_diag`) | Re-format winrate/opening deltas in `train_self_play` |
 | Verbose PPO update evidence (Passed/Failed / buf adv) | `debug/ppo_update_evidence.py` (sidecar; `--verbose` only) | Stuff evidence into `tb_callback` / core train loop |
-| Removable ball-opp opening probe (TD_RUN / LOOSE_BALL_RUN eval) | `debug/eval_ball_swap_probe.py` (call sites tagged `ball_swap_probe`) | Bake into `eval_opening_diag` / reward / training |
 | **Drill board / expected moves / coach window** | Kotlin `api/ai/training/**` + `TrainingScenarioEnum`; semantics in [`backend/TRAINING_SCENARIOS.md`](../backend/TRAINING_SCENARIOS.md) | Script boards in Python |
 | Scenario catalog (name / family / difficultyProxy) | Kotlin `GET /api/ai/training/scenarios` → cached `output/scenario_catalog.json` via `train/api/scenarios.py` + `train/persistence/scenario_catalog.py` | Hard-code name lists in Python or frontend |
 | Difficulty / gate-failure / drill-stats / last-eval / focus JSON | `train/persistence/` (I/O); curriculum *policy* in `train/scenario_curriculum.py`; focus = train heartbeat only | — |
@@ -117,10 +116,9 @@ Follow-up split: [AI2.14](BACKLOG.md#ai214--split-train_self_play).
 | `train/scenario_training.py` | Pointer: grading is Kotlin |
 | `train/metrics.py` / `train/tb_callback.py` | Episode aggregates / TensorBoard / metrics·success·learn lines |
 | `debug/ppo_update_evidence.py` | `--verbose` Passed/Failed drill blocks + PASS-edge buffer |
-| `debug/eval_ball_swap_probe.py` | Removable ball-opp opening probe |
 | `debug/eval_opening_diag.py` | Opening catalog-logit aggregates + ``expected_p``/rank format |
 | `debug/eval_debug.py` | Throwaway per-episode turn1 / expected-move logging |
 | `debug/eval_outcome.py` | Eval outcome line formatting |
 | `train/paths.py` | `output/` roots |
-| `train/checkpoints.py` | Atomic zip save + optional local pickle aliases |
+| `train/checkpoints.py` | Atomic zip save + step-checkpoint prune |
 | `scripts/train_self_play.py` | Train/eval loop entrypoint |

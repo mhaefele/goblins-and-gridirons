@@ -44,9 +44,6 @@ LAST_EVAL_METRIC_KEYS = (
     "opening_expected_legal_count_mean",
     "opening_expected_n_preferred_mean",
     "opening_expected_logit_gap_mean",
-    # ball_swap_probe (eval_ball_swap_probe.py) — optional; None when unused
-    "opening_ball_swap_expected_p_best_mean",
-    "opening_ball_swap_expected_rank_best_mean",
     # Last PPO update health from the train segment before this after-eval (None on before-eval).
     "approx_kl",
 )
@@ -88,8 +85,6 @@ class LastEvalMetricsDict(TypedDict):
     opening_expected_legal_count_mean: float | None
     opening_expected_n_preferred_mean: float | None
     opening_expected_logit_gap_mean: float | None
-    opening_ball_swap_expected_p_best_mean: float | None
-    opening_ball_swap_expected_rank_best_mean: float | None
     approx_kl: float | None
     # Tag: own sandwich vs probe after another drill trained. Legacy snaps omit → treat as after.
     source: NotRequired[LastEvalSource]
@@ -143,8 +138,6 @@ def _empty_slim() -> LastEvalMetricsDict:
         "opening_expected_legal_count_mean": None,
         "opening_expected_n_preferred_mean": None,
         "opening_expected_logit_gap_mean": None,
-        "opening_ball_swap_expected_p_best_mean": None,
-        "opening_ball_swap_expected_rank_best_mean": None,
         "approx_kl": None,
         "source": LAST_EVAL_SOURCE_AFTER,
         "peer": None,

@@ -35,8 +35,10 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [x] [AI2.15](#ai215--coachcontrol-seat-semantics) — CoachControl seat semantics
 - [x] [AI2.16](#ai216--remove-ai-choose--in-process-scenario-lookahead-test) — Remove `/choose`
 - [x] [AI2.21](#ai221--harness-legalrows-wrap-legalaction) — `legalRows` wrap `LegalAction` *(schema 21)*
+- [x] [AI2.20](#ai220--remove-local-sb3-pickle-aliases) — Drop pickle-alias shim
 - [x] [AI2.25](#headless-binary-harness-transport-wont-do) — Measure harness submit timing *(no-go 2026-11)*
 - [x] Headless binary harness AI2.26 / opt / 27 / 28 — *(won't do; see archive)*
+- [x] [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) — Re-tune PPO after factor heads → join-score
 
 ### Open — product / curriculum
 
@@ -57,11 +59,9 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 ### Open — hygiene
 
 - [ ] [AI2.14](#ai214--split-train_self_play) — Split `train_self_play.py`
-- [ ] [AI2.20](#ai220--remove-local-sb3-pickle-aliases) — Drop pickle-alias shim *(after resume zips re-saved)*
 - [x] [AI2.22](#ai222--python-typeddicts-for-harness-wire) — TypedDicts for harness wire
 - [ ] [AI2.23](#ai223--flat-cell-table-drop-pitch-chw) — Flat cell table; drop pitch `(C,H,W)` *(parked — CNN trunk)*
 - [ ] [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) — Packed `Box` obs
-- [x] [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) — Re-tune PPO after factor heads → join-score
 - [ ] [AI2.30](#ai230--binary-http-packed-step--submit) — Binary body on HTTP `/…/packed` (not UDS)
 - [ ] [AI2.32](#ai232--reinvestigate-kotlinpython-legal-row-pack) — Reinvestigate Kotlin→Python legal-row pack
 
@@ -175,7 +175,6 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [ ] Resume zips must be `MultiHeadActorCriticPolicy` / catalog Discrete(1870) — join-era / MultiDiscrete zips will not load.
 - [ ] Smoke: match create with ONNX seat + vs-lookahead/heuristic eval; confirm manifest `schemaVersion` matches Python; hard-fail on mismatch.
 - [ ] Drop temporary “broken until re-export” comments once artifacts are live ([`OnnxPolicySession`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/opponent/onnx/OnnxPolicySession.kt)); manifest output is `action` (masked-argmax row index).
-- [ ] Revisit [AI2.20](#ai220--remove-local-sb3-pickle-aliases) after new zips are saved under current module paths.
 
 ---
 
@@ -438,9 +437,9 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Open — hygiene; not next.** |
-| **Goal** | Drop the optional gitignored remap once every resume zip on disk pickles under current `gridiron_ai` module paths (one successful continue+save per zip is enough; prune stale `*_steps.zip`). |
-| **Files** | `install_legacy_pickle_aliases` + call in [`__init__.py`](gridiron_ai/__init__.py); [`PICKLE_ALIASES_PATH`](gridiron_ai/train/paths.py); `.gitignore` entry; alias tests in [`test_checkpoints.py`](tests/test_checkpoints.py); delete local `local.pickle_aliases.properties` if present. |
+| **Status** | **Done (2026-11).** Resume zips re-saved under current `gridiron_ai` module paths; shim deleted. |
+| **Goal** | Drop the optional gitignored remap once every resume zip on disk pickles under current `gridiron_ai` module paths. |
+| **Files** | Removed `install_legacy_pickle_aliases`, `PICKLE_ALIASES_PATH`, `.gitignore` entry, alias tests, local `local.pickle_aliases.properties`. |
 | **Acceptance** | Resume works with no aliases file; no pickle-alias install path left in the package. |
 | **Rulebook** | n/a |
 
@@ -657,7 +656,7 @@ Product / curriculum (current)
 
 Hygiene (anytime, low priority)
   → AI2.29 / hypers re-baseline after catalog overnight (R9)
-  → AI2.14 split train_self_play · AI2.20 pickle aliases
+  → AI2.14 split train_self_play
   → AI2.23 → AI2.24 stock-layout (optional; needs retrain)
   → AI2.30 binary HTTP packed bodies (optional; not UDS)
 ```
@@ -683,7 +682,6 @@ Hygiene (anytime, low priority)
 | Throw-teammate ActionTypes + non-human one-shot menu | [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) |
 | Split train entrypoint | [AI2.14](#ai214--split-train_self_play) |
 | Re-tune PPO after join-score | [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) |
-| Remove local SB3 pickle aliases | [AI2.20](#ai220--remove-local-sb3-pickle-aliases) |
 | Root backlog pointer | [`BACKLOG.md` AI2](../BACKLOG.md#deferred--phase-ai2-trainable-model) |
 | Heuristic / lookahead bots | [BACKLOG-done.md AI1](../archive/BACKLOG-done.md#ai1--basic-computer-opponent) |
 | Legal actions (GUI) | `GET /api/matches/{id}/legal-actions` — **not** the AI contract |

@@ -98,28 +98,19 @@ def summarize_pass_step_advantages(
     }
 
 
-def _plain_rank_by_index(rows: list[dict[str, Any]]) -> dict[int, tuple[int, float]]:
-    """Map legal-row index → (1-based plain rank, p_plain)."""
-    ordered = sorted(rows, key=lambda row: float(row["p_plain"]), reverse=True)
-    return {
-        int(row["index"]): (rank, float(row["p_plain"]))
-        for rank, row in enumerate(ordered, start=1)
-    }
-
-
 def score_opening_chosen_plain(policy: Any, snapshot: dict[str, Any]) -> dict[str, Any]:
     """Unbiased (plain) mass/rank of the opening move that was actually taken.
 
     Also returns ``expected_moves`` annotated with the same ``[rank= p=]`` bits eval uses
     (``annotate_move_label``), so failed-drill expected lines match turn1/debug format.
+    Uses lean diagnose (no full ranked menu) — plain ranks come from ``plain_rank_by_index``.
     """
-    diag = diagnose_opening_mispick(policy, snapshot, all_rows=True)
-    rows = list(diag.get("ranked_rows") or [])
-    plain = _plain_rank_by_index(rows)
+    diag = diagnose_opening_mispick(policy, snapshot, all_rows=False)
+    plain = dict(diag.get("plain_rank_by_index") or {})
     chosen_i = int(snapshot.get("chosen_row_index", -1))
-    chosen = next((row for row in rows if int(row["index"]) == chosen_i), None)
+    chosen = diag.get("chosen_row") or {}
     expected_moves = expected_move_labels_from_snapshot(snapshot, plain_by_index=plain)
-    if chosen is None:
+    if not (0 <= chosen_i < int(diag.get("legal_count") or 0)):
         return {
             "p_chosen": None,
             "rank_chosen": None,
@@ -128,12 +119,17 @@ def score_opening_chosen_plain(policy: Any, snapshot: dict[str, Any]) -> dict[st
             "expected_moves": expected_moves,
             "plain_by_index": plain,
         }
-    rank, p_chosen = plain.get(chosen_i, (None, float(chosen["p_plain"])))
+    rank_p = plain.get(chosen_i)
+    if rank_p is None:
+        p_chosen = float(chosen.get("p_plain") or 0.0)
+        rank = None
+    else:
+        rank, p_chosen = rank_p
     return {
         "p_chosen": p_chosen,
         "rank_chosen": float(rank) if rank is not None else None,
         "passing": bool(chosen.get("passing")),
-        "label": str(snapshot.get("chosen_label") or chosen.get("label") or "?"),
+        "label": str(snapshot.get("chosen_label") or chosen.get("kind") or "?"),
         "expected_moves": expected_moves,
         "plain_by_index": plain,
     }
