@@ -37,7 +37,7 @@ Train also: **VecNormalize** reward normalization (obs not normalized) on scenar
 full-game segments. A trial of raw scenario rewards did not unstick hard openings and
 regressed easier drills — see [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
 
-PPO knobs: see [PPO vs SB3 stock](#ppo-vs-sb3-stock) below — join-score era uses stock
+PPO knobs: see [PPO vs SB3 stock](#ppo-vs-sb3-stock) below — catalog Discrete uses intentional
 `lr` / `n_epochs` / `clip_range` / `target_kl`; only `ent_coef` is intentionally raised.
 Policy architecture + learning-signal contract (detail): [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
 
@@ -229,7 +229,7 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 | `n_epochs` | `10` | `10` (base) | Stock. Was `4` to stop factor-head thrash. **Adaptive:** may drop to `6`/`4` under violent updates. |
 | `clip_range` | `0.2` | `0.2` | Stock. Was `0.1`. (Not adapted.) |
 | `target_kl` | `None` | `None` (base) | Stock (no KL early-stop). Was `0.02`. **Adaptive:** enables `0.02`/`0.015` when updates thrash; clears after calm streak. |
-| `ent_coef` | `0.0` | `0.005` | **Intentional** — large legal-row Discrete peaks fast at 0; keep exploration. |
+| `ent_coef` | `0.0` | `0.005` | **Intentional** — large catalog Discrete peaks fast at 0; keep exploration. |
 | `vf_coef` | `0.5` | `0.5` | Stock. Removed former `td=0.8` profile override. |
 | `net_arch` (pi/vf) | `[64, 64]` | `[]` / `[]` | **Intentional** — stock crushed the board trunk to 64 before legal-row join; empty MLPs keep `latent_pi ==` board features (**512**). |
 | board features / join hidden | (custom) | `512` / `512` | Trunk + join MLP track each other (was 256 / 256 after an earlier widen from 128). Pitch trunk = emb→Conv2d→GAP (see [`PPO_STRATEGY.md`](PPO_STRATEGY.md)). |
@@ -242,7 +242,9 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 Apply on create **and** resume via `_set_learning_rate` / `_set_ent_coef` / `_set_vf_coef` /
 `_set_ppo_stability` / `_apply_ppo_knobs` so old zips cannot silently keep factor-era schedules.
 Per-cycle adaptation: `gridiron_ai.train.ppo_stability` — escalate on median
-`approx_kl>0.05` or `clip_fraction>0.2`, relax one level after 2 calm cycles
+`approx_kl>0.05` or `clip_fraction>0.2`, **or** when ≥50% of PPO updates in the
+cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold where
+`n_epochs` is effectively 1). Relax one level after 2 calm cycles
 (`approx_kl≤0.02` and `clip_fraction≤0.05`); sidecar `{stem}.ppo_stability.json`.
 
 ---

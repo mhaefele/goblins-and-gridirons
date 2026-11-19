@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.shared
 /**
  * Policy-facing verb / don’t — many [ActionType]s map to one atom.
  *
- * See `ai/action-heads/atomic-actions.md` and `ai/action-heads/action-type-menu.md`.
+ * Many [com.mhaefele.gridiron.model.ActionType]s map here; GUI/menu work → `ai/BACKLOG.md` AI2.33–35.
  */
 enum class AtomicAction {
     Run,

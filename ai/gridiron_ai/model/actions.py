@@ -2,7 +2,7 @@
 
 Owner: Discrete catalog sample → ``legalActionId`` via typed harness rows
 (``heads.py``). Kotlin owns which ``AiPolicyHead`` is live. See
-``ai/action-heads/HEADS.md`` / ``ai/OWNERSHIP.md``.
+``AiPolicyHeadAxes`` / ``ai/OWNERSHIP.md`` / ``ai/PPO_STRATEGY.md``.
 """
 
 from __future__ import annotations

@@ -3,6 +3,9 @@
 Reads the same health bands ``summarize_models`` shouts about (approx_kl, clip_fraction).
 After each train cycle: escalate when updates look violent, ease back toward stock after
 consecutive calm cycles. Persists beside the checkpoint stem so resume keeps the leash.
+
+Also escalates when SB3 KL early-stop fires at epoch 0/1 on most PPO updates in the
+cycle (median KL can sit in the watch band while ``n_epochs`` is effectively 1).
 """
 
 from __future__ import annotations
@@ -22,6 +25,10 @@ _KL_BAD = 0.05
 _CLIP_OK = 0.05
 _CLIP_BAD = 0.2
 _CALM_STREAK_TO_RELAX = 2
+# Chronic first-epoch trip: SB3 prints ``Early stopping at step {epoch}`` (0-based).
+_EARLY_STOP_CHRONIC_STEP_MAX = 1
+_EARLY_STOP_CHRONIC_MIN_UPDATES = 3
+_EARLY_STOP_CHRONIC_RATE = 0.5
 
 # Stock knobs (TRAINING_ROADMAP § PPO vs SB3 stock) → progressively tighter when violent.
 _LEVELS: tuple[tuple[float, int, float | None], ...] = (
@@ -43,6 +50,39 @@ class PpoKnobs:
     def label(self) -> str:
         kl = "None" if self.target_kl is None else f"{self.target_kl:g}"
         return f"lr={self.learning_rate:g} n_epochs={self.n_epochs} target_kl={kl}"
+
+
+@dataclass
+class KlEarlyStopStats:
+    """Per-cycle counts from SB3 ``target_kl`` early-stop (one ``train()`` = one update)."""
+
+    updates: int = 0
+    trips: int = 0
+    trips_le1: int = 0
+
+    def note_update(self) -> None:
+        self.updates += 1
+
+    def note_trip(self, *, step: int) -> None:
+        self.trips += 1
+        if step <= _EARLY_STOP_CHRONIC_STEP_MAX:
+            self.trips_le1 += 1
+
+    @property
+    def first_epoch_trip_rate(self) -> float | None:
+        if self.updates <= 0:
+            return None
+        return self.trips_le1 / self.updates
+
+    def is_chronic_first_epoch(self) -> bool:
+        """True when most updates abort at epoch 0/1 (leash on, lr still too hot)."""
+        rate = self.first_epoch_trip_rate
+        if rate is None:
+            return False
+        return (
+            self.updates >= _EARLY_STOP_CHRONIC_MIN_UPDATES
+            and rate >= _EARLY_STOP_CHRONIC_RATE
+        )
 
 
 def knobs_for_level(level: int) -> PpoKnobs:
@@ -121,38 +161,59 @@ class PpoStabilityController:
             },
         )
 
-    def observe(self, samples: list[dict[str, float]]) -> str | None:
+    def observe(
+        self,
+        samples: list[dict[str, float]],
+        *,
+        early_stop: KlEarlyStopStats | None = None,
+    ) -> str | None:
         """Update level from one cycle's train-health samples. Returns a log line or None."""
         kl = _median([s["approx_kl"] for s in samples if "approx_kl" in s])
         clip = _median([s["clip_fraction"] for s in samples if "clip_fraction" in s])
-        if kl is None and clip is None:
+        chronic = early_stop.is_chronic_first_epoch() if early_stop is not None else False
+        if kl is None and clip is None and not chronic:
             return None
         self.last_approx_kl = kl
         self.last_clip_fraction = clip
         before = self.level
         before_knobs = self.knobs
+        reason = "health"
 
-        if _is_violent(approx_kl=kl, clip_fraction=clip):
+        if _is_violent(approx_kl=kl, clip_fraction=clip) or chronic:
             self.calm_streak = 0
             if self.level < len(_LEVELS) - 1:
                 self.level += 1
+            if chronic and not _is_violent(approx_kl=kl, clip_fraction=clip):
+                reason = "chronic_first_epoch_kl"
+            elif chronic:
+                reason = "health+chronic_first_epoch_kl"
         elif _is_calm(approx_kl=kl, clip_fraction=clip):
             self.calm_streak += 1
             if self.calm_streak >= _CALM_STREAK_TO_RELAX and self.level > 0:
                 self.level -= 1
                 self.calm_streak = 0
+                reason = "calm"
         else:
             self.calm_streak = 0
+
+        early_bit = ""
+        if early_stop is not None and early_stop.updates > 0:
+            rate = early_stop.first_epoch_trip_rate
+            rate_s = "—" if rate is None else f"{rate:.0%}"
+            early_bit = (
+                f" early_stop_le1={early_stop.trips_le1}/{early_stop.updates} ({rate_s})"
+            )
 
         if self.level == before:
             return (
                 f"ppo stability: hold level={self.level} ({self.knobs.label()}) "
-                f"approx_kl={_fmt(kl)} clip_fraction={_fmt(clip)} calm_streak={self.calm_streak}"
+                f"approx_kl={_fmt(kl)} clip_fraction={_fmt(clip)} "
+                f"calm_streak={self.calm_streak}{early_bit}"
             )
         return (
             f"ppo stability: level {before}→{self.level} "
             f"({before_knobs.label()} → {self.knobs.label()}) "
-            f"approx_kl={_fmt(kl)} clip_fraction={_fmt(clip)}"
+            f"reason={reason} approx_kl={_fmt(kl)} clip_fraction={_fmt(clip)}{early_bit}"
         )
 
 

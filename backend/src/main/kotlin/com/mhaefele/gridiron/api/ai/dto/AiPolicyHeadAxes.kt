@@ -10,7 +10,8 @@ import com.mhaefele.gridiron.model.catalog.BonusPlay
  * have their own challenge-type band; one shared escape slot (H1e today).
  * Python keeps only the width (`GYM_CATALOG_N`); rows carry [AiLegalChoiceDto.catalogIndex].
  *
- * One Discrete + mask (multi-head per-family spaces deferred) — `ai/action-heads/`.
+ * One Discrete + mask (multi-head per-family spaces deferred).
+ * Narrative: `ai/PPO_STRATEGY.md`; open work: `ai/action-heads/BACKLOG.md`.
  */
 object AiPolicyHeadAxes {
     const val ACTOR = 10

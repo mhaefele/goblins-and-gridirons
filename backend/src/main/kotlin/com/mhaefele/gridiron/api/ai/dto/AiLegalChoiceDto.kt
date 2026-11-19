@@ -7,7 +7,7 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
  *
  * Policy samples [catalogIndex] in `Discrete(GYM_CATALOG_N)`; resolve matches that index to
  * a row and submits [action].id. Menu family is on [AiHarnessStepDto.policyHead], not per row.
- * Sidecars / richer row meta are TODO (`ai/action-heads/PLAN.md` per-move metadata).
+ * Sidecars / richer row meta are TODO (`ai/PPO_STRATEGY.md` § Next model upgrades).
  */
 data class AiLegalChoiceDto(
     val action: LegalAction,

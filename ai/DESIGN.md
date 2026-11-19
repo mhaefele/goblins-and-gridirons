@@ -2,7 +2,7 @@
 
 Locked decisions and contract rationale for the trainable model. **Tasks:** [`BACKLOG.md`](BACKLOG.md).
 **Owners:** [`OWNERSHIP.md`](OWNERSHIP.md). **Phases / knobs:** [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md).
-**Action sampling / legal-row pack:** [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md).
+**Soft-mask:** [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). **Policy detail:** [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
 
 Root [`BACKLOG.md`](../BACKLOG.md) defers AI2 work to the checklist.
 
@@ -17,9 +17,9 @@ Root [`BACKLOG.md`](../BACKLOG.md) defers AI2 work to the checklist.
 | Training loop | HTTP against the Kotlin/Spring server. |
 | Harness | Python under [`ai/`](.) — Stable-Baselines3 (Maskable PPO). |
 | API | Dedicated `/api/ai/...` — obs/actions for learning, not GUI DTOs. |
-| Obs wire | **Kotlin packs** (`AiObsPacker` / `…/step/packed`): `obs` float vector + legal matrix. Python **slices** into the gym Dict. Nested `…/step` for curl/tests only. Optional binary bodies on those HTTP routes = [AI2.30](BACKLOG.md#ai230--binary-http-packed-step--submit). Headless UDS train host = [won't do 2026-11](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11). |
-| Python processing | Thin on facts — no invented eligibility. Gym Dict: slice packed obs; extractor embeds enums + pitch CNN trunk; policy join-scores packed legal rows. `schemaVersion` versions packing + gym + action together. Detail: [`PPO_STRATEGY.md`](PPO_STRATEGY.md). |
-| Submit | Policy join-scores packed legal rows → Discrete index → `LegalActionId` sidecar ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md); MultiDiscrete factor heads superseded — [AI2.9](BACKLOG.md#ai29--conditional-action-heads-follow-up)). |
+| Obs wire | **Kotlin packs** (`AiObsPacker` / `…/step/packed`): `obs` float vector. Python **slices** into the gym Dict. Typed harness `legalRows` ride beside obs (not a packed legal matrix). Nested `…/step` for curl/tests only. Optional binary bodies = [AI2.30](BACKLOG.md#ai230--binary-http-packed-step--submit). Headless UDS = [won't do 2026-11](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11). |
+| Python processing | Thin on facts — no invented eligibility. Gym Dict: slice packed obs; extractor embeds enums + pitch CNN trunk; policy scores `Discrete(GYM_CATALOG_N)` complete-move catalog. `schemaVersion` versions packing + gym + action together. Detail: [`PPO_STRATEGY.md`](PPO_STRATEGY.md). |
+| Submit | Catalog index → typed `legalRows` → `legalActionId` ([`PPO_STRATEGY.md`](PPO_STRATEGY.md); soft-mask [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). |
 | Reward | Harness: Δ score margin + terminal W/L/D from consecutive game-state / scoring delta. Profile shaping = [AI2.7](BACKLOG.md#ai27--optional-reward-shaping-day-2). Phases: [TRAINING_ROADMAP.md](TRAINING_ROADMAP.md). |
 | Eval | Vs built-in computer (lookahead + heuristic) early in the cycle. |
 | Teams | Single team both seats first; multi-team later ([AI2.5](BACKLOG.md#ai25--multi-team-curriculum)). |
@@ -39,7 +39,7 @@ SB3 needs a **fixed** action shape; the engine’s legal set changes every step.
 | Piece | Role |
 |-------|------|
 | Observation | Fixed gym Dict from packed `obs` (+ soft-mask / gather keys) |
-| Action | `Discrete(GYM_CATALOG_N)` complete-move catalog ([`action-heads/`](action-heads/PLAN.md)) |
+| Action | `Discrete(GYM_CATALOG_N)` complete-move catalog ([`AiPolicyHeadAxes`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiPolicyHeadAxes.kt)) |
 | Mask | Server `catalogIndex` legality; soft-mask logit bias on flagged cells |
 | Submit | Catalog index → typed `legalRows` → `legalActionId` |
 
@@ -81,7 +81,7 @@ Computed in the harness from game-state scores / result — no `AiRewardDto`. Ph
 | Profile shaping | `general` / `spread` / `td` / `defense` — train only; eval off |
 | Marked scenario move | Soft-mask only (`preferred_legal`); drill grade also feeds curriculum/winrate |
 
-**Schema 21+:** packed `legalMoves` = policy only (perspective). Harness `legalRows` = absolute `LegalAction` + curriculum flags. Harness `rewards.players` + `ballCoordinate` (absolute). Join by `playerId` / coords. Never use packed ints for reward.
+**Schema 26+:** harness `legalRows` = absolute `LegalAction` + `catalogIndex` + curriculum flags. Harness `rewards.players` + `ballCoordinate` (absolute). Join by `playerId` / coords. Never use packed ints for reward.
 
 ---
 

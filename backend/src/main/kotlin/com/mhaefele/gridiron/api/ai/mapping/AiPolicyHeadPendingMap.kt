@@ -81,7 +81,8 @@ import com.mhaefele.gridiron.model.pending.PlayerDecisionType.UNDYING_OFFER
  * nested Ball Guard / Mark / … — so nested asks often still show the parent type +
  * a `DELEGATE_*` stage. Rows below call that out.
  *
- * Source: `ai/action-heads/inventory-by-pending.md` + `HEADS.md`.
+ * Draft pending→head map (not wired into assigner yet — BACKLOG R11).
+ * Sizes: [com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes]; open work: `ai/action-heads/BACKLOG.md`.
  *
  * [Entry.stage] is `Enum<*>?` so any Ongoing* stage enum fits. One row per
  * (decisionType, stage) — co-listed Do-Over lives inside H4’s width-3 band
@@ -93,7 +94,7 @@ import com.mhaefele.gridiron.model.pending.PlayerDecisionType.UNDYING_OFFER
 object AiPolicyHeadPendingMap {
 
     /**
-     * @param inventoryId letter id from inventory-by-pending (A1, E2, …) for cross-read.
+     * @param inventoryId short letter id (A1, E2, …) for tests / cross-read.
      * @param stage coach-facing Ongoing* stage, or null when decision type alone is the ask.
      * @param note co-list / nesting caveats.
      */

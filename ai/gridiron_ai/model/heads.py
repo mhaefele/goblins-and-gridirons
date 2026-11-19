@@ -3,12 +3,12 @@
 Mental model: the gym ``Discrete`` enumerates real complete moves (banded H1–H8);
 hard mask = which cells are legal this step. Kotlin stamps ``catalogIndex`` on each
 row — Python only reads that index (no band re-encode). See
-``ai/action-heads/PLAN.md`` § Gym space + ``HEADS.md``.
+``ai/PPO_STRATEGY.md``; bands in Kotlin ``AiPolicyHeadAxes``.
 
 # DEVIATION: one ``Discrete(GYM_CATALOG_N)`` with server-owned bands (multi-head
 # per-family spaces deferred). Pick-one collapses twins in Kotlin (S4b).
 # Soft-mask: ``build_catalog_soft_mask`` → obs channel → policy logit bias (not features).
-# TODO(move sidecars): bonus / throw% / block dice / ball encounter on rows.
+# TODO(move sidecars): see ``ai/PPO_STRATEGY.md`` § Next model upgrades.
 """
 
 from __future__ import annotations

@@ -33,6 +33,7 @@ import argparse
 import builtins
 import json
 import logging
+import re
 import shutil
 import sys
 import time
@@ -156,7 +157,12 @@ from gridiron_ai.train.train_mix import (
     HEALTHY_D5_EVAL_EVERY_CYCLES,
     TrainMix,
 )
-from gridiron_ai.train.ppo_stability import PpoKnobs, PpoStabilityController, knobs_for_level
+from gridiron_ai.train.ppo_stability import (
+    KlEarlyStopStats,
+    PpoKnobs,
+    PpoStabilityController,
+    knobs_for_level,
+)
 from gridiron_ai.train.api.scenarios import refresh_catalog, require_catalog, resolve_scenario_pin
 from gridiron_ai.train.persistence.scenario_focus import clear_focus, path_for_focus, write_focus
 from gridiron_ai.debug.ppo_update_evidence import PpoUpdateEvidenceCallback
@@ -192,7 +198,7 @@ DEFAULT_POLICY_SEAT = "HOME"
 DEFAULT_DEVICE = "cpu"
 FINAL_SAVE_FREQ = 50_000
 STEP_CHECKPOINT_FREQ = 500_000
-# Intentional vs stock 0.0 — keep menu exploratory on large legal-row Discrete.
+# Intentional vs stock 0.0 — keep menu exploratory on large catalog Discrete.
 DEFAULT_ENT_COEF = 0.005
 DEFAULT_VF_COEF = 0.5
 N_EPOCHS = 10
@@ -863,18 +869,30 @@ def _apply_ppo_knobs(model: MaskablePPO, knobs: PpoKnobs) -> None:
 
 
 @contextmanager
-def _sb3_kl_early_stop_explained(model: MaskablePPO) -> Iterator[None]:
+def _sb3_kl_early_stop_explained(
+    model: MaskablePPO,
+    *,
+    stats: KlEarlyStopStats | None = None,
+) -> Iterator[None]:
     """Rewrite MaskablePPO's stock KL early-stop print into a one-line human gloss.
 
     SB3 trips when approx KL > 1.5×``target_kl`` and skips remaining PPO epochs for that update.
-    No-op when ``model.target_kl`` is None (stock SB3 — no early stop).
+    Counts ``train()`` calls + early-stop epoch for the cycle stability controller.
+    When ``target_kl`` is None there is no early-stop print; still wrap ``train()`` when
+    ``stats`` is set so update denominators stay honest after the leash clears.
     """
     target_kl = model.target_kl
-    if target_kl is None:
+    if target_kl is None and stats is None:
         yield
         return
     real_print = builtins.print
-    trip = 1.5 * float(target_kl)
+    trip = 1.5 * float(target_kl) if target_kl is not None else None
+    orig_train = model.train
+
+    def _train_counted() -> None:
+        if stats is not None:
+            stats.note_update()
+        orig_train()
 
     def _print(*args: object, **kwargs: object) -> None:
         if (
@@ -883,19 +901,25 @@ def _sb3_kl_early_stop_explained(model: MaskablePPO) -> Iterator[None]:
             and "Early stopping at step" in args[0]
             and "reaching max kl" in args[0]
         ):
-            gloss = (
-                f"{args[0].rstrip()} — policy shifted too far this update "
-                f"(approx KL > {trip:g} = 1.5×target_kl={float(target_kl):g}); "
-                f"skipping remaining PPO epochs to stay stable."
-            )
-            real_print(gloss, *args[1:], **kwargs)
-            return
+            match = re.search(r"Early stopping at step (\d+)", args[0])
+            if stats is not None and match is not None:
+                stats.note_trip(step=int(match.group(1)))
+            if trip is not None:
+                gloss = (
+                    f"{args[0].rstrip()} — policy shifted too far this update "
+                    f"(approx KL > {trip:g} = 1.5×target_kl={float(target_kl):g}); "
+                    f"skipping remaining PPO epochs to stay stable."
+                )
+                real_print(gloss, *args[1:], **kwargs)
+                return
         real_print(*args, **kwargs)
 
+    model.train = _train_counted  # type: ignore[method-assign]
     builtins.print = _print  # type: ignore[assignment]
     try:
         yield
     finally:
+        model.train = orig_train  # type: ignore[method-assign]
         builtins.print = real_print
 
 
@@ -1115,6 +1139,7 @@ def _train_segment(
     runs_key: str,
     scenario: str | None = None,
     scenario_difficulty: int = 0,
+    kl_early_stop: KlEarlyStopStats | None = None,
 ) -> dict[str, Any]:
     """One ``learn()`` block; swaps vec-env to the requested opponent mode."""
     opp_label = opponent_metrics_label(computer_opponent, onnx_profile)
@@ -1166,7 +1191,7 @@ def _train_segment(
         callbacks.append(PeriodicFinalSaveCallback(save_stem, FINAL_SAVE_FREQ))
 
     try:
-        with _sb3_kl_early_stop_explained(model):
+        with _sb3_kl_early_stop_explained(model, stats=kl_early_stop):
             model.learn(
                 total_timesteps=timesteps,
                 callback=CallbackList(callbacks),
@@ -1358,6 +1383,7 @@ def _train_scenarios_segment(
     runs_key: str,
     game_phase: bool,
     ppo_health_samples: list[dict[str, float]] | None = None,
+    kl_early_stop: KlEarlyStopStats | None = None,
 ) -> dict[str, Any]:
     """Climbing: train → after-eval. Game phase: eval all, then train stragglers → after-eval."""
     scenarios = _scenario_names(pin=args.scenario)
@@ -1508,6 +1534,7 @@ def _train_scenarios_segment(
                 runs_key=runs_key,
                 scenario=scenario,
                 scenario_difficulty=difficulty,
+                kl_early_stop=kl_early_stop,
             )
             did_train = True
             row.update(_cycle_stats_fields(f"train_scenario_{slug}", stats))
@@ -1749,7 +1776,7 @@ def _attach_opening_move_scores(
     all_rows: bool = False,
     scenario: str | None = None,
 ) -> None:
-    """Score opening join-score mass for expected/turn1 rank+p; full diag on verbose THEM mispicks.
+    """Score opening catalog-logit mass for expected/turn1 rank+p; full diag on verbose THEM mispicks.
 
     Also scores every opening-turn decision (replace → RPA → …) into ``decision_step_scores``.
     Legacy ``opening_move_scores`` stays the first *player-action* snap (has actor).
@@ -2440,6 +2467,7 @@ def _run_one_cycle(
     name_prefix: str,
     first_train_resets_timesteps: bool,
     ppo_health_samples: list[dict[str, float]] | None = None,
+    kl_early_stop: KlEarlyStopStats | None = None,
 ) -> dict[str, Any]:
     profile = target.reward_profile
     runs_key = target.checkpoint_key
@@ -2567,6 +2595,7 @@ def _run_one_cycle(
             runs_key=runs_key,
             game_phase=game_phase,
             ppo_health_samples=health_samples,
+            kl_early_stop=kl_early_stop,
         )
         row.update(scenario_row)
         if scenario_row:
@@ -2595,6 +2624,7 @@ def _run_one_cycle(
                 reward_config=reward_config,
                 profile=profile,
                 runs_key=runs_key,
+                kl_early_stop=kl_early_stop,
             )
             did_train = True
             row.update(_cycle_stats_fields(key, stats))
@@ -2927,6 +2957,7 @@ def main() -> None:
             )
 
             health_samples: list[dict[str, float]] = []
+            early_stop = KlEarlyStopStats()
             row = _run_one_cycle(
                 model,
                 args,
@@ -2941,9 +2972,10 @@ def main() -> None:
                 name_prefix=name_prefix,
                 first_train_resets_timesteps=first_train_resets,
                 ppo_health_samples=health_samples,
+                kl_early_stop=early_stop,
             )
             first_train_resets = False
-            adapt_msg = stability.observe(health_samples)
+            adapt_msg = stability.observe(health_samples, early_stop=early_stop)
             stability.save(save_stem)
             if adapt_msg:
                 print(adapt_msg, flush=True)

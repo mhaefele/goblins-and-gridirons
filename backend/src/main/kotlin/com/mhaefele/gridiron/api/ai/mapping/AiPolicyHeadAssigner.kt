@@ -7,14 +7,14 @@ import com.mhaefele.gridiron.model.pending.PlayerDecisionType
 import com.mhaefele.gridiron.shared.AtomicAction
 
 /**
- * Same live menu ⇒ one [AiPolicyHead] (HEADS.md rule 1).
+ * Same live menu ⇒ one [AiPolicyHead].
  *
  * **H1 (locked):** stamped from pending [PlayerDecisionType], not from sniffing the legal
- * list — open RPA / placement / emergency reserves are state-owned asks (HEADS.md H1).
+ * list — open RPA / placement / emergency reserves are state-owned asks.
  *
- * **H4 Do-Over:** keep|reroll|Do-Over share H4’s width-3 band (PLAN #6). Do-Over alone
+ * **H4 Do-Over:** keep|reroll|Do-Over share H4’s width-3 band (accepted co-list). Do-Over alone
  * still stamps [KEEP_OR_REROLL] — **exception** [ARMOUR_CHECK_CONTINUE] → [DO_OVER_OR_DECLINE]
- * (true H5-only ask). Full pending+stage map still R11.
+ * (true H5-only ask). Full pending+stage map still R11 (`ai/action-heads/BACKLOG.md`).
  *
  * **Everything else (interim):** atom-set heuristic until that map lands.
  */

@@ -1,12 +1,12 @@
 """Fixed sizes for the Python training harness (must match Kotlin AI schema).
 
-Owner: ``SCHEMA_VERSION`` + obs / legal-row pack widths shared by ``obs`` / ``actions`` /
-``features``. Bump on both sides when packing, gym Dict, or pack columns change. Field
-semantics: Kotlin DTOs. See ``ai/OWNERSHIP.md`` / ``DESIGN.md``.
+Owner: ``SCHEMA_VERSION`` + obs pack widths shared by ``obs`` / ``features``.
+Bump on both sides when packing, gym Dict, or pack columns change. Field semantics:
+Kotlin DTOs. See ``ai/OWNERSHIP.md`` / ``DESIGN.md`` / ``PPO_STRATEGY.md``.
 """
 
-# v26: multi-head — drop packed legalMoves / join-score Discrete(1024); harness legalRows
-# carry AiPolicyHead + typed resolve keys; AtomicAction (18) is the verb vocab.
+# v26: complete-move Discrete(1870); drop packed legalMoves / join-score Discrete(1024);
+# harness legalRows carry catalogIndex + typed resolve keys.
 # v25: cell pack drops menu-summary affordance/reach bbox; pitchX/Y/dist after hasBall.
 # Schema 15 is the only dual-path ONNX fork (legacy).
 SCHEMA_VERSION = 26

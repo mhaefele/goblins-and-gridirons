@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Pack a Kotlin expert JSONL dump into an npz clone_expert can load.
 
-JSONL lines are already packed (obs float[] + ragged legalMoves); this slices game-state
-into gym Dict arrays and keeps legals ragged (flat + offsets) for RAM. Also writes
-``{out.stem}_kind_stats.txt`` (chosen-move wire-kind counts + %).
+JSONL lines are already packed (obs float[] + catalog gather / chosen index); this slices
+game-state into gym Dict arrays for clone. Also writes ``{out.stem}_kind_stats.txt``
+(chosen-move wire-kind counts + %).
 
 Usage (from ai/):
   .venv/bin/python -m scripts.import_expert --in output/expert/lookahead.jsonl.gz --out output/expert/lookahead.npz

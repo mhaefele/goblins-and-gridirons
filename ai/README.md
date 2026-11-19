@@ -9,7 +9,8 @@ Python harness (Stable-Baselines3) over the Kotlin `/api/ai/...` trainer API.
 | [DESIGN.md](DESIGN.md) | Locked contract decisions |
 | [PPO_STRATEGY.md](PPO_STRATEGY.md) | MaskablePPO policy + learning strategy (detail) |
 | [TRAINING_ROADMAP.md](TRAINING_ROADMAP.md) | Phases, gates, mix knobs |
-| [ACTION_SAMPLING.md](ACTION_SAMPLING.md) | Action heads / soft-mask inventory |
+| [ACTION_SAMPLING.md](ACTION_SAMPLING.md) | Soft-mask sampling tilt |
+| [action-heads/BACKLOG.md](action-heads/BACKLOG.md) | Catalog / schema-26 open todos |
 
 **Engine:** [`../backend/`](../backend/) · **Eval bots:** `backend/.../game/opponent/` ([AI1](../archive/BACKLOG-done.md#ai1--basic-computer-opponent)).
 

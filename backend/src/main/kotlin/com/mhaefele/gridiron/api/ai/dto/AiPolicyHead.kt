@@ -3,8 +3,9 @@ package com.mhaefele.gridiron.api.ai.dto
 /**
  * Which policy menu family owns this step's legal menu (same menu ⇒ one head).
  *
- * Axes / sizes: `ai/action-heads/HEADS.md`. Stamped once on [AiHarnessStepDto.policyHead];
+ * Axes / sizes: [AiPolicyHeadAxes]. Stamped once on [AiHarnessStepDto.policyHead];
  * each row carries [AiLegalChoiceDto.catalogIndex] into that family's band.
+ * Learning narrative: `ai/PPO_STRATEGY.md`; open work: `ai/action-heads/BACKLOG.md`.
  */
 enum class AiPolicyHead {
     /** H1 — open RPA / placement; catalog actor×dest (1650). */

@@ -8,24 +8,23 @@ alwaysApply: true
 **Product target (schema 26+):** the gym Discrete **enumerates real complete moves**
 (cross product of each head’s free axes; H1 = actor×dest = **1650**), then masks to
 legal — not factor soup / not anonymous legal-row pads. See
-[`ai/action-heads/PLAN.md`](ai/action-heads/PLAN.md) § Gym space +
-[`HEADS.md`](ai/action-heads/HEADS.md). Typed harness `legalRows`
-(`AiPolicyHead` + resolve keys).
+[`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md). Catalog bands:
+[`AiPolicyHeadAxes`](backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiPolicyHeadAxes.kt).
+Typed harness `legalRows` (`AiPolicyHead` + resolve keys).
 
 **Spatial trunk — plan locked (finish B):** pitch CNN builds a spatial map; **policy
 scores catalog moves using that map at the squares the move names**. **First cut =
 gather-at-dest (+ actor)** (geometry); non-geometry thin non-spatial path. Gather is
 **interim / disliked** — Deferred **D0b** (revisit plane or named attn; not join-score).
-**GAP is for value (critic)**, not a substitute for dest. Live code may still be
-GAP→512→Linear until B lands.
+**GAP is for value (critic)**, not a substitute for dest.
 
 **Live gym:** `Discrete(1870)` partitioned bands; Kotlin `policyHead` + mask selects
-the live band — [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md) S1.
+the live band — [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md).
 
 ```
 pitch CNN → map (C,H,W)
-  ├─ value: GAP(map) ‖ non_pitch → critic
-  └─ policy: spatial features @ move’s squares → catalog logits (mask legalRows)
+ ├─ value: GAP(map) ‖ non_pitch → critic
+ └─ policy: spatial features @ move’s squares → catalog logits (mask legalRows)
 Discrete(complete-move bands) → resolve → legalActionId
 ```
 
@@ -34,11 +33,11 @@ Discrete(complete-move bands) → resolve → legalActionId
 - Quietly reintroduce **join-score** / `Discrete(MAX_LEGAL_MOVES)` row scoring
 - Sample **independent** actor/dest factor spaces without the joint product (≤15 failure)
 - Treat **GAP** as a substitute for **dest** — dest is part of the move product (H1 / H1e / H8)
-- Leave CNN→GAP→flat Discrete as the long-term story (that’s half B)
+- Leave CNN→GAP→flat Discrete as the long-term story (gather is interim, not the end)
 
 ## Do
 
 - Keep resolve keys typed from Kotlin (`actorIndex`, `dest`, …)
-- Implement spatial policy binding as the locked plan ([`BACKLOG` / PLAN spatial B](ai/action-heads/BACKLOG.md))
+- Keep spatial policy binding as gather until an explicit D0b revisit
 
 See [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md), [`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md).

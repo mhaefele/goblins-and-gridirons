@@ -11,7 +11,9 @@ Doc roles (do not restate each other):
 | [`DESIGN.md`](DESIGN.md) | Locked contract decisions (why the wire/API is shaped this way) |
 | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | MaskablePPO policy architecture + learning-signal contract (detail) |
 | [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) | Phase gates, curriculum policy, PPO/mix knob table |
-| [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) | Action-head inventory / soft-mask / next sampling experiments |
+| [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) | Soft-mask sampling tilt |
+| [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) | Catalog Discrete open todos / deferred |
+| [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades) | Obs / Discrete upgrade candidates + overnight bar |
 | [`BLINDSPOTS.md`](BLINDSPOTS.md) | Model-vs-lookahead failure taxonomy + remediation pointers |
 | [`BACKLOG.md`](BACKLOG.md) | Open tasks only |
 

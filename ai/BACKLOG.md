@@ -172,7 +172,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 **After next ONNX regen (match `SCHEMA_VERSION`):**
 
 - [ ] Re-export every classpath profile (`export_opponent.sh`) from a current-schema zip; drop leftover factor-logit / wrong-schema `.onnx` / manifests under `backend/.../resources/ai-opponent/`.
-- [ ] Resume zips must be `LegalRowActorCriticPolicy` (Discrete) — old MultiDiscrete zips will not load.
+- [ ] Resume zips must be `MultiHeadActorCriticPolicy` / catalog Discrete(1870) — join-era / MultiDiscrete zips will not load.
 - [ ] Smoke: match create with ONNX seat + vs-lookahead/heuristic eval; confirm manifest `schemaVersion` matches Python; hard-fail on mismatch.
 - [ ] Drop temporary “broken until re-export” comments once artifacts are live ([`OnnxPolicySession`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/opponent/onnx/OnnxPolicySession.kt)); manifest output is `action` (masked-argmax row index).
 - [ ] Revisit [AI2.20](#ai220--remove-local-sb3-pickle-aliases) after new zips are saved under current module paths.
@@ -198,18 +198,14 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | **Evaluate (not presuppose)** whether the truncated AI legal-move representation loses planning signal that the GUI legal set used to carry — and whether extra **obs** features should compensate. Candidates: per-player / per-cell highlights (e.g. “this occupant could claim an active challenge after a plausible action”), challenge/bonus/ability **family tags** (run-related, block-related, …), other affordance hints derived from engine eligibility. Compare against letting ordinals + board + rewards teach associations in training. |
-| **Depends on** | Working train/eval loop ([AI2.3](#ai23--eval-vs-computer)+) with a baseline policy on the lean DTO; enough games to see failure modes (ignores challenges, never claims, etc.). |
-| **Files** | Write-up / decision in this backlog (or KDoc on rejected/accepted DTO fields); only then bump `schemaVersion` and extend [`AiGameStateDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt) / cell player fields if we opt in. |
-| **Acceptance** | Explicit go/no-go: either document “training discovers X; no enrichment” with eval evidence, or land a versioned obs addition with an ablation vs the lean baseline. Do not add speculative highlight channels before that. |
+| **Status** | Open — candidates folded into [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). Cell menu-summaries **rejected** (schema 25). Prefer catalog-aligned **move sidecar** + optional roster peel over per-cell claim highlights. |
+| **Goal** | Land (or reject with overnight evidence) obs additions that help claim/TD planning without exploding Discrete width. |
+| **Depends on** | Schema-26 catalog baseline overnight; [AI2.3](#ai23--eval-vs-computer)+. |
+| **Files** | Decision + sizes in [`PPO_STRATEGY.md`](PPO_STRATEGY.md); then `schemaVersion` + packer if we opt in. |
+| **Acceptance** | Schema bump + overnight bar in PPO § Overnight measurement, or written no-go. |
 | **Rulebook** | n/a |
 
-**Notes for the evaluation**
-
-- Truncated actions (kind × from × to) drop path/annotation richness the human UI has; obs highlights are one way to put *consequences* back without exploding the action space.
-- Hand-authored “this card is run-related” tags can help sample efficiency early, but they can also bake in wrong taxonomies and fight what the net would learn from claim outcomes + scores. Prefer measuring failure modes first.
-- Reuse engine claim/eligibility helpers where possible if we do add highlights — don’t invent a second rules brain in the packer.
-- **Held dice / mid-check rolls** moved to **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios)** (prime) — not an optional enrichment experiment.
+**Held dice / mid-check** → **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios)** (not this item).
 
 ---
 
@@ -217,16 +213,10 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Done / superseded (schema 16).** Factor MultiDiscrete remask + head-agreement diagnostics removed. Policy is `Discrete(MAX_LEGAL_MOVES)` join-score over packed legal rows (`LegalRowActorCriticPolicy`); ONNX emits the chosen row index. Soft-mask remains as a **row** logit bias. Packing widths + further representation work → [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) ([AI2.11](#ai211--action-sampling--factor-space-inventory)). |
-| **Goal** | *(was)* Sample dependent factor heads instead of independent MultiDiscrete. |
-| **Depends on** | — |
-| **Files** | `legal_row_policy.py`, `actions.py`, Kotlin `OnnxPolicySession` / ONNX export. |
-| **Acceptance** | Legal-row policy trains and evals; ONNX picks among live legal rows (after regen — [AI2.6](#ai26--onnx-export--kotlin-compute-opponent)). |
+| **Status** | **Done / superseded.** Factor MultiDiscrete failed → join-score (16–25) → **schema 26 complete-move catalog** `Discrete(1870)`. Soft-mask = catalog logit bias ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). |
 | **Rulebook** | n/a |
 
-**Why superseded:** Independent factor heads (even with remask / conditioning) could not express “best complete move.” Scoring the legal menu jointly is the honest fix.
-
-**Follow-up:** PPO knobs were tightened while factor heads were thrashing drills — re-baselined to stock for join-score → [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) (done).
+Do **not** revive independent factor heads or join-score. Live contract: [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
 
 ---
 
@@ -234,33 +224,23 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | **Evaluate (not presuppose)** how much legal-move information the policy and value nets should see beyond conditional masking alone — and whether the Dict observation should split the monolithic game-state vector into logical sections now that `legal_moves` / `legal_move_count` already ride as separate keys. Decide *what* to add (cheap scalars, per-kind summaries, encoded legal rows, something else) and *where* it lives (concat to features, separate encoder branch, etc.). Keep the wire/DTO contract stable unless a split forces a version bump. |
-| **Depends on** | Schema 16 legal-row baseline (board features + join-score action); [AI2.3](#ai23--eval-vs-computer)+ to compare ablations. |
-| **Files** | `ai/gridiron_ai/model/obs.py`, `env.py`, `legal_row_policy.py` / `features.py`; optional Kotlin packer / `schemaVersion` only if dict keys or flat layout change. |
-| **Acceptance** | Written decision + eval evidence: either “board-only + masking is enough” or a landed approach with ablation vs the baseline on the AI2.3 suite. If splitting game state, document the new Dict keys and whether the flat packed vector (`OBSERVATION_VECTOR_LENGTH`) remains for ONNX/wire compat. |
+| **Status** | **Partial.** Dict-shape half landed (schema 7+). Join-era padded `legal_moves` obs **deleted** (schema 26). Remaining = catalog-aligned move sidecar / roster peel — [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). |
+| **Goal** | Feed choice-level facts to the net **without** anonymous legal-row pads or exploding Discrete. |
+| **Depends on** | Schema-26 catalog baseline; [AI2.8](#ai28--evaluate-obs-enrichment-vs-encoding-legals) for board vs sidecar split. |
+| **Files** | `obs.py` / `features.py` / `multi_head_policy.py`; Kotlin packer on schema bump. |
+| **Acceptance** | Land sidecar (or written reject) with overnight bar in PPO. Do **not** reintroduce padded legal matrices. |
 | **Rulebook** | n/a |
 
-**Notes**
-
-- Distinct from [AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals): that item is extra *game-state* affordance hints on the DTO; this one is feeding the *legal menu* to the net and reshaping the Python obs Dict.
-- **Dict-shape half (landed, schema 7):** gym keys `scalars` / `challenges` / `deck` / `hand` / `pitch` `(C,15,11)` / `benches` `(2,10,C)` + enum embeddings + pitch `(x,y,dist-to-ball)`. Kotlin `AiObsDto.cells[185]` is unchanged; `schemaVersion` bumped because the gym/model packing changed. **Schema 8:** pitch-only `boardTarget` pack column; play-bonus `HandSlot` removed (identity in kind). **Schema 9:** free factors + `sugarFactors`; `declineOffer` / `reroll` / `adjustByDoOver`; drop reroll MultiDiscrete axis; omit `cancelThrowTeammate` from AI legals. Prior schema checkpoints/onnx are incompatible.
-- **Pitch CNN + full-board join (landed):** emb map → Conv2d spatial map; value GAPs to 512; policy join = flatten(map) ‖ non-pitch ‖ full row_emb (no attn/gather). Detail: [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
-- Remaining: whether further legal-row content beyond the join pack helps. Raw padded legal matrix into an MLP is still a candidate to reject early.
-- Renaming `board` → something like `game_state` (or splitting into scalars / grid / cards / hand) is in scope for the dict-shape half of this item.
-
----
+**Landed:** gym Dict `scalars` / `challenges` / `deck` / `hand` / `pitch` / `benches`; pitch CNN + gather policy; soft-mask / gather pads are train glue, not a legal menu.
 
 ## AI2.11 — Action sampling & factor-space inventory
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | Next steps to improve **action representation & sampling** (legal-row pack columns + how we pick among rows). Checklist lives in [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#inventory). |
-| **Depends on** | Schema 16 legal-row join scores in use. |
-| **Files** | Checklist + factor maps + uniqueness notes: **[`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)**. Implementation touches `ai/gridiron_ai/model/actions.py`, `constants.py`, `legal_row_policy.py`; Kotlin `AiFactor` / `AiLegalKind` / mapping as needed; `schemaVersion`. |
-| **Acceptance** | Inventory in `ACTION_SAMPLING.md` triaged (done / won’t do / deferred with reason); any Yes-do item either shipped or explicitly deferred; eval notes for pack / join-score experiments (not MultiDiscrete head revival). |
+| **Status** | **Mostly done / scrub.** Live sampling = catalog Discrete + soft-mask ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). Upgrade candidates → [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). Open catalog todos → [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md). |
+| **Goal** | Keep soft-mask contract accurate; no second inventory of join-era factor packs. |
+| **Acceptance** | Soft-mask doc matches code; join-score packing archaeology gone. |
 | **Rulebook** | n/a |
-
-**Do not** duplicate the Yes-do / Measure / Maybe lists here — edit [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#inventory).
 
 ---
 
@@ -514,13 +494,13 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 |-------|--------|
 | **Status** | Open — optional; closer to ONNX / stock Box envs. |
 | **Problem** | Kotlin packs one float vector; Python slices into a multi-key Dict for readability. ONNX already consumes the packed vector. Dict slicing + key plumbing is overhead once cells are a flat table and there is no CNN. |
-| **Goal** | Primary game-state obs = `Box(OBSERVATION_VECTOR_LENGTH)` (plus padded `legal_moves` / masks as today). Feature extractor indexes enum/numeric channels by `AiObsLayout` offsets instead of Dict keys. Optionally keep a debug Dict view for humans, not for the policy. |
+| **Goal** | Primary game-state obs = `Box(OBSERVATION_VECTOR_LENGTH)` (+ soft-mask / gather pads as today). Feature extractor indexes by `AiObsLayout` offsets instead of Dict keys. Optionally keep a debug Dict view for humans, not for the policy. |
 | **Depends on** | [AI2.23](#ai223--flat-cell-table-drop-pitch-chw) (or do both together). Retrain / schema bump. |
-| **Files** | `obs.py`, `features.py`, `env.py`, `export_onnx.py`, `legal_row_policy.py`, clone/expert paths. |
-| **Acceptance** | Policy train/predict/ONNX share one packed obs tensor layout; Dict slice not on the hot path; MaskablePPO still works with legal-row Discrete + masks. |
+| **Files** | `obs.py`, `features.py`, `env.py`, `export_onnx.py`, clone/expert paths. |
+| **Acceptance** | Policy train/predict/ONNX share one packed obs tensor layout; Dict slice not on the hot path; MaskablePPO still works with catalog Discrete + masks. |
 | **Rulebook** | n/a |
 
-**Keep (not todos):** `nn.Embedding` for enum channels and `LegalRowActorCriticPolicy` join-score — those are the product architecture, not leftover glue.
+**Keep (not todos):** `nn.Embedding` for enum channels and catalog `MultiHeadActorCriticPolicy` — product architecture, not leftover glue.
 
 ---
 
@@ -529,8 +509,8 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 | Field | Detail |
 |-------|--------|
 | **Status** | Open — hygiene; **not** the parked headless/UDS train host. |
-| **Problem** | `/step/packed` and `/submit/packed` already ship Kotlin-owned tensors (`obs` float vector + `legalMoves` int matrix), but as JSON arrays. Python only needs the numbers; JSON parse/copy is pure tax. Easy to confuse with inventing pack semantics on the client. |
-| **Goal** | Same HTTP routes / `./dev.sh` host: length-prefixed (or equivalent) **binary** bodies for the packed tensors + small header (`schemaVersion`, row count, sidecars as today). Nested JSON step stays for curl/tests. Packing ownership stays Kotlin (`AiObsPacker` / `AiLegalPacker`). |
+| **Problem** | `/step/packed` and `/submit/packed` already ship Kotlin-owned tensors (`obs` float vector + typed `legalRows` JSON), but as JSON arrays. Python only needs the numbers; JSON parse/copy is pure tax. |
+| **Goal** | Same HTTP routes / `./dev.sh` host: length-prefixed (or equivalent) **binary** bodies for the packed obs (+ small header: `schemaVersion`, gather pads, …). Nested JSON step stays for curl/tests. Packing ownership stays Kotlin (`AiObsPacker`). |
 | **Out of scope** | Headless Boot, Unix-domain socket, `HarnessEpisode` facade, second train-host lifecycle — still [won't do](#headless-binary-harness-transport-wont-do). |
 | **Depends on** | None hard; pairs nicely with [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) (consume bytes → one Box) but can land alone. |
 | **Files** | Kotlin packed mapper / controller content-type; `gridiron_ai/train/api/client.py` (+ env); expert dump parity if dumps stay JSONL of the same tensors; [`DESIGN.md`](DESIGN.md) obs-wire row. |
@@ -557,7 +537,7 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Mostly done — Dance-Step menus shipped; explicit GUI offer cue still open. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | Mostly done — Dance-Step menus shipped; explicit GUI offer cue still open. |
 | **Problem** | Several cards use a **two-beat** wire: “play card?” / `DeclineBonus`, then a separate geometry + `skip` menu. Dance Step already uses one beat: geometry + `skip` (card spend on take). |
 | **Goal** | Basic game: one legal list = geometry rows (`requiredBonusCard` / spend-on-take) **+** `skip`. No AI-only routes. |
 | **GUI** | Keep “play this card?” yes/no **facade**: **No** → `skip`; **Yes** → show geometry from the same list. |
@@ -588,7 +568,7 @@ With that indicator in place, also **retire GUI reverse-engineering that branche
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Mostly done — `DECLINE` + reroll spend rows shipped; cancel-TT still gated on undo. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | Mostly done — `DECLINE` + reroll spend rows shipped; cancel-TT still gated on undo. |
 | **Preference** | Change the normal match wire — not AI-only paths. |
 | **Rulebook** | n/a (choice representation). |
 
@@ -610,7 +590,7 @@ With that indicator in place, also **retire GUI reverse-engineering that branche
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Done** — ActionTypes split + consumer menus. Plan [`action-heads/action-type-menu.md`](action-heads/action-type-menu.md). |
+| **Status** | **Done** — ActionTypes split + consumer menus. |
 | **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
 | **Today** | Human: select → land (+ cancel). Non-human (`COMPUTER` / `HARNESS`): one-shot `THROW_TEAMMATE` on open RPA. Cancel type remains until undo ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
 
@@ -621,7 +601,7 @@ With that indicator in place, also **retire GUI reverse-engineering that branche
   - **Human:** select-then-landing (cancel until undo lands per AI2.34).
   - **Non-human** (AI / computer / integration bots): **no select step** — one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu** (thrower + teammate + landing dest).
 
-`(actor, dest)` collisions with one-shot TT on open RPA: heads / H1 pick-one — [`action-heads/HEADS.md`](action-heads/HEADS.md), not this checklist.
+`(actor, dest)` collisions with one-shot TT on open RPA: Kotlin `AiCatalogPickOne` / [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) S4b — not this checklist.
 
 | **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers. |
 
@@ -631,13 +611,11 @@ With that indicator in place, also **retire GUI reverse-engineering that branche
 
 | Field | Detail |
 |-------|--------|
-| **Status** | Open — hygiene / architecture; sparked by throw `successChance` percent packing (schema 24). |
-| **Problem** | Packed `legalMoves` is `List<List<Int>>` + mirrored `FACTOR_*` column indexes. That is **not** strong typing — meaning lives in conventions on both sides. Python `encode_legal_rows` assigns semantics by index (embed categorical codes vs scale continuous). Continuous values (e.g. throw P(success)) get quantized to ints (percent) only so the matrix stays homogeneous, then Python `/100` undoes it — packaging theater, not rule ownership. Kotlin ONNX seats feed the **same raw int matrix** into a graph that **exports the feature-extractor conversion** (embs + scales). Exporting that conversion into ONNX gives the heebie-jeebies: seat-time “encoding” is frozen PyTorch graph, not an explicit Kotlin/Python pack step you can read. |
-| **Thoughts to revisit** | (1) Positional int rows + mirrored indexes ≈ compact tensor contract, not typed wire. (2) Engine owns *game* facts on DTOs (`throwCheckNeeded`); pack owns *how they become model input* — keep that split clear. (3) Float/percent in an int matrix is a transport hack; alternatives: sixths, float sidecar, or typed row fields packed at the last mile. (4) Prefer named / typed features at the harness boundary, dense tensor only at the policy boundary. (5) **ONNX:** reinvestigate whether feature encoding should stay outside the graph (Kotlin or shared packer produces floats the net consumes) so seat inference doesn’t depend on opaque exported preprocessing. (6) ~~Pitch unused end-pad~~ — done: absent = `SENTINEL` (`-1`), enums pack raw ordinal (schema 24 fold). (7) Split [`AiObsLayout`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiObsLayout.kt) into board/obs vs legal-row pack files (shared constants) — root Quick TODO. |
-| **Goal** | Decide a pack story we can live with: typed wire → last-mile tensor, and/or seat path that doesn’t bake feature conversion into ONNX by accident of `torch.onnx.export`. Document the choice in [`DESIGN.md`](DESIGN.md) / [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). |
-| **Depends on** | None hard; pairs with [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) / [AI2.30](#ai230--binary-http-packed-step--submit) if reshaping wire. |
-| **Files** | `AiLegalPacker` / `AiObsLayout` / `features.py` / `export_onnx.py` / `OnnxPolicySession` / DESIGN. |
-| **Acceptance** | Written decision (keep status quo with eyes open, or land an alternative); ONNX seat path called out explicitly either way. |
+| **Status** | **Superseded in part.** Schema 26 deleted packed `legalMoves` / `encode_legal_rows`. Remaining: how a **catalog-aligned move sidecar** (and ONNX feature encoding) should pack — [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). |
+| **Still open** | (1) Typed harness fields → last-mile dense tensor at policy boundary. (2) ONNX: keep feature encoding outside the graph when possible. (3) Floats for throw% / certainty without int-matrix theater. |
+| **Goal** | Land sidecar pack story with schema bump; document in [`PPO_STRATEGY.md`](PPO_STRATEGY.md) / [`DESIGN.md`](DESIGN.md). |
+| **Depends on** | Pairs with [AI2.8](#ai28--evaluate-obs-enrichment-vs-encoding-legals) / [AI2.10](#ai210--legal-move-inputs--obs-dict-shape) / [AI2.6](#ai26--onnx-export--kotlin-compute-opponent). |
+| **Acceptance** | Written decision + overnight bar, or explicit defer in action-heads BACKLOG. |
 | **Rulebook** | n/a |
 
 ---
@@ -674,11 +652,11 @@ Product / curriculum (current)
   → AI2.17 blind-spot remediation (17a → 17e → 17b → 17c → 17d)
   → AI2.6 ONNX regen to schema 23 + smoke
   → AI2.5 multi-team
-  → AI2.8 / AI2.10 / AI2.11 only if baseline still struggles
+  → AI2.8 / AI2.10 / AI2.32 via PPO § Next model upgrades (sidecar + roster bits)
   → AI2.18 + AI2.19 with next layout/schema bump
 
 Hygiene (anytime, low priority)
-  → AI2.29 re-tune PPO post join-score (if drill learning looks stuck despite fat PASS signal)
+  → AI2.29 / hypers re-baseline after catalog overnight (R9)
   → AI2.14 split train_self_play · AI2.20 pickle aliases
   → AI2.23 → AI2.24 stock-layout (optional; needs retrain)
   → AI2.30 binary HTTP packed bodies (optional; not UDS)
@@ -693,7 +671,9 @@ Hygiene (anytime, low priority)
 | Ownership map | [`OWNERSHIP.md`](OWNERSHIP.md) |
 | Trainer design | [`DESIGN.md`](DESIGN.md) |
 | Training phases / knobs | [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) |
-| Action sampling inventory | [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) |
+| Soft-mask | [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) |
+| Policy / next model upgrades | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) |
+| Catalog open todos | [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) |
 | Blind spots vs lookahead | [`BLINDSPOTS.md`](BLINDSPOTS.md) / [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) |
 | Held dice / mid-check (prime) | [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) |
 | Headless binary harness *(won't do)* | [short](#headless-binary-harness-transport-wont-do) · [archive](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11) |
@@ -701,7 +681,6 @@ Hygiene (anytime, low priority)
 | Grant bonus → action/skip (basic game) | [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) |
 | ActionType structure (decline / reroll / cancel TT) | [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) |
 | Throw-teammate ActionTypes + non-human one-shot menu | [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) |
-| Multi-head atomic applications | [`action-heads/atomic-actions.md`](action-heads/atomic-actions.md) |
 | Split train entrypoint | [AI2.14](#ai214--split-train_self_play) |
 | Re-tune PPO after join-score | [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) |
 | Remove local SB3 pickle aliases | [AI2.20](#ai220--remove-local-sb3-pickle-aliases) |

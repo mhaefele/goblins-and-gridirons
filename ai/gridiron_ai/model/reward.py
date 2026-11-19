@@ -31,7 +31,7 @@ Eval runs with profile shaping off.
 
 Harness ``rewards.players`` (absolute coords + ``status`` + ``playerId``) and
 ``ballCoordinate`` (where the ball is). Legal rows = action + curriculum flags only.
-Packed ``legalMoves`` are policy-only — never read here.
+Harness ``legalRows`` / catalog indices are policy-only — never read here for reward.
 
 Called by
 ---------

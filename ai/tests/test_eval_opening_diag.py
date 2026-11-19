@@ -1,4 +1,4 @@
-"""Tests for scenario opening-mispick policy diagnostics (join-score)."""
+"""Tests for scenario opening-mispick policy diagnostics (catalog logits)."""
 
 from __future__ import annotations
 

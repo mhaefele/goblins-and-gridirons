@@ -6,10 +6,9 @@ mask keeps the live Kotlin head's legal cells. Soft-mask adds a fixed logit bias
 on catalog cells flagged in obs (train sampling tilt — not a feature / not reward).
 Geometry cells (pitchDestLin ≥ 0) replace action_net scores with a gather-at-dest
 (+ actor) MLP over the CNN map — finish-B interim (D0b). See
-``ai/action-heads/PLAN.md`` § Gym space + ``ai/PPO_STRATEGY.md``.
+``ai/PPO_STRATEGY.md``.
 
-Owner: board features → Discrete(GYM_CATALOG_N) logits. Replaces join-score and
-the franken MultiDiscrete.
+Owner: board features → Discrete(GYM_CATALOG_N) logits (complete-move catalog).
 
 # DEVIATION: stock SB3 ``net_arch`` is ``pi/vf=[64,64]``; empty pi keeps features
 # for the Discrete action net; vf MLP stays empty so value uses extractor GAP.
