@@ -2,7 +2,9 @@ package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
+import com.mhaefele.gridiron.api.dto.response.MatchResultKind
 import com.mhaefele.gridiron.integration.support.BaseApiTest
+import com.mhaefele.gridiron.model.MatchResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -75,6 +77,30 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
         matchId = seedMatch(state)
         val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
         assertThat(packed.harness.trainingEpisodeEnded).isTrue()
+        assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DISTRACTED)
+        assertThat(packed.harness.legalRows).isEmpty()
+    }
+
+    @Test
+    fun `DISTRACTED when match ends mid-window serves packed step without 400`() {
+        // d5 window is 6 turns — stay inside it so trainingEpisodeEnded stays false while resultKind is set.
+        val open = matchState(
+            trainingEpisode = TrainingEpisodeConfig(
+                scenario = TrainingScenarioEnum.CLAIM_GRAB_IT,
+                difficulty = 5,
+                trainerSide = TeamSide.HOME,
+                openingTurnNumber = ChallengeClaimTableau.OPENING_TURN,
+                drillStatus = TrainingDrillStatus.DISTRACTED,
+                openingTurnStartScoreUs = 0,
+                openingTurnEndScoreUs = 1,
+            ),
+            activeCoach = TeamSide.HOME,
+        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        val state = open.copy(progress = open.progress.copy(result = MatchResult.PointsVictory(TeamSide.HOME)))
+        matchId = seedMatch(state)
+        val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
+        assertThat(packed.harness.trainingEpisodeEnded).isFalse()
+        assertThat(packed.harness.resultKind).isEqualTo(MatchResultKind.pointsVictory)
         assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DISTRACTED)
         assertThat(packed.harness.legalRows).isEmpty()
     }

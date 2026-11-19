@@ -24,9 +24,11 @@ data class AiHarnessStepDto(
             require(resultKind == null) { "trainingEpisodeEnded must not combine with match resultKind=$resultKind" }
             require(trainingOutcome != null) { "trainingEpisodeEnded requires trainingOutcome" }
         }
-        // US may precede window end; loss grades only at episode close.
+        // US may precede window end; loss grades only at episode close (coach window *or* match end).
+        // Match-end keeps trainingEpisodeEnded=false (window-only flag) and sets resultKind instead —
+        // DISTRACTED mid-window then a TD/points finish must still pack without 400.
         if (trainingOutcome == AiTrainingOutcome.THEM || trainingOutcome == AiTrainingOutcome.DISTRACTED) {
-            require(trainingEpisodeEnded) { "trainingOutcome=$trainingOutcome requires trainingEpisodeEnded" }
+            require(trainingEpisodeEnded || resultKind != null) { "trainingOutcome=$trainingOutcome requires trainingEpisodeEnded or match resultKind" }
         }
     }
 

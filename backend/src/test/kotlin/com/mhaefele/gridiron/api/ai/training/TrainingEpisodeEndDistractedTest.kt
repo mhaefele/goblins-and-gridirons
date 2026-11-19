@@ -2,6 +2,7 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
+import com.mhaefele.gridiron.model.MatchResult
 import com.mhaefele.gridiron.model.Score
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
@@ -26,6 +27,17 @@ class TrainingEpisodeEndDistractedTest {
         val closed = state.copy(progress = state.progress.copy(turnNumber = 9))
         assertThat(TrainingEpisodeEnd.trainingOutcome(closed)).isEqualTo(AiTrainingOutcome.DISTRACTED)
         assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(closed)).isTrue()
+    }
+
+    @Test
+    fun `DISTRACTED on match end mid-window still grades without coach-window flag`() {
+        val state = scenarioState(
+            drillStatus = TrainingDrillStatus.DISTRACTED,
+            difficulty = 5,
+        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        val matchEnded = state.copy(progress = state.progress.copy(result = MatchResult.PointsVictory(TeamSide.HOME)))
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(matchEnded)).isFalse()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(matchEnded)).isEqualTo(AiTrainingOutcome.DISTRACTED)
     }
 
     @Test
