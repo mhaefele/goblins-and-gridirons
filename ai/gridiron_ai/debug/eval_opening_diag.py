@@ -308,16 +308,57 @@ def _mean(values: list[float]) -> float | None:
     return float(sum(values) / len(values))
 
 
+def _aggregate_one_move_scores(scores: dict[str, Any]) -> dict[str, float | None]:
+    """Slim means for one decision's ``opening_move_scores`` blob (single game)."""
+    expected_mean: float | None = None
+    expected_best: float | None = None
+    expected_best_rank: float | None = None
+    chosen_p: float | None = None
+    legal_count: float | None = None
+    n_preferred: float | None = None
+    logit_gap: float | None = None
+    expected = scores.get("expected") or []
+    if isinstance(expected, list) and expected:
+        ps = [float(row["p"]) for row in expected if isinstance(row, dict) and row.get("p") is not None]
+        ranks = [
+            float(row["rank"])
+            for row in expected
+            if isinstance(row, dict) and row.get("rank") is not None
+        ]
+        if ps:
+            expected_mean = sum(ps) / len(ps)
+            expected_best = max(ps)
+        if ranks:
+            expected_best_rank = min(ranks)
+    pref = scores.get("expected_pref")
+    if isinstance(pref, dict):
+        if pref.get("legal_count") is not None:
+            legal_count = float(pref["legal_count"])
+        if pref.get("n_preferred") is not None:
+            n_preferred = float(pref["n_preferred"])
+        if pref.get("logit_gap") is not None:
+            logit_gap = float(pref["logit_gap"])
+        if pref.get("best_rank") is not None and expected_best_rank is None:
+            expected_best_rank = float(pref["best_rank"])
+    chosen = scores.get("chosen")
+    if isinstance(chosen, dict) and chosen.get("p") is not None:
+        chosen_p = float(chosen["p"])
+    return {
+        "opening_expected_p_mean": expected_mean,
+        "opening_expected_p_best_mean": expected_best,
+        "opening_chosen_p_mean": chosen_p,
+        "opening_expected_rank_best_mean": expected_best_rank,
+        "opening_expected_legal_count_mean": legal_count,
+        "opening_expected_n_preferred_mean": n_preferred,
+        "opening_expected_logit_gap_mean": logit_gap,
+    }
+
+
 def aggregate_opening_move_scores(episodes: list[dict[str, Any]]) -> dict[str, float | None]:
     """Batch means from per-game ``opening_move_scores`` (None when no scored openings).
 
-    - ``opening_expected_p_mean`` — mean over games of that game's mean expected-row ``p``
-    - ``opening_expected_p_best_mean`` — mean over games of max expected-row ``p``
-    - ``opening_chosen_p_mean`` — mean first-move (chosen) ``p``
-    - ``opening_expected_rank_best_mean`` — mean over games of best (lowest) expected rank
-    - ``opening_expected_legal_count_mean`` — mean opening legal-row count (denominator for rank/N)
-    - ``opening_expected_n_preferred_mean`` — mean PASS-preferred row count (``n=`` in diag)
-    - ``opening_expected_logit_gap_mean`` — mean logit(argmax) − logit(best expected)
+    ``opening_*`` tracks the **first player-action** decision (legacy). Prefer
+    ``decision_steps`` when drills have replace → RPA → … sequences.
     """
     expected_means: list[float] = []
     expected_bests: list[float] = []
@@ -330,34 +371,21 @@ def aggregate_opening_move_scores(episodes: list[dict[str, Any]]) -> dict[str, f
         scores = episode.get("opening_move_scores")
         if not isinstance(scores, dict):
             continue
-        expected = scores.get("expected") or []
-        if isinstance(expected, list) and expected:
-            ps = [float(row["p"]) for row in expected if isinstance(row, dict) and row.get("p") is not None]
-            ranks = [
-                float(row["rank"])
-                for row in expected
-                if isinstance(row, dict) and row.get("rank") is not None
-            ]
-            if ps:
-                expected_means.append(sum(ps) / len(ps))
-                expected_bests.append(max(ps))
-            if ranks:
-                expected_best_ranks.append(min(ranks))
-        pref = scores.get("expected_pref")
-        if isinstance(pref, dict):
-            if pref.get("legal_count") is not None:
-                legal_counts.append(float(pref["legal_count"]))
-            if pref.get("n_preferred") is not None:
-                n_preferreds.append(float(pref["n_preferred"]))
-            if pref.get("logit_gap") is not None:
-                logit_gaps.append(float(pref["logit_gap"]))
-            if pref.get("best_rank") is not None and not (
-                isinstance(expected, list) and expected
-            ):
-                expected_best_ranks.append(float(pref["best_rank"]))
-        chosen = scores.get("chosen")
-        if isinstance(chosen, dict) and chosen.get("p") is not None:
-            chosen_ps.append(float(chosen["p"]))
+        one = _aggregate_one_move_scores(scores)
+        if one["opening_expected_p_mean"] is not None:
+            expected_means.append(float(one["opening_expected_p_mean"]))
+        if one["opening_expected_p_best_mean"] is not None:
+            expected_bests.append(float(one["opening_expected_p_best_mean"]))
+        if one["opening_chosen_p_mean"] is not None:
+            chosen_ps.append(float(one["opening_chosen_p_mean"]))
+        if one["opening_expected_rank_best_mean"] is not None:
+            expected_best_ranks.append(float(one["opening_expected_rank_best_mean"]))
+        if one["opening_expected_legal_count_mean"] is not None:
+            legal_counts.append(float(one["opening_expected_legal_count_mean"]))
+        if one["opening_expected_n_preferred_mean"] is not None:
+            n_preferreds.append(float(one["opening_expected_n_preferred_mean"]))
+        if one["opening_expected_logit_gap_mean"] is not None:
+            logit_gaps.append(float(one["opening_expected_logit_gap_mean"]))
     return {
         "opening_expected_p_mean": _mean(expected_means),
         "opening_expected_p_best_mean": _mean(expected_bests),
@@ -367,6 +395,36 @@ def aggregate_opening_move_scores(episodes: list[dict[str, Any]]) -> dict[str, f
         "opening_expected_n_preferred_mean": _mean(n_preferreds),
         "opening_expected_logit_gap_mean": _mean(logit_gaps),
     }
+
+
+def aggregate_decision_steps(episodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Per-index batch means from ``decision_step_scores`` (opening-turn decisions).
+
+    Each entry: ``index``, modal ``kind``, plus the same ``opening_*`` fields as a
+    single-step aggregate. Empty when no episode recorded multi/single step scores.
+    """
+    by_index: dict[int, list[dict[str, Any]]] = {}
+    for episode in episodes:
+        steps = episode.get("decision_step_scores")
+        if not isinstance(steps, list):
+            continue
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            try:
+                index = int(step["index"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            by_index.setdefault(index, []).append(step)
+    out: list[dict[str, Any]] = []
+    for index in sorted(by_index):
+        rows = by_index[index]
+        kinds = [str(row.get("kind") or "?") for row in rows]
+        kind = max(set(kinds), key=kinds.count) if kinds else "?"
+        score_eps = [{"opening_move_scores": row.get("scores")} for row in rows if isinstance(row.get("scores"), dict)]
+        means = aggregate_opening_move_scores(score_eps)
+        out.append({"index": index, "kind": kind, **means})
+    return out
 
 
 _OPENING_SCORE_KEYS = (
@@ -406,21 +464,15 @@ def _fmt_rank_trail(ranks: list[float]) -> str | None:
     return "→".join(f"{rank:.1f}" for rank in ranks)
 
 
-def format_opening_score_bits(
-    stats: dict[str, Any],
+def _format_one_step_score_bits(
+    step: dict[str, Any],
     *,
-    prior: dict[str, Any] | None = None,
+    prior_step: dict[str, Any] | None = None,
     rank_history: list[float] | None = None,
 ) -> str:
-    """Compact `` expected: 20.5→…→18.8 (n=1/145) p=… logit_gap=… first_p=…`` or empty.
-
-    Rank uses ``rank_history`` when provided (up to 4, oldest→newest, includes current);
-    otherwise falls back to prior→current or current alone. ``n=pref/legal`` is latest-only.
-    ``p`` / ``logit_gap`` / ``first_p`` stay prior→current. Omits the strip when neither side
-    has expected-row scores — chosen-only ``first_p`` alone is noise.
-    """
-    fields = opening_score_fields(stats)
-    prior_fields = opening_score_fields(prior) if prior is not None else None
+    """``expected: … first_p=…`` for one step dict (no leading space); empty if no expected."""
+    fields = opening_score_fields(step)
+    prior_fields = opening_score_fields(prior_step) if prior_step is not None else None
 
     def _f(key: str) -> float | None:
         return fields.get(key)
@@ -469,7 +521,76 @@ def format_opening_score_bits(
     first_rendered = fmt_metric_delta(_p("opening_chosen_p_mean"), _f("opening_chosen_p_mean"), digits=3)
     if first_rendered is not None:
         bits.append(f"first_p={first_rendered}")
-    return (" " + " ".join(bits)) if bits else ""
+    return " ".join(bits)
+
+
+def format_decision_step_bits(
+    stats: dict[str, Any],
+    *,
+    prior: dict[str, Any] | None = None,
+) -> str:
+    """Multi-step strip `` s0=replaceChallenge expected: …; s1=run …`` when ≥2 steps.
+
+    Single-step (or absent) returns empty — callers keep the legacy opening strip.
+    Prior is matched by ``index`` when present (latest-only when no prior step).
+    """
+    steps = stats.get("decision_steps")
+    if not isinstance(steps, list) or len(steps) < 2:
+        return ""
+    prior_by_index: dict[int, dict[str, Any]] = {}
+    if prior is not None:
+        prior_steps = prior.get("decision_steps")
+        if isinstance(prior_steps, list):
+            for row in prior_steps:
+                if isinstance(row, dict) and row.get("index") is not None:
+                    try:
+                        prior_by_index[int(row["index"])] = row
+                    except (TypeError, ValueError):
+                        continue
+    parts: list[str] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        try:
+            index = int(step["index"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        kind = str(step.get("kind") or "?")
+        body = _format_one_step_score_bits(step, prior_step=prior_by_index.get(index))
+        if body:
+            parts.append(f"s{index}={kind} {body}")
+        else:
+            chosen = step.get("opening_chosen_p_mean")
+            if chosen is not None:
+                parts.append(f"s{index}={kind} first_p={float(chosen):.3f}")
+            else:
+                parts.append(f"s{index}={kind}")
+    return (" " + "; ".join(parts)) if parts else ""
+
+
+def format_opening_score_bits(
+    stats: dict[str, Any],
+    *,
+    prior: dict[str, Any] | None = None,
+    rank_history: list[float] | None = None,
+) -> str:
+    """Compact opening strip, or multi-step ``s0=…; s1=…`` when ``decision_steps`` has ≥2.
+
+    Legacy single-decision form: `` expected: 20.5→…→18.8 (n=1/145) p=… logit_gap=… first_p=…``.
+    Rank uses ``rank_history`` when provided (up to 4, oldest→newest, includes current);
+    otherwise falls back to prior→current or current alone. ``n=pref/legal`` is latest-only.
+    ``p`` / ``logit_gap`` / ``first_p`` stay prior→current. Omits the strip when neither side
+    has expected-row scores — chosen-only ``first_p`` alone is noise.
+
+    When ``decision_steps`` has two or more entries (replace → RPA → …), that multi-step
+    strip replaces the single expected/first_p line. Legacy ``opening_*`` fields stay on
+    stats for STUCK / trends (first player-action).
+    """
+    multi = format_decision_step_bits(stats, prior=prior)
+    if multi:
+        return multi
+    body = _format_one_step_score_bits(stats, prior_step=prior, rank_history=rank_history)
+    return (" " + body) if body else ""
 
 
 def format_opening_mispick_diag(diag: dict[str, Any]) -> str:

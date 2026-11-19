@@ -245,6 +245,28 @@ def test_last_eval_round_trip(tmp_path) -> None:
         "opening_chosen_p_mean": 0.631,
         "opening_expected_rank_best_mean": 12.0,
         "episodes": 10,
+        "decision_steps": [
+            {
+                "index": 0,
+                "kind": "replaceChallenge",
+                "opening_expected_p_best_mean": 0.9,
+                "opening_chosen_p_mean": 0.9,
+                "opening_expected_rank_best_mean": 1.0,
+                "opening_expected_legal_count_mean": 3.0,
+                "opening_expected_n_preferred_mean": 1.0,
+                "opening_expected_logit_gap_mean": 0.0,
+            },
+            {
+                "index": 1,
+                "kind": "run",
+                "opening_expected_p_best_mean": 0.05,
+                "opening_chosen_p_mean": 0.631,
+                "opening_expected_rank_best_mean": 12.0,
+                "opening_expected_legal_count_mean": 168.0,
+                "opening_expected_n_preferred_mean": 1.0,
+                "opening_expected_logit_gap_mean": 0.5,
+            },
+        ],
     }
     saved = record_last_eval({}, "TD_RUN", 1, stats)
     save_last_eval(path, saved)
@@ -254,6 +276,10 @@ def test_last_eval_round_trip(tmp_path) -> None:
     assert current["winrate"] == 0.3
     assert current["opening_chosen_p_mean"] == 0.631
     assert current["opening_expected_p_mean"] is None
+    assert current["decision_steps"] is not None
+    assert len(current["decision_steps"]) == 2
+    assert current["decision_steps"][0]["kind"] == "replaceChallenge"
+    assert current["decision_steps"][1]["opening_expected_rank_best_mean"] == 12.0
     assert last_eval_prior_metrics(loaded, "TD_RUN", 1) is None
     assert last_eval_metrics(loaded, "TD_RUN", 2) is None
     assert last_eval_rank_history(loaded, "TD_RUN", 1) == [12.0]

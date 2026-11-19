@@ -6,9 +6,11 @@ import numpy as np
 import pytest
 
 from gridiron_ai.debug.eval_opening_diag import (
+    aggregate_decision_steps,
     aggregate_opening_move_scores,
     annotate_move_label,
     ball_carrier_player_index,
+    format_decision_step_bits,
     format_opening_mispick_diag,
     format_opening_score_bits,
     opening_score_fields,
@@ -93,6 +95,124 @@ def test_aggregate_opening_move_scores_empty() -> None:
     assert stats["opening_expected_p_mean"] is None
     assert stats["opening_expected_p_best_mean"] is None
     assert stats["opening_expected_rank_best_mean"] is None
+
+
+def test_aggregate_decision_steps_by_index() -> None:
+    steps = aggregate_decision_steps(
+        [
+            {
+                "decision_step_scores": [
+                    {
+                        "index": 0,
+                        "kind": "replaceChallenge",
+                        "scores": {
+                            "chosen": {"p": 0.9},
+                            "expected": [{"rank": 1, "p": 0.9}],
+                            "expected_pref": {
+                                "best_rank": 1,
+                                "legal_count": 3,
+                                "n_preferred": 1,
+                                "logit_gap": 0.0,
+                            },
+                        },
+                    },
+                    {
+                        "index": 1,
+                        "kind": "run",
+                        "scores": {
+                            "chosen": {"p": 0.1},
+                            "expected": [{"rank": 10, "p": 0.02}],
+                            "expected_pref": {
+                                "best_rank": 10,
+                                "legal_count": 200,
+                                "n_preferred": 1,
+                                "logit_gap": 1.0,
+                            },
+                        },
+                    },
+                ]
+            },
+            {
+                "decision_step_scores": [
+                    {
+                        "index": 0,
+                        "kind": "replaceChallenge",
+                        "scores": {
+                            "chosen": {"p": 0.7},
+                            "expected": [{"rank": 1, "p": 0.7}],
+                            "expected_pref": {
+                                "best_rank": 1,
+                                "legal_count": 3,
+                                "n_preferred": 1,
+                                "logit_gap": 0.2,
+                            },
+                        },
+                    },
+                    {
+                        "index": 1,
+                        "kind": "run",
+                        "scores": {
+                            "chosen": {"p": 0.3},
+                            "expected": [{"rank": 4, "p": 0.08}],
+                            "expected_pref": {
+                                "best_rank": 4,
+                                "legal_count": 180,
+                                "n_preferred": 1,
+                                "logit_gap": 0.5,
+                            },
+                        },
+                    },
+                ]
+            },
+        ]
+    )
+    assert len(steps) == 2
+    assert steps[0]["index"] == 0
+    assert steps[0]["kind"] == "replaceChallenge"
+    assert steps[0]["opening_chosen_p_mean"] == pytest.approx(0.8)
+    assert steps[0]["opening_expected_rank_best_mean"] == pytest.approx(1.0)
+    assert steps[1]["index"] == 1
+    assert steps[1]["kind"] == "run"
+    assert steps[1]["opening_expected_rank_best_mean"] == pytest.approx(7.0)
+    assert steps[1]["opening_expected_legal_count_mean"] == pytest.approx(190.0)
+
+
+def test_format_decision_step_bits_multi_replaces_legacy() -> None:
+    assert format_decision_step_bits({}) == ""
+    assert format_decision_step_bits({"decision_steps": [{"index": 0, "kind": "run"}]}) == ""
+    stats = {
+        "decision_steps": [
+            {
+                "index": 0,
+                "kind": "replaceChallenge",
+                "opening_expected_p_best_mean": 0.9,
+                "opening_chosen_p_mean": 0.9,
+                "opening_expected_rank_best_mean": 1.0,
+                "opening_expected_legal_count_mean": 3.0,
+                "opening_expected_n_preferred_mean": 1.0,
+                "opening_expected_logit_gap_mean": 0.0,
+            },
+            {
+                "index": 1,
+                "kind": "run",
+                "opening_expected_p_best_mean": 0.02,
+                "opening_chosen_p_mean": 0.1,
+                "opening_expected_rank_best_mean": 10.0,
+                "opening_expected_legal_count_mean": 200.0,
+                "opening_expected_n_preferred_mean": 1.0,
+                "opening_expected_logit_gap_mean": 1.0,
+            },
+        ],
+        # Legacy first-actor fields — ignored when multi-step strip wins.
+        "opening_expected_p_best_mean": 0.02,
+        "opening_chosen_p_mean": 0.1,
+        "opening_expected_rank_best_mean": 10.0,
+    }
+    multi = format_opening_score_bits(stats)
+    assert multi.startswith(" s0=replaceChallenge expected:")
+    assert "; s1=run expected:" in multi
+    assert "first_p=0.900" in multi
+    assert "first_p=0.100" in multi
 
 
 def test_format_opening_score_bits_and_episodes_raw_fallback() -> None:

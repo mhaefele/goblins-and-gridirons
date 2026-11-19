@@ -57,6 +57,9 @@ class ScenarioEvalDebug:
         self._first_action_legal_count: int | None = None
         self._expected_move_count: int = 0
         self._expected_moves: list[str] = []
+        # Every trainer decision on the opening coach turn (replace, RPA, claim, …).
+        self._decision_snapshots: list[dict[str, Any]] = []
+        # First *player-action* snapshot (has playerId) — legacy opening_* / mispick.
         self._opening_decision_snapshot: dict[str, Any] | None = None
         self._opening_was_expected: bool = False
         self._available_cards: str | None = None
@@ -73,6 +76,7 @@ class ScenarioEvalDebug:
         self._first_action_legal_count = None
         self._expected_move_count = 0
         self._expected_moves = []
+        self._decision_snapshots = []
         self._opening_decision_snapshot = None
         self._opening_was_expected = False
         self._available_cards = None
@@ -131,7 +135,7 @@ class ScenarioEvalDebug:
             and soft_mask_legal is not None
             and chosen_row_index is not None
         ):
-            self._capture_opening_decision_if_needed(
+            self._capture_decision_if_needed(
                 turn_number=turn_number,
                 rewards=rewards,
                 policy_obs=policy_obs,
@@ -229,7 +233,12 @@ class ScenarioEvalDebug:
         return fields
 
     def opening_decision_snapshot(self) -> dict[str, Any] | None:
+        """First player-action decision on the opening turn (legacy opening_* / mispick)."""
         return self._opening_decision_snapshot
+
+    def decision_snapshots(self) -> list[dict[str, Any]]:
+        """All trainer decisions on the opening coach turn (replace → RPA → …)."""
+        return list(self._decision_snapshots)
 
     @staticmethod
     def turn1_log_suffix(summary: dict[str, Any]) -> str:
@@ -410,7 +419,7 @@ class ScenarioEvalDebug:
             body = f"{body},{','.join(extras)}"
         return f"{tag}({body}){ball_bit}{suffix}"
 
-    def _capture_opening_decision_if_needed(
+    def _capture_decision_if_needed(
         self,
         *,
         turn_number: int,
@@ -423,21 +432,17 @@ class ScenarioEvalDebug:
         legal_choice: LegalActionDict,
         was_expected: bool,
     ) -> None:
-        """First player action on the opening coach turn (for rank/p on expected + turn1).
+        """Every trainer decision on the opening coach turn (replace, RPA, claim, …).
 
-        Do not gate on opening ``expected_move_count`` (replace menus have none) or on
-        whether the pick was PASS. Skip coach-only rows (no ``playerId``) so a
-        challenge-menu click is not the scored decision.
+        Appends to ``decision_snapshots``. The first *player-action* (has ``playerId``)
+        also becomes the legacy opening snapshot used for ``opening_*`` aggregates /
+        mispick — coach-only replace is still recorded in the full step list.
         """
         if self._start_turn is None or turn_number != self._start_turn:
             return
-        if self._opening_decision_snapshot is not None:
-            return
-        if not _has_actor(legal_choice):
-            return
         from gridiron_ai.debug.eval_opening_diag import snapshot_opening_mispick
 
-        self._opening_decision_snapshot = snapshot_opening_mispick(
+        snap = snapshot_opening_mispick(
             rewards=rewards,
             policy_obs=policy_obs,
             passing_legal=passing_legal,
@@ -446,7 +451,12 @@ class ScenarioEvalDebug:
             chosen_row_index=chosen_row_index,
             chosen_label=self.format_action(legal_choice, rewards=rewards),
         )
-        self._opening_was_expected = bool(was_expected)
+        snap["kind"] = str(legal_choice.get("kind") or "?")
+        snap["has_actor"] = _has_actor(legal_choice)
+        self._decision_snapshots.append(snap)
+        if self._opening_decision_snapshot is None and snap["has_actor"]:
+            self._opening_decision_snapshot = snap
+            self._opening_was_expected = bool(was_expected)
 
 
 def format_eval_game_line(

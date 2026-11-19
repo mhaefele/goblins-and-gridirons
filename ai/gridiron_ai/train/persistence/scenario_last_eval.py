@@ -51,6 +51,31 @@ LAST_EVAL_METRIC_KEYS = (
     "approx_kl",
 )
 
+# Per opening-turn decision (replace → RPA → …); stored beside the float keys above.
+_DECISION_STEP_SCORE_KEYS = (
+    "opening_expected_p_mean",
+    "opening_expected_p_best_mean",
+    "opening_chosen_p_mean",
+    "opening_expected_rank_best_mean",
+    "opening_expected_legal_count_mean",
+    "opening_expected_n_preferred_mean",
+    "opening_expected_logit_gap_mean",
+)
+
+
+class LastEvalDecisionStepDict(TypedDict):
+    """One opening-turn decision aggregate (batch means) for summary ``s0=…; s1=…``."""
+
+    index: int
+    kind: str
+    opening_expected_p_mean: float | None
+    opening_expected_p_best_mean: float | None
+    opening_chosen_p_mean: float | None
+    opening_expected_rank_best_mean: float | None
+    opening_expected_legal_count_mean: float | None
+    opening_expected_n_preferred_mean: float | None
+    opening_expected_logit_gap_mean: float | None
+
 
 class LastEvalMetricsDict(TypedDict):
     """Slim prior-delta fields from a full eval ``stats`` dict."""
@@ -70,6 +95,8 @@ class LastEvalMetricsDict(TypedDict):
     source: NotRequired[LastEvalSource]
     # When source=peer: curriculum name of the drill that just trained.
     peer: NotRequired[ScenarioName | None]
+    # Opening-turn decisions (replace → RPA → …); omit when single/legacy.
+    decision_steps: NotRequired[list[LastEvalDecisionStepDict] | None]
 
 
 class LastEvalEntryDict(TypedDict):
@@ -121,7 +148,40 @@ def _empty_slim() -> LastEvalMetricsDict:
         "approx_kl": None,
         "source": LAST_EVAL_SOURCE_AFTER,
         "peer": None,
+        "decision_steps": None,
     }
+
+
+def _slim_decision_steps(raw: object) -> list[LastEvalDecisionStepDict] | None:
+    """Normalize ``decision_steps`` list; None when absent/empty/malformed."""
+    if not isinstance(raw, list) or not raw:
+        return None
+    out: list[LastEvalDecisionStepDict] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item["index"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        scores: dict[str, float | None] = {}
+        for key in _DECISION_STEP_SCORE_KEYS:
+            value = item.get(key)
+            if value is None:
+                scores[key] = None
+            else:
+                try:
+                    scores[key] = float(value)
+                except (TypeError, ValueError):
+                    scores[key] = None
+        out.append(
+            LastEvalDecisionStepDict(
+                index=index,
+                kind=str(item.get("kind") or "?"),
+                **scores,  # type: ignore[misc]
+            )
+        )
+    return out or None
 
 
 def _slim_metrics(raw: object) -> LastEvalMetricsDict | None:
@@ -148,6 +208,7 @@ def _slim_metrics(raw: object) -> LastEvalMetricsDict | None:
         **values,  # type: ignore[misc]
         source=source,
         peer=peer,
+        decision_steps=_slim_decision_steps(raw.get("decision_steps")),
     )
 
 
@@ -244,6 +305,9 @@ def _snap_payload(snap: LastEvalMetricsDict) -> dict[str, object]:
     source = normalize_last_eval_source(snap.get("source"))
     payload["source"] = source
     payload["peer"] = snap.get("peer") if source == LAST_EVAL_SOURCE_PEER else None
+    steps = _slim_decision_steps(snap.get("decision_steps"))
+    if steps is not None:
+        payload["decision_steps"] = steps
     return payload
 
 
@@ -286,4 +350,5 @@ def extract_last_eval_metrics(
         **values,  # type: ignore[misc]
         source=normalized,
         peer=str(peer) if normalized == LAST_EVAL_SOURCE_PEER and peer else None,
+        decision_steps=_slim_decision_steps(stats.get("decision_steps")),
     )

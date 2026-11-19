@@ -83,6 +83,7 @@ from gridiron_ai.train.api.env import (
 )
 from gridiron_ai.debug.eval_debug import format_eval_game_line
 from gridiron_ai.debug.eval_opening_diag import (
+    aggregate_decision_steps,
     aggregate_opening_move_scores,
     diagnose_opening_mispick,
 )
@@ -1713,6 +1714,33 @@ def _format_eval_game_line(
     )
 
 
+def _score_decision_snapshots(
+    model: MaskablePPO,
+    decisions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Score every opening-turn snapshot → ``decision_step_scores`` rows (index/kind/scores)."""
+    step_scores: list[dict[str, Any]] = []
+    for index, snap in enumerate(decisions):
+        if not isinstance(snap, dict):
+            continue
+        try:
+            diag = diagnose_opening_mispick(model.policy, snap, all_rows=False)
+        except Exception:
+            continue
+        scores = diag.get("opening_move_scores")
+        if scores is None:
+            continue
+        step_scores.append(
+            {
+                "index": index,
+                "kind": str(snap.get("kind") or "?"),
+                "has_actor": bool(snap.get("has_actor")),
+                "scores": scores,
+            }
+        )
+    return step_scores
+
+
 def _attach_opening_move_scores(
     model: MaskablePPO,
     summary: dict[str, Any],
@@ -1721,7 +1749,21 @@ def _attach_opening_move_scores(
     all_rows: bool = False,
     scenario: str | None = None,
 ) -> None:
-    """Score opening join-score mass for expected/turn1 rank+p; full diag on verbose THEM mispicks."""
+    """Score opening join-score mass for expected/turn1 rank+p; full diag on verbose THEM mispicks.
+
+    Also scores every opening-turn decision (replace → RPA → …) into ``decision_step_scores``.
+    Legacy ``opening_move_scores`` stays the first *player-action* snap (has actor).
+    """
+    decisions = summary.pop("_decision_snapshots", None) or []
+    if isinstance(decisions, list) and decisions:
+        step_scores = _score_decision_snapshots(model, decisions)
+        if step_scores:
+            summary["decision_step_scores"] = step_scores
+        else:
+            summary.pop("decision_step_scores", None)
+    else:
+        summary.pop("decision_step_scores", None)
+
     snapshot = summary.pop("_opening_mispick_snapshot", None)
     if snapshot is None:
         summary.pop("opening_mispick", None)
@@ -1774,6 +1816,8 @@ def _attach_opening_move_scores(
 
 def _drop_opening_mispick_snapshot(summary: dict[str, Any]) -> None:
     """Drop frozen opening obs when scoring is skipped (non-scenario eval)."""
+    summary.pop("_decision_snapshots", None)
+    summary.pop("decision_step_scores", None)
     summary.pop("_opening_mispick_snapshot", None)
     summary.pop("opening_mispick", None)
     summary.pop("opening_mispick_chosen", None)
@@ -1924,6 +1968,9 @@ def _eval_segment(
     if scenario is not None:
         stats["scenario_difficulty"] = scenario_difficulty
         stats.update(aggregate_opening_move_scores(episodes))
+        decision_steps = aggregate_decision_steps(episodes)
+        if decision_steps:
+            stats["decision_steps"] = decision_steps
         # ball_swap_probe — removable
         from gridiron_ai.debug.eval_ball_swap_probe import aggregate_ball_swap_scores
 

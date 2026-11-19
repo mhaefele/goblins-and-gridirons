@@ -720,6 +720,9 @@ class GridironEnv(gym.Env):
                 self._episode_move_sequence = []
         if self._scenario_eval_debug is not None:
             summary.update(self._scenario_eval_debug.episode_fields())
+            decisions = self._scenario_eval_debug.decision_snapshots()
+            if decisions:
+                summary["_decision_snapshots"] = decisions
             snapshot = self._scenario_eval_debug.opening_decision_snapshot()
             if snapshot is not None:
                 summary["_opening_mispick_snapshot"] = snapshot
