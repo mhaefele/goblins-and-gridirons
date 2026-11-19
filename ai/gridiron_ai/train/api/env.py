@@ -5,7 +5,7 @@ episode metrics. Does **not** own packing (Kotlin), curriculum, or PPO loops.
 See ``ai/OWNERSHIP.md`` / ``DESIGN.md`` (seats).
 
 MaskablePPO callbacks: Dict obs; ``action_masks()`` over a Discrete **catalog of
-complete moves** from typed ``legalRows`` (Kotlin step ``policyHead`` selects which
+complete moves** from typed ``legalRows`` (Kotlin step ``menuFamily`` selects which
 band). Not factor MultiDiscrete / not padded anonymous rows. Policy:
 ``MultiHeadActorCriticPolicy``. Modes: ``computer`` / ``human``.
 

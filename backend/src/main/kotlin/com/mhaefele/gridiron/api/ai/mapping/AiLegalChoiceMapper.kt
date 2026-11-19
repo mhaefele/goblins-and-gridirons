@@ -25,7 +25,7 @@ class AiLegalChoiceMapper(
 ) {
     /**
      * Live non-empty menu only — terminal empty legals are assembled in [AiStepMapper]
-     * (`policyHead = null`, empty rows) without calling here.
+     * (`menuFamily = null`, empty rows) without calling here.
      */
     fun toLegalMenu(
         actions: List<LegalAction>,
@@ -54,7 +54,7 @@ class AiLegalChoiceMapper(
                 softMaskLegal = action.id in softIds,
             )
         }
-        return AiLegalMenu(policyHead = head, rows = AiCatalogPickOne.collapse(choices))
+        return AiLegalMenu(menuFamily = head, rows = AiCatalogPickOne.collapse(choices))
     }
 
     /** Gym Discrete index for one engine action under [head] (single head `when`). */

@@ -5,6 +5,7 @@ Python harness (Stable-Baselines3) over the Kotlin `/api/ai/...` trainer API.
 | Doc | Role |
 |-----|------|
 | **[OWNERSHIP.md](OWNERSHIP.md)** | Concept → owner file (start here when editing) |
+| [GLOSSARY.md](GLOSSARY.md) | AI / RL terms as used in this project |
 | [BACKLOG.md](BACKLOG.md) | Open tasks |
 | [DESIGN.md](DESIGN.md) | Locked contract decisions |
 | [PPO_STRATEGY.md](PPO_STRATEGY.md) | MaskablePPO policy + learning strategy (detail) |

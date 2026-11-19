@@ -183,7 +183,7 @@ class PackedStepDict(TypedDict):
     schemaVersion: int
     obs: list[float]
     rewards: HarnessRewardSnapshotDict
-    policyHead: str | None
+    menuFamily: str | None
     legalRows: list[AiLegalChoiceDict]
     actingSeat: TeamSide
     perspectiveSeat: TeamSide

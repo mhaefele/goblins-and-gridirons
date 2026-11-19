@@ -33,7 +33,7 @@ class AiStepMapper(
         val acting = state.actingSeat()
         // Terminal steps are empty-by-contract (see checkLiveAiLegals) — skip menu encode.
         val menu = if (legalActions.isEmpty()) {
-            AiLegalMenu(policyHead = null, rows = emptyList())
+            AiLegalMenu(menuFamily = null, rows = emptyList())
         } else {
             legalChoices.toLegalMenu(legalActions, perspectiveSeat, state)
         }
@@ -50,7 +50,7 @@ class AiStepMapper(
                 trainingEpisodeEnded = TrainingEpisodeEnd.trainingEpisodeEnded(state),
                 trainingOutcome = TrainingEpisodeEnd.trainingOutcome(state),
                 rewards = gameState.toHarnessRewardSnapshot(state, perspectiveSeat),
-                policyHead = menu.policyHead,
+                menuFamily = menu.menuFamily,
                 legalRows = menu.rows,
             ),
         )

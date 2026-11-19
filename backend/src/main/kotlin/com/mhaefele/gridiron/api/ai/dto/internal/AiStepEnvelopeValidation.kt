@@ -12,10 +12,10 @@ internal object AiStepEnvelopeValidation {
         val rows = harness.legalRows
         if (ended) {
             require(rows.isEmpty()) { "terminal step must have empty legalRows(got ${rows.size}) actingSeat=${harness.actingSeat} turn=$turnNumber trainingEnded=${harness.trainingEpisodeEnded}" }
-            require(harness.policyHead == null) { "terminal step must have null policyHead got=${harness.policyHead}" }
+            require(harness.menuFamily == null) { "terminal step must have null menuFamily got=${harness.menuFamily}" }
         } else {
             require(rows.isNotEmpty()) { "live step must have non-empty legalRows actingSeat=${harness.actingSeat} perspectiveSeat=${harness.perspectiveSeat} turn=$turnNumber trainingEnded=${harness.trainingEpisodeEnded}" }
-            require(harness.policyHead != null) { "live step missing policyHead" }
+            require(harness.menuFamily != null) { "live step missing menuFamily" }
         }
     }
 }

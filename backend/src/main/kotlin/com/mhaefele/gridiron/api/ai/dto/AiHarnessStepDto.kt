@@ -16,7 +16,7 @@ data class AiHarnessStepDto(
      * Live menu family for [legalRows] (null when the menu is empty / terminal).
      * Peer of the list — not repeated on each row.
      */
-    val policyHead: AiPolicyHead? = null,
+    val menuFamily: AiPolicyHead? = null,
     val legalRows: List<AiLegalChoiceDto>,
 ) {
     init {

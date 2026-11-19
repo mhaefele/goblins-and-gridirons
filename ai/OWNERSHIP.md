@@ -8,6 +8,7 @@ Doc roles (do not restate each other):
 |-----|------|
 | **This file** | Concept → owner path; dual-catalog hazards; do-not-touch |
 | [`README.md`](README.md) | How to run / wipe / expert chain commands |
+| [`GLOSSARY.md`](GLOSSARY.md) | AI / RL terms as used here (Markov, mask, catalog, …) |
 | [`DESIGN.md`](DESIGN.md) | Locked contract decisions (why the wire/API is shaped this way) |
 | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) | MaskablePPO policy architecture + learning-signal contract (detail) |
 | [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) | Phase gates, curriculum policy, PPO/mix knob table |

@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.dto
 /**
  * Which policy menu family owns this step's legal menu (same menu ⇒ one head).
  *
- * Axes / sizes: [AiPolicyHeadAxes]. Stamped once on [AiHarnessStepDto.policyHead];
+ * Axes / sizes: [AiPolicyHeadAxes]. Stamped once on [AiHarnessStepDto.menuFamily];
  * each row carries [AiLegalChoiceDto.catalogIndex] into that family's band.
  * Learning narrative: `ai/PPO_STRATEGY.md`; open work: `ai/action-heads/BACKLOG.md`.
  */

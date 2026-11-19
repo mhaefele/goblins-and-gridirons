@@ -236,7 +236,7 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 | `n_steps` × `n_envs` | `2048` × 1 | `128` × `30` (=3840) | **Intentional** — parallel HTTP envs; same order of rollout size. |
 | `batch_size` | `64` | `256` | **Intentional** — matches multi-env rollout chunks. |
 | `gamma` / `gae_lambda` | `0.99` / `0.95` | stock | Unchanged. |
-| VecNormalize rewards | off | on (full-game train); **off** on scenario train | **Intentional** — games need calm scale; drills need loud sparse ± (see `PPO_LEARNING_DEBUG.md`). |
+| VecNormalize rewards | off | **on** scenario + full-game train | **Intentional** — calm scale both; raw-scenario trial reverted (`PPO_LEARNING_DEBUG.md`). |
 | `device` | cuda if present | `cpu` | **Intentional** for this harness (see README). |
 
 Apply on create **and** resume via `_set_learning_rate` / `_set_ent_coef` / `_set_vf_coef` /

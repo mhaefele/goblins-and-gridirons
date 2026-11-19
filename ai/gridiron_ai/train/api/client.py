@@ -65,7 +65,7 @@ _HARNESS_META_KEYS = (
     "resultWinnerRel",
     "trainingEpisodeEnded",
     "trainingOutcome",
-    "policyHead",
+    "menuFamily",
 )
 
 _HARNESS_LEGAL_ROW_KEYS = (
@@ -516,7 +516,7 @@ def _assert_packed_step(step: PackedStepDict, *, label: str = "Packed step") -> 
     if not ended and row_count == 0:
         raise GridironApiError(f"{label} live decision has empty legalRows")
     if ended:
-        if step.get("policyHead") is not None:
-            raise GridironApiError(f"{label} terminal must have null policyHead")
-    elif not step.get("policyHead"):
-        raise GridironApiError(f"{label} live decision missing policyHead")
+        if step.get("menuFamily") is not None:
+            raise GridironApiError(f"{label} terminal must have null menuFamily")
+    elif not step.get("menuFamily"):
+        raise GridironApiError(f"{label} live decision missing menuFamily")

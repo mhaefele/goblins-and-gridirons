@@ -123,7 +123,7 @@ class AiStepApiTest : BaseApiTest() {
 
         val homeStep = api.aiStep(match, perspectiveSeat = TeamSide.HOME)
         val awayStep = api.aiStep(match, perspectiveSeat = TeamSide.AWAY)
-        assertThat(homeStep.harness.policyHead).isEqualTo(awayStep.harness.policyHead)
+        assertThat(homeStep.harness.menuFamily).isEqualTo(awayStep.harness.menuFamily)
 
         val homeRun = homeStep.harness.legalRows.first { it.action is LegalAction.Run }
         val awayRun = awayStep.harness.legalRows.first { it.action.id == homeRun.action.id }
@@ -224,7 +224,7 @@ class AiStepApiTest : BaseApiTest() {
         assertThat(choice.action).isInstanceOf(LegalAction.PlayBackOnYourFeet::class.java)
         assertThat(choice.action.requiredBonusCard).isEqualTo(BonusPlay.`Back on Your Feet`)
         assertThat(choice.action.actionType.atomicAction).isEqualTo(AtomicAction.PlayBonus)
-        assertThat(step.harness.policyHead).isEqualTo(AiPolicyHead.PLAY_BONUS_OR_DECLINE)
+        assertThat(step.harness.menuFamily).isEqualTo(AiPolicyHead.PLAY_BONUS_OR_DECLINE)
         val playIndex = AiPolicyHeadAxes.H7_LEFTOVER_PLAYS.indexOf(BonusPlay.`Back on Your Feet`)
         assertThat(choice.catalogIndex).isEqualTo(AiPolicyHeadAxes.h7CatalogIndex(playIndex))
     }
@@ -338,7 +338,7 @@ class AiStepApiTest : BaseApiTest() {
 
         assertThat(raw["schemaVersion"]).isEqualTo(AiObsLayout.SCHEMA_VERSION)
         assertThat(raw["actingSeat"]).isEqualTo("HOME")
-        assertThat(raw["policyHead"]).isEqualTo("REGULAR_PLAYER_ACTION")
+        assertThat(raw["menuFamily"]).isEqualTo("REGULAR_PLAYER_ACTION")
 
         @Suppress("UNCHECKED_CAST")
         val obs = raw["obs"] as Map<String, Any?>
@@ -356,7 +356,7 @@ class AiStepApiTest : BaseApiTest() {
             "action", "catalogIndex", "pitchActorLin", "pitchDestLin", "passingLegal", "softMaskLegal",
         )
         assertThat(first).doesNotContainKeys(
-            "policyHead", "atomicAction", "actorIndex", "dest", "escape",
+            "menuFamily", "atomicAction", "actorIndex", "dest", "escape",
             "challengeType", "binaryChoice", "faceOrderIndex", "playBonusIndex",
             "factors", "sugarFactors", "kindIndex", "legalActionId",
         )

@@ -1,7 +1,7 @@
 # PPO strategy (policy + learning)
 
-**Single home for how MaskablePPO decides and learns.** Curriculum phases / mix →
-[`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md). Soft-mask contract →
+**Single home for how MaskablePPO decides and learns.** Terms → [`GLOSSARY.md`](GLOSSARY.md).
+Curriculum phases / mix → [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md). Soft-mask →
 [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). Open catalog todos →
 [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md). Wire locks → [`DESIGN.md`](DESIGN.md).
 
@@ -60,7 +60,7 @@ Every intentional leave-the-rails choice. Revisit column = see
 | Custom `GridironFeaturesExtractor` instead of `CombinedExtractor` | Stock Flatten on each Box; we embed cells + Conv2d pitch | keep |
 | Empty `net_arch` `{pi: [], vf: []}` | Keep 512-d extractor features (stock `[64,64]` crushes) | D0 |
 | `Discrete(1870)` partitioned bands (not `Discrete(live_menu)` / not MultiDiscrete) | Fixed vec-env width; index stable per band | multi-head spaces deferred |
-| Kotlin stamps `catalogIndex` + `policyHead`; Python does not re-encode bands | Server owns layout; no mirrored enum catalog | R7 width→metadata |
+| Kotlin stamps `catalogIndex` + `menuFamily`; Python does not re-encode bands | Server owns layout; no mirrored enum catalog | R7 width→metadata |
 | Legal menu **not** in gym Dict | Typed harness rows only; soft-mask / gather pads are train glue | sidecar design |
 | Soft-mask as **obs int8 channel** + logit bias (not FE feature, not reward) | SB3 pickles obs spaces; strength is a live policy attr | R8 |
 | Obs stash in `extract_features` / `get_distribution` for soft-mask + gather | Stock `_get_action_dist_from_latent` never sees obs | R8 / D0b |
@@ -68,7 +68,7 @@ Every intentional leave-the-rails choice. Revisit column = see
 | `share_features_extractor=True` required | One CNN map for value GAP + policy gather | R1 |
 | Pick-one collisions in Kotlin (`AiCatalogPickOne`) before `legalRows` leave | Model sees one cell → one id (~2.6% hide a twin) | S4 widen |
 | HTTP harness (not in-process env) | Engine is Kotlin; one submit per decision | keep |
-| Scenario reward normalize **off**; full-game **on** | Sparse drill ± must stay loud | keep |
+| VecNormalize `norm_reward` on scenario + full-game train | Calm scale; raw-scenario trial reverted | keep |
 | LR `1e-3`, `ent_coef` `0.005` (not stock `3e-4` / `0`) | Large Discrete; openings flat at stock | R9 |
 | Create+resume re-apply hypers | Old zips cannot keep factor/join schedules | keep |
 | Schema 15 ONNX fork only; 16–25 refused; 26 export TODO | Product opponent lag | ONNX Must |
@@ -92,7 +92,7 @@ Every intentional leave-the-rails choice. Revisit column = see
 | Loop | HTTP against Kotlin `/api/ai/...` (`scripts/train_self_play.py`) |
 | Algo | SB3-Contrib **MaskablePPO** |
 | Obs | Gym `Dict` board/hand (+ soft-mask / gather pads) — schema **26** |
-| Legal menu | Typed harness `legalRows` + step `policyHead` — **not** in the Dict as a menu |
+| Legal menu | Typed harness `legalRows` + step `menuFamily` — **not** in the Dict as a menu |
 | Action | `Discrete(1870)` → resolve → `legalActionId` |
 | Policy class | `MultiHeadActorCriticPolicy` (name misleading — single Discrete; rename TODO) |
 | Features | `GridironFeaturesExtractor` (CNN + GAP; gather on policy path) |
@@ -164,7 +164,7 @@ Dropped schema 25: player-level **menu summaries**. Choice-level facts belong on
 
 ### Resolve
 
-- Kotlin stamps `policyHead` + per-row `catalogIndex`.
+- Kotlin stamps `menuFamily` + per-row `catalogIndex`.
 - Python matches sampled index → row → `legalActionId`.
 - H1 collisions → `AiCatalogPickOne` (no bonus → Mark over Run → lower `BonusPlay.ordinal`).
 - Dest = board key; challenge axis = **type** ordinal.
@@ -191,9 +191,10 @@ Dropped schema 25: player-level **menu summaries**. Choice-level facts belong on
 
 ### VecNormalize
 
-- **Scenario train:** reward normalize **off**.
-- **Full-game train:** reward normalize **on**.
-- Obs not normalized either way.
+- **Scenario + full-game train:** reward normalize **on** (`norm_reward`; obs not normalized).
+- **Eval / non-train wraps:** `norm_reward` off.
+- A raw-scenario trial (`norm_reward=False`) did not unstick openings and was **reverted** —
+  [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
 
 ---
 
@@ -437,33 +438,50 @@ multi-event conditions — that’s in-progress credit, not “left the board.�
 Optional later: same 3×3 from **their** seat for deny. Still no per-move “this Run
 completes X” flags — progress fields + §C turn log cover the Markov story.
 
-#### How / who without move flags
+#### Actor / square claim flags vs move sidecar
 
-Progress fields = “how far is **this card**?” Turn log = “who already did Run/Mark/…?”
-Together: two Runs logged + Keep Running fields `have|have|can` + one action left —
-readable without H1 claim-oracle sidecars.
+| Idea | Pack Δ (approx) | What it says | Smell |
+|------|----------------:|--------------|-------|
+| **Own roster × 3** can/can’t/N/A per tableau card | **+30** | “This player is still useful for card *k*” | Cheap; fuzzy unless = ∃ legal action that advances *k* |
+| **Pitch × 3** can/can’t/N/A | **+495** | “This square relates to card *k*” | Big; underspecified (stand here vs dest?); cell-menu-summary cousin (dropped schema 25) |
+| **H1 catalog sidecar × 3** progress/advance bits per move | **+4 950** (1650×3) or sparse gather-only | “**This** actor×dest advances/satisfies card *k*” | Accurate; only pay when geometry choice is the blind spot |
 
-#### Also still useful
+**Roster×3** is the only board-side claim flag worth a first try after card progress +
+turn log. **Square×3** — skip; if dest binding is still wrong, jump to a **thin H1
+move sidecar** (3 fields aligned with card progress), not 165×3 heuristics.
 
-| Signal | Where | Δ |
-|--------|-------|---|
-| H3 discard kills claimable / sweep keepable | Sidecar B (thin) | in F above |
-| Ordered turn log (7-way verb + actor) | C | **+12** pack |
-| TD / pickup move bits | — | **skip** |
+#### How / who (stacked)
+
+| Layer | Answers |
+|-------|---------|
+| Card 3× progress | How far is **this card**? |
+| Turn log | Who already did Run/Mark/…? |
+| Optional roster×3 | Which **bodies** still matter for which open card? |
+| Optional H1 move sidecar | Which **complete move** advances card *k*? (only if above fails) |
 
 ### Recommendation — try first (schema bump OK; re-clone OK)
 
-**Combo: D per-card 3× progress fields (have/can/can’t/N/A) + C ordered turn log
-(+ roster coord dupe / keep `playerIndex`); thin B only for H3; leave A and TD/pickup
-sidecar off.**
+**Bias:** prefer **Markov facts** the feedforward net cannot recover from one board
+frame; be meh about **derived eligibility** it could eventually learn from
+(card type + board + log + claim-menu / reward). Don’t bake `ClaimEligibility` into
+obs until overnight evidence says rules-learning is the bottleneck (AI2.8 spirit).
 
-1. **3 progress fields × 3 tableau cards** — **+9** pack; multi-event cards stay
-   Markov-fair mid-turn.
-2. **Ordered actions×player log** (7-class verb + Other, pad 6) — **+12** pack.
-3. **H3 sidecar bit** if replace still blind after (1).
-4. **Defer** per-move claim-progress sidecars, atom/bonus widen (A), TD/pickup sidecar.
+| Signal | Kind | Phase |
+|--------|------|------:|
+| Ordered turn log (+12) | **Markov** — Runs/Marks left the pitch; not inferable from squares alone | **1** |
+| Keep squares as-is | — | **1** |
+| Card 3× progress / can-solve | **Derived** — precomputes what log+board+type imply | **2** if still blind |
+| Roster×3 / H1 claim sidecar | **Derived** hints | **2+** |
+| H3 discard-keepable | Light derived | **2** if replace blind |
 
-Expected schema: **27**. Invalidates zips / expert npz / ONNX — plan re-clone.
+**Phase 1 — only the amnesia fix:** turn log (7-class verb + Other, pad 6) — **+12**.
+Card titles/points stay as today. No peel, no can-solve, no square×3, no TD/pickup
+sidecar, no atom widen.
+
+**Phase 2 — only if claim bar still fails with a readable log:** add card progress
+and/or can-solve (+9…), then roster×3 / thin H1 sidecar only if joint choice is mush.
+
+Expected schema: **27** (phase 1 = log). Invalidates zips / expert npz / ONNX.
 
 ---
 

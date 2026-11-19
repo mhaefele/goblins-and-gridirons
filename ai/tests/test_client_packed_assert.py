@@ -51,7 +51,7 @@ def _harness_meta(*, ended: bool = False) -> dict:
         "resultWinnerRel": None,
         "trainingEpisodeEnded": ended,
         "trainingOutcome": "PASS" if ended else None,
-        "policyHead": None if ended else "REGULAR_PLAYER_ACTION",
+        "menuFamily": None if ended else "REGULAR_PLAYER_ACTION",
     }
 
 
