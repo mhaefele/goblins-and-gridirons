@@ -1,324 +1,488 @@
 # AI glossary (this project)
 
-Terms as we use them in train/docs. Policy detail: [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
-Soft-mask: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md).
+Plain-language meanings for terms in our training docs and code comments.
+Written for readers who are **not** machine-learning engineers and may be new to
+this repo. Deeper strategy: [`PPO_STRATEGY.md`](PPO_STRATEGY.md). Soft-mask contract:
+[`ACTION_SAMPLING.md`](ACTION_SAMPLING.md).
 
 **Rule for this file:** expand an acronym the first time it appears
 (**words (ACRONYM)**). Do not use an acronym before its definition.
 
 Two sections:
 
-1. **Broad tech** — stock machine-learning / reinforcement-learning / library vocabulary  
-2. **This project** — Goblins & Gridirons harness, catalogs, curriculum
+1. **Broad tech** — ideas from machine learning / libraries in general  
+2. **This project** — how Goblins & Gridirons trains a computer coach
 
 ---
 
 ## Broad tech
 
+### Agent
+
+The “decision maker” being trained — here, the neural network that picks moves.
+
+### Environment
+
+The world the agent acts in. For us: a Goblins & Gridirons match (or a short training
+**drill**) running on the game server. The agent sees a snapshot, picks a move, the
+game advances, and a **reward** number comes back.
+
+### Reward
+
+A score signal after an action (or at the end of a game/drill): “that went well” /
+“that went badly.” Training tries to make the agent earn more reward over time.
+Not the same as the game’s victory points, though we often *derive* reward from scores
+and win/loss.
+
+### Return
+
+Total reward over a stretch of time (a whole game or drill), usually with later rewards
+slightly discounted. The agent is trained to increase expected return.
+
 ### Machine learning (ML)
 
-Algorithms that fit parameters from data rather than hard-coded rules. Our neural nets
-are an ML model.
+Programs that **adjust internal numbers (weights)** from examples or trial-and-error,
+instead of only following hand-written if/else rules.
+
+### Supervised learning
+
+Train by showing input → correct output pairs (e.g. “in this position the expert chose
+move 42”). **Behavioral cloning** is supervised learning.
 
 ### Reinforcement learning (RL)
 
-Learning by trial and error: an **agent** takes actions in an **environment**, gets
-**rewards**, and updates a **policy** to earn more return over time. Distinct from pure
-supervised learning (labels) and unsupervised learning (structure only).
-
-### PyTorch
-
-Open-source tensor / deep-learning library (Python). Our feature extractor and policy
-networks are PyTorch modules. The RL library we use (**Stable-Baselines3**, defined
-below) is built on PyTorch.
+Train by trial and error: the **agent** acts in an **environment**, gets **rewards**,
+and updates its **policy** to earn more **return**. No one has to label every correct
+move; the score signal does the teaching (slowly).
 
 ### Neural network
 
-Composable math layers (linear, convolution, …) with learnable weights. A **forward
-pass** maps inputs → outputs; training adjusts weights.
+A stack of simple math layers with adjustable **weights**. Data goes in one end; scores
+or choices come out the other. **Training** nudges the weights so outputs get better.
+
+A **forward pass** = one run of input through the network to get an output (no learning
+in that step — learning is the weight update afterward).
+
+### Weight / parameter
+
+A number inside the network that training is allowed to change. Millions of them, as a
+group, *are* the model.
+
+### Tensor
+
+A multi-dimensional array of numbers (a vector, a matrix, a 3-D block, …). Neural nets
+eat and produce tensors. You do not need the linear-algebra details to read our docs.
+
+### PyTorch
+
+A popular open-source library (Python) for building and training neural networks. Our
+model code is written in PyTorch. The training framework we use on top of it is
+**Stable-Baselines3** (defined later).
 
 ### Embedding
 
-A learned lookup table: a small integer id (e.g. terrain enum, player index) → a short
-float vector the rest of the net can use. Not an acronym — we write **embedding**, not
-“emb.”
+A **learned lookup table**: take a small integer label (e.g. “terrain type 3”, “player
+#7”) and replace it with a short list of floats the network can mix with other inputs.
+Not an acronym — we write **embedding**, not “emb.”
 
 ### Convolutional neural network (CNN)
 
-A neural net that uses **convolution** layers: small filters slide over a spatial grid
-and detect local patterns. Good for images and board grids.
+A neural net that slides small filters over a **grid** (like an image or a game board)
+so nearby cells influence each other. Good for “what’s happening in this neighborhood
+of the pitch?”
 
-**Here:** the pitch is a small grid of per-square embeddings. Stacked convolutions build
-a spatial **feature map** `(channels, height, width)` so nearby squares interact. That
-map feeds **global average pooling** (value) and **gather** (geometry policy).
+**In this project:** each pitch square starts as an embedding; stacked convolutions
+build a richer **feature map** (a 3-D block of numbers over the board). That map is how
+the net “sees” geometry.
+
+### Feature map
+
+The CNN’s spatial picture of the board: numbers arranged like the pitch (with several
+channels of info per square), before we squash or read specific squares.
 
 ### Global average pooling (GAP)
 
-Collapse a spatial feature map `(C, H, W)` to one length-`C` vector by averaging over
-all `H×W` locations. One summary of the whole pitch — fine for the **value** head; not
-a substitute for knowing *which square* a move names (that’s **gather** / dest).
+Turn a whole feature map into **one** summary vector by averaging every square’s
+channels. Useful for “how good is this position overall?” (**value**). Bad as the only
+way to answer “what about *this* destination square?” — that needs looking at named
+squares (**gather**, in the project section).
 
 ### Feedforward network
 
-No memory across timesteps: each forward pass uses only the current input. Opposite of
-a recurrent net.
+A net with **no memory of previous turns**: each decision uses only the current input.
+If something important already happened this turn and is not in the input, the net
+cannot know it. Opposite of a recurrent network.
 
 ### Recurrent neural network (RNN)
 
-A net that carries a **hidden state** from step to step so it can remember earlier
-inputs. **Long short-term memory (LSTM)** is a common RNN variant. We do **not** use
-RNNs for the live policy — so the observation must carry any history that matters
-(**Markov** obs).
+A net that keeps a **hidden state** from step to step (a short-term memory).
+**Long short-term memory (LSTM)** is a common flavor. We do **not** use these today, so
+anything the coach must remember has to be written into the current observation.
 
 ### Markov / Markov property
 
-Named after mathematician **Andrey Markov**. A **Markov chain** is memoryless: the next
-state depends only on the **current** state, not the full past.
+Named after mathematician **Andrey Markov**. A process is Markov if the future depends
+only on the **present**, not on a secret history.
 
-In **reinforcement learning (RL)** this is the **Markov decision process (MDP)** idea:
-the current **observation** (or true state) should be enough to choose well. If the
-real game still depends on hidden history, the observation is incomplete until you
-pack that history in (or use an **RNN**).
+In **reinforcement learning (RL)**, that means: the current **observation** should
+contain everything needed to choose well. If the real game still depends on earlier
+events that are not in the observation, the setup is incomplete for a feedforward agent.
 
 ### Observation
 
-What the agent sees this step (in Gym: usually a tensor or Dict of tensors). In RL
-theory, a fully Markov observation is often called the state; in practice we pack a
-partial view and call it the observation.
+What the agent is allowed to see **this step** before choosing a move (board, hand,
+scores, … — encoded as numbers). In theory a perfect observation equals the full game
+state; in practice we send a compact view.
+
+### Action
+
+One legal choice the agent submits (in our game: pick a concrete legal move, then the
+server applies it).
 
 ### Action space
 
-The set of actions the environment accepts. Gym names common shapes:
+The set of actions the training library knows how to sample. Common Gym shapes:
 
-| Name | Meaning |
-|------|---------|
-| **Discrete(N)** | One integer `0 .. N-1` (pick one of N labeled choices). |
-| **MultiDiscrete** | Several Discrete axes sampled together (e.g. actor and dest separately). |
+| Name | Plain meaning |
+|------|----------------|
+| **Discrete(N)** | Pick **one** integer from `0` to `N-1`. Each integer stands for a labeled choice. |
+| **MultiDiscrete** | Pick several integers at once (e.g. “which player” *and* “which square” separately). |
 
-A **large Discrete** means *N* is big (ours is **1870** complete-move slots). Softmax
-over thousands of logits collapses easily; that is why we keep a little **entropy**
-pressure.
+**Is 1870 “large”?** It depends what you compare to:
+
+| Scale | Example | Feel |
+|------:|---------|------|
+| Tiny | 2–6 (yes/no, keep/reroll, face order) | Easy to try every option |
+| Small | ~10–50 (our H7 bonus menu is 13) | Softmax usually fine with stock knobs |
+| **Ours (catalog)** | **1870** | One flat list of complete moves — big enough that entropy can collapse onto a few favorites and ignore the rest; we keep a little **entropy** pressure |
+| Huge | tens of thousands–millions | Usually a design smell (factor products, pad-everything); we avoided that with menu families |
+
+So 1870 is **large for a single Discrete policy head**, not large like “impossible to store.” The pain is learning: every step the net scores all 1870 logits even though only a handful are legal.
+
+### Softmax
+
+Math that turns a list of raw scores into **probabilities** that sum to 1 (higher score
+→ more likely to be picked).
+
+### Logit
+
+The **raw score** for one action *before* softmax. Training nudges logits up/down; the
+mask and soft-mask also add to logits.
 
 ### Policy
 
-The mapping observation → distribution over actions (what the agent does).
+The agent’s “how I choose”: observation in → probabilities over actions out. Sampling
+(or taking the best) yields the move we submit.
 
 ### Value function
 
-A prediction of expected future return from an observation (“how good is this
-situation?”). Often called the **critic** when paired with a policy.
+A second prediction from the same (or shared) network: “how good is this situation?”
+(expected future **return**). Helps training figure out whether a reward was a pleasant
+surprise or a disappointment.
+
+### Critic
+
+Another name for the **value function** when it sits beside a policy.
 
 ### Actor–critic
 
-Training pattern with two roles:
+A training setup with two jobs:
 
 | Role | Job |
 |------|-----|
-| **Actor** | The **policy** — picks actions. |
-| **Critic** | The **value function** — scores states so the actor knows if an outcome was better/worse than expected. |
-
-**Proximal Policy Optimization (PPO)** is an actor–critic method: one update improves
-both.
+| **Actor** | The **policy** — picks moves. |
+| **Critic** | The **value function** — judges situations so we know if a result was better/worse than expected. |
 
 ### Advantage
 
-Roughly: “how much better was this action than what the critic expected?” Positive
-advantage → increase probability of that action; negative → decrease.
+“Was this action better or worse than the critic expected?” Positive → make that action
+more likely next time; negative → less likely.
 
 ### Generalized Advantage Estimation (GAE)
 
-Standard estimator for advantages from a trajectory of rewards and critic values.
-Controlled by `gamma` (discount) and `gae_lambda` (bias/variance tradeoff).
+A standard recipe for computing advantages from a sequence of rewards and critic scores.
+Knobs: how much to discount the future (`gamma`), how to blend short- vs long-term
+signals (`gae_lambda`). You can treat it as “the usual way libraries estimate advantage.”
+
+### On-policy
+
+Training that learns from moves the **current** policy actually took (not from an old
+saved expert dataset alone). **Proximal Policy Optimization** is on-policy.
 
 ### Proximal Policy Optimization (PPO)
 
-On-policy RL algorithm: collect rollouts with the current policy, estimate advantages
-(**GAE**), then update with a **clipped** objective so the new policy cannot move too
-far from the old one in one step.
+A widely used **reinforcement learning** training method: play some games with the
+current policy, estimate advantages, then update weights carefully so the new policy
+does not jump too far from the old one in one step.
 
 ### Clip (PPO)
 
-PPO compares `new_prob / old_prob` for the action that was taken (the **policy ratio**).
-**Clipping** caps how much that ratio may help the loss — updates outside
-`[1-ε, 1+ε]` (stock `ε=0.2`) don’t get extra credit. Stops one batch from wrecking the
-policy.
+PPO limits how much credit an update can take when the new policy’s probability for the
+taken action differs a lot from the old policy’s (the **policy ratio**
+`new_prob / old_prob`). Ratios outside a band around 1.0 (commonly ±20%) get
+**clipped** — no extra push. That keeps one lucky batch from destroying a trained
+policy overnight.
 
-**Clip fraction** = share of samples in the batch whose ratio hit that ceiling/floor.
-High clip fraction ≈ the update is straining against the clip (often unstable).
+**Clip fraction** = what share of the batch hit that limit. Persistently high ≈ updates
+are fighting the safety rail (often unhealthy training).
 
 ### Approximate Kullback–Leibler divergence (approx_kl)
 
-How far the new policy’s action distribution moved from the old one (in nats). Large
-`approx_kl` ≈ an aggressive update. Our stability tooling watches this.
+A number for “how much did the policy’s behavior change this update?” Large ≈ an
+aggressive step. Our training health checks watch it. (You do not need the information-
+theory derivation.)
 
 ### Entropy (policy)
 
-Uncertainty of the action distribution. High entropy ≈ exploring many actions; low ≈
-nearly deterministic. Collapsing entropy too fast on a **large Discrete** means the
-agent picks one catalog index forever and stops learning alternatives.
+How spread-out the action probabilities are. High ≈ still exploring many moves; low ≈
+almost always the same move. On a **large Discrete**, entropy collapsing too fast means
+the agent freezes on one catalog slot and stops trying alternatives.
 
 ### Entropy coefficient (ent_coef)
 
-A scalar weight in the PPO loss. It adds an **entropy bonus**: an extra term that
-*rewards* keeping entropy higher (exploration). It is not a game reward from the
-environment — only a training regularizer. Stock **Stable-Baselines3** often uses
-`ent_coef=0`; we use a small positive value because our Discrete is large.
+A training knob: add an extra term that **pays the optimizer** (not the game) for
+keeping entropy higher — an **entropy bonus** = exploration pressure inside the loss.
+Stock **Stable-Baselines3** often sets this to `0`; we use a small positive value
+because we have so many catalog slots.
+
+### Loss
+
+The training objective number being minimized each update (how wrong the policy/value
+predictions were, plus regularizers like entropy). Lower is the optimizer’s goal; it is
+not shown to the player.
 
 ### Stable-Baselines3 (SB3)
 
-Popular PyTorch reinforcement-learning library. Provides PPO, vectorized environments,
-checkpoint zips, **VecNormalize**, etc.
+A widely used Python library for **reinforcement learning**, built on **PyTorch**. It
+owns the training loop, saving/loading model files, parallel environments, and helpers
+like **VecNormalize**. We write the game-specific bits; SB3 runs PPO.
 
 ### sb3-contrib
 
-Companion package to **Stable-Baselines3** with extra algorithms. We use
-**MaskablePPO** from here.
+Add-on package next to **Stable-Baselines3** with extra algorithms. We use
+**MaskablePPO** from it.
 
 ### Maskable Proximal Policy Optimization (MaskablePPO)
 
-PPO that takes a boolean **action mask** so illegal Discrete indices cannot be sampled
-and are ignored in the policy loss.
+**PPO** with an **action mask**: illegal choices are blocked so the agent cannot sample
+or learn as if it picked them.
+
+### Gym / Gymnasium
+
+The standard Python API for “environment”: `reset`, `step`, observation/action spaces.
+(**Gymnasium** is the maintained fork of OpenAI Gym.) Our training env speaks this API
+so SB3 can drive it.
 
 ### Vectorized environment (vec-env)
 
-SB3 runs many environment copies in parallel (`SubprocVecEnv`, `DummyVecEnv`) so one
-PPO update sees a bigger batch of steps.
+Run many matches/drills **in parallel** so one training update sees more experience.
+SB3 types include `SubprocVecEnv` (separate processes) and `DummyVecEnv` (same process).
 
 ### VecNormalize
 
-An SB3 **wrapper** around a vec-env that tracks running mean/variance and can rescale:
+An SB3 wrapper that tracks running averages and can rescale numbers:
 
-| Knob | Our setting |
-|------|-------------|
-| **Normalize observations** (`norm_obs`) | **Off** — we keep packed scales / embeddings as designed. |
-| **Normalize rewards** (`norm_reward`) | **On** during **train** — divides rewards by a running std so sparse ±1 / +4.75 signals stay in a calmer range for PPO. |
-| During **eval** | Usually `training=False` so stats freeze and reward norm does not keep adapting. |
+| Setting | What it does here |
+|---------|-------------------|
+| Normalize observations (`norm_obs`) | **Off** (see below). |
+| Normalize rewards (`norm_reward`) | **On** while training — shrinks wild reward magnitudes so updates stay calm. |
+| Eval / not training | Freeze stats; stop adapting the reward scale. |
 
-Stats are saved beside the checkpoint (`*_vecnormalize.pkl`). A trial with scenario
-`norm_reward=False` did not help openings and was reverted — see
-[`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
+**If we turned observation normalize on:** for each observation number, SB3 would keep
+a running mean and standard deviation across training and replace values with roughly
+`(x - mean) / std` (often clipped). That helps when raw inputs are wild continuous
+sensors that drift (classic robotics).
+
+**Why we leave it off:** our observation is mostly **codes and small counts** we chose
+on purpose (enum ordinals, 0/1 flags, roster indexes, steps-to-ball). The **feature
+extractor** then embeddings/scales them deliberately. Auto-normalizing would treat
+“player index 7” like a drifting sensor and slowly recenter it — fighting that design.
+Rewards are the chaotic magnitude; the board encoding is not.
+
+A side file (`*_vecnormalize.pkl`) stores running stats next to the model. We tried
+turning **reward** normalize off for drills; it did not fix stuck openings and was
+reverted ([`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md)).
+
+### Checkpoint / zip
+
+Saved trained weights (SB3 writes a `.zip`). Resume training or export from that file.
+A schema/architecture change usually makes old zips unloadable.
 
 ### Behavioral cloning (BC)
 
-Supervised imitation: fit a policy to match expert actions from a dataset (our
-Lookahead dumps → clone → seed zip) before or instead of RL from rewards.
+Copy an expert: show many “situation → move the expert picked” examples and fit the
+network to imitate them (**supervised learning**). We use Lookahead dumps to build a
+**seed** model, then improve with **reinforcement learning**.
+
+### ONNX
+
+**Open Neural Network Exchange** — a portable file format for trained models so another
+runtime (our Kotlin game server) can run them without Python. Product “computer
+opponent” seats load ONNX.
 
 ---
 
 ## This project
 
-### Menu family (H1–H8, H1e)
+### Harness
 
-Which kind of coach menu is up this step (open regular player action, claim, replace,
-keep/reroll, …). Kotlin stamps it as `menuFamily` (enum type `AiPolicyHead` for now).
-Each family owns a **band** in the gym Discrete.
+The Python training/eval loop that talks to the Kotlin game over HTTP: create a match,
+read a step, pick a move, submit, compute reward, repeat. Not the rules engine itself.
 
-**Why families exist:** the engine never offers “every possible move at once.” A claim
-window is not mixed with open-field Run/Mark/Throw; keep/reroll is not mixed with Ball
-Guard; and so on. We carve the catalog into **menu families** that match those real
-menus, so each band only needs the axes that menu uses (e.g. H1 = actor×dest, H2 =
-challenge type). Without that split you’d pretend any complete move could appear beside
-any other and the Discrete would explode (or you’d fall back to anonymous legal-row
-pads). Families = game structure → smaller, typed move spaces.
+### Kotlin / game server
 
-### Band
+The real Goblins & Gridirons rules and match engine (backend). It is the source of truth
+for what is legal and what the board is. Python does not re-implement eligibility.
 
-Non-overlapping index range inside `Discrete(GYM_CATALOG_N)` for one **menu family**
-(e.g. H1 geometry `[0, 1650)`). Layout: Kotlin `AiPolicyHeadAxes`.
+### Drill / scenario / curriculum
 
-### Complete move
-
-One full legal choice the Discrete indexes (e.g. actor×dest), not a partial factor.
-
-### Catalog
-
-Fixed list of complete-move slots (`GYM_CATALOG_N = 1870`). Live legality = hard mask
-over that list.
-
-### Observation (obs) — harness
-
-Gym `Dict` the net sees (board / hand / train glue). Sliced from Kotlin’s packed
-vector.
-
-### Pack / packed vector
-
-Kotlin’s flat float encoding of game-state observation for HTTP/ONNX. Python **slices**
-it into Dict keys. Field truth = Kotlin DTOs.
-
-### Schema version
-
-Integer versioning pack + gym Dict + action contract together. Bump ⇒ re-clone /
-retrain / re-export.
-
-### Feature extractor
-
-Our `GridironFeaturesExtractor`: per-cell **embeddings** + pitch **CNN** + non-pitch
-MLP path → one float vector that **Stable-Baselines3 (SB3)** feeds the policy/value
-heads.
-
-**Feature dimension (`features_dim`):** SB3’s name for the **length of that vector**
-(how many floats). Ours is **512** (`_PROJECTED_FEATURES`). Not a separate tensor —
-just the width of the extractor output.
-
-### Sidecar
-
-Extra features aligned with moves or rows (e.g. a future catalog×F table). Not the
-action index; not soft-mask (bias-only).
-
-### Hard mask
-
-Boolean length `GYM_CATALOG_N`: illegal catalog cells cannot be sampled.
-
-### Soft-mask
-
-Train-only logit **tilt** toward server-flagged preferred catalog cells. Raises how
-often those cells are tried (**exposure**). Not a reward and not “this action is
-correct.” Strength is a live policy attribute (not packed into the observation Box).
-
-### Pick-one
-
-Kotlin `AiCatalogPickOne`: when several engine rows share one catalog cell, harness
-`legalRows` keep one so the model sees no collision (~2.6% of steps).
-
-### Resolve
-
-Map sampled catalog index → harness row → `legalActionId` for submit.
-
-### Gather
-
-Interim spatial bind: score geometry catalog cells using **CNN** features at the move’s
-destination (and actor) squares. Not join-score; revisit later (Deferred D0b).
-
-### Join-score (retired)
-
-Schema 16–25: action = index into a padded list of anonymous legal rows; policy scored
-each row. Deleted in schema 26. Do not revive.
-
-### Factor MultiDiscrete (retired)
-
-Schema ≤15 (and a bad overnight-26 detour): sample independent axes and assemble a
-move. Illegal combos / fuzz. Replaced by complete-move catalogs.
-
-### Drill / scenario
-
-Scripted `TrainingScenario` episode for curriculum (vs a full random match).
+A **drill** (also **scenario**) is a short, scripted training episode (e.g. “practice
+scoring this touchdown setup”), not a full random match. **Curriculum** = the ordered
+plan of which drills to train, at what difficulty, and when to unlock the next phase.
 
 ### Opening
 
-Graded early decision(s) a drill cares about (often first submit / expected move).
+The early decision(s) a drill grades hardest (often the first important click — e.g.
+which square to run to). We track whether the policy puts high probability on the
+expected opening move.
 
 ### PASS / US / THEM
 
-Curriculum window outcomes / grades in harness rewards — not soft-mask.
+Labels for how a drill window ended from the training coach’s point of view (success /
+failure flavors). Used in rewards and reports — **not** the same as soft-mask.
 
 ### Blind spot
 
-Arena finding: model’s choice loses a fair shared-dice fork vs an advisor
-([`BLINDSPOTS.md`](BLINDSPOTS.md)).
+A measured failure: in a fair comparison, an advisor (e.g. Lookahead) chose differently
+and scored better under the same dice ([`BLINDSPOTS.md`](BLINDSPOTS.md)).
+
+### Menu family (H1–H8, H1e)
+
+Which **kind of coach menu** is open right now — e.g. “pick a normal player action on
+the pitch,” “claim a challenge card,” “keep or reroll this dice,” “place the ball after
+Ball Guard,” and so on. The server sends this as `menuFamily` on each step (the Kotlin
+enum type is still named `AiPolicyHead` for historical reasons).
+
+**Why families exist:** the real game never dumps every possible move into one giant
+list at once. Challenge claiming is a different screen from open-field Run/Mark/Throw;
+dice keep/reroll is different from Ball Guard; and so on. We split the agent’s huge
+list of imaginable moves into **families that match those real menus**. Each family
+only needs the questions that menu asks (e.g. “which player and which square?” vs
+“which challenge type?”).
+
+If we ignored that structure and pretended any move could appear next to any other, the
+list of combinations would explode — or we’d hide behind anonymous “row 17 of this
+step’s legal list” indexes. Families keep the action list **smaller and typed** because
+they follow how the game is actually structured.
+
+### Band
+
+A reserved block of integer indexes inside the big Discrete list, one block per **menu
+family** (e.g. geometry moves occupy indexes `0..1649`). Layout is defined in Kotlin
+`AiPolicyHeadAxes`. When family H2 is live, only the H2 band can be legal.
+
+### Complete move
+
+One **whole** choice the coach could click — e.g. “player 3 runs to square X” — not a
+half-choice like “pick a player” with “pick a square” left for later. Our Discrete
+indexes complete moves.
+
+### Catalog
+
+The fixed master list of complete-move slots the training library always sees
+(`GYM_CATALOG_N = 1870` entries). Most are illegal on any given step; a **hard mask**
+marks which ones are allowed *right now*.
+
+### Observation (obs) — in the harness
+
+The Dict of number-arrays Python builds for the network each step (pitch, benches,
+hand, …). Built by **slicing** the server’s packed vector.
+
+### Pack / packed vector
+
+The server’s compact “everything for this step as one long list of numbers” encoding
+(for speed and a stable contract). Python cuts that list into named pieces (pitch vs
+hand vs …). What each position means is owned by Kotlin data types, not reinvented in
+Python.
+
+**Why people say “floats” when most fields are whole numbers:** the wire type is a
+**float array** (one homogeneous tensor type for HTTP/ONNX/SB3). Almost every slot is
+still an integer meaning — enum ordinal, 0/1 flag, roster index, chebyshev steps to the
+ball, scores — stored as `3.0` instead of `3`. A few are scaled fractions later in the
+**feature extractor** (e.g. move allowance `/10`). So: **integer semantics, float
+storage**, not “the board is full of continuous measurements.”
+
+### Schema version
+
+An integer stamped on the contract: “this packing + this observation layout + this
+action list.” Change the contract → bump the number → old saved models and exports
+must be rebuilt.
+
+### Feature extractor
+
+Our code (`GridironFeaturesExtractor`) that turns the observation Dict into **one**
+float vector the rest of SB3 expects: embeddings per square, pitch **CNN**, other
+non-pitch inputs, then a linear layer.
+
+**Feature dimension (`features_dim`):** how **long** that vector is (ours: **512**
+floats). Just the width of the extractor output — not a second object.
+
+### Sidecar
+
+Optional extra numbers attached beside moves or rows (ideas for later: “does this move
+advance challenge card 2?”). Separate from the action index itself. Soft-mask is
+*not* a sidecar feature — it only tilts sampling.
+
+### Hard mask
+
+For each of the 1870 catalog slots: allowed or not on this step. Illegal slots cannot
+be chosen.
+
+### Soft-mask
+
+During **training only**, gently boost the logits of moves the curriculum marked
+“please look at these” (including some intentional failures). That raises how often
+they get tried (**exposure**). It does **not** mean “this move is correct” or pay
+reward. Eval usually turns the boost off to see unaided skill.
+
+### Pick-one
+
+Sometimes the engine could offer two slightly different moves that share the same
+catalog slot (e.g. with/without a bonus card). For the AI we **collapse** to one row
+on the server (`AiCatalogPickOne`) so the model always sees one id per slot (~2.6% of
+steps hide a twin). Humans can still see the full GUI list.
+
+### Resolve
+
+After the network picks a catalog index: look up that row in the step’s legal list and
+read the real move id to submit to the server.
+
+### Gather
+
+How we score pitch moves today: read the **CNN** feature map at the squares the move
+names (especially the destination, plus the actor), and use that to set that catalog
+slot’s logit. Interim approach; we may replace it later. Not the same as retired
+join-score.
+
+### Join-score (retired)
+
+Old design: treat “row 5 in this step’s padded legal list” as the action, and score
+each anonymous row. Removed in schema 26. Do not bring back.
+
+### Factor MultiDiscrete (retired)
+
+Old design: sample “which player?” and “which square?” and other axes **separately**,
+then glue them into a move. Produced nonsense combinations. Replaced by **complete
+move** catalogs.
+
+### Lookahead
+
+Our strong search-based computer coach used as an expert / advisor (not the neural
+policy). Expert dumps record what Lookahead chose.
 
 ### Markov fact vs derived label (our jargon)
 
 | Term | Meaning |
 |------|---------|
-| **Markov fact** | History or engine state the feedforward net cannot see from the board alone (e.g. turn-action log). Pack it so the observation is enough. |
-| **Derived label** | Precomputed rules answer (`can-solve`, eligibility hints). Prefer learning from board + log + reward until overnight evidence says otherwise. |
+| **Markov fact** | Something that already happened (or exists in the engine) that a feedforward net **cannot see** from the board picture alone — e.g. “we already took two Run actions this turn.” Put it in the observation so the agent is not amnesiac. |
+| **Derived label** | A precomputed “answer key” from the rules (e.g. “this challenge is solvable now”). Convenient, but the agent might learn the same thing from board + history + rewards. We add these only when evidence says learning them from scratch is too hard. |
