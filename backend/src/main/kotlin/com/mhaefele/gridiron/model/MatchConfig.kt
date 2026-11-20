@@ -34,4 +34,10 @@ data class MatchConfig(
             TeamSide.HOME -> homeControlledBy
             TeamSide.AWAY -> awayControlledBy
         }
+
+    fun emergencyReserves(side: TeamSide): Int =
+        when (side) {
+            TeamSide.HOME -> homeEmergencyReserves
+            TeamSide.AWAY -> awayEmergencyReserves
+        }
 }

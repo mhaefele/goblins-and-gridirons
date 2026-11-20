@@ -12,9 +12,9 @@ import org.springframework.stereotype.Component
 /**
  * Flattens [AiNestedObsDto] into the learning float vector (length [AiObsLayout.OBSERVATION_VECTOR_LENGTH]).
  *
- * Concat order matches `ai/gridiron_ai/constants.py` / Python `obs_flat_to_dict` field count:
- * scalars → challenges → deck → hand → heldCheck → cells[0..184]
- * (each: terrain, hasBall, pitchX, pitchY, distToBall, then occupant or SENTINEL block).
+ * Concat order matches `ai/gridiron_ai/model/constants.py` / Python `obs_flat_to_dict`:
+ * scalars → heldBallAtActionWindowOpen → turnActionLog → challenges → deck → hand → heldCheck → cells[0..184]
+ * (each cell: terrain, hasBall, pitchX, pitchY, distToBall, then occupant or SENTINEL block).
  *
  * Menu-summary [com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance] stays on the nested
  * DTO for tests / debug — it is **not** packed (schema 25).
@@ -45,6 +45,18 @@ class AiObsPacker {
         put(AiObsEncoding.run { obs.modGangUp.toObsCode() })
         put(AiObsEncoding.run { obs.modAllInTackleProneAfterBlock.toObsCode() })
         check(i == AiObsLayout.SCALAR_COUNT) { "scalar pack width $i != ${AiObsLayout.SCALAR_COUNT}" }
+        put(AiObsEncoding.run { obs.heldBallAtActionWindowOpen.toObsCode() })
+        check(i == AiObsLayout.SCALAR_COUNT + AiObsLayout.HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT) { "heldBallAtActionWindowOpen pack width $i" }
+        for (slot in obs.turnActionLog) {
+            put(slot.actorIndex)
+            // null verb = non-pitch “other” — still see the actor.
+            put(AiObsEncoding.run { slot.verb.toObsCode() })
+        }
+        repeat(AiObsLayout.TURN_ACTION_LOG_SLOTS - obs.turnActionLog.size) {
+            put(AiObsLayout.SENTINEL)
+            put(AiObsLayout.SENTINEL)
+        }
+        check(i == AiObsLayout.SCALAR_COUNT + AiObsLayout.HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT + AiObsLayout.TURN_ACTION_LOG_PACK) { "turnActionLog pack end $i" }
 
         for (slot in obs.challenges) {
             packChallenge(slot) { put(it) }

@@ -63,6 +63,21 @@ data class AiNestedObsDto(
     /** True between All-In Tackle grant and the free Block completing. */
     val modAllInTackleProneAfterBlock: Boolean,
 
+    /**
+     * Whether **perspective** held a ball when the active PLAYER_ACTION window opened
+     * (Grab It! us/not-us). Derived from [com.mhaefele.gridiron.model.CardState.ballsPossessedAtTurnStart]
+     * when perspective is the active coach; otherwise false (that set only tracks the active team).
+     * Snapshot timing: PLAYER_ACTION / SEED — not [TurnPhase.TURN_START].
+     */
+    val heldBallAtActionWindowOpen: Boolean,
+
+    /**
+     * Ordered pitch actions this coach turn so far (live rows only — **not** null-padded).
+     * Length `0 .. [AiObsLayout.TURN_ACTION_LOG_SLOTS]`; packer pads the wire to fixed width.
+     * Chronological; if over pad, drop newest so early Keep-Running Runs stay visible.
+     */
+    val turnActionLog: List<AiTurnActionLogSlot>,
+
     /** Length [AiObsLayout.ACTIVE_CHALLENGE_SLOTS]. */
     val challenges: List<AiChallengeSlotObs>,
     /** Wire: 0-based [ChallengeClaimCondition] ordinal, or JSON null. */
@@ -89,6 +104,7 @@ data class AiNestedObsDto(
     val cells: List<AiCellObs>,
 ) {
     init {
+        require(turnActionLog.size <= AiObsLayout.TURN_ACTION_LOG_SLOTS) { "turnActionLog size ${turnActionLog.size} > ${AiObsLayout.TURN_ACTION_LOG_SLOTS}" }
         require(challenges.size == AiObsLayout.ACTIVE_CHALLENGE_SLOTS) { "challenges size ${challenges.size} != ${AiObsLayout.ACTIVE_CHALLENGE_SLOTS}" }
         require(ownBonusPlay.size == AiObsLayout.BONUS_HAND_SLOTS) { "ownBonusPlay size ${ownBonusPlay.size} != ${AiObsLayout.BONUS_HAND_SLOTS}" }
         require(cells.size == AiObsLayout.BOARD_SLOT_COUNT) { "cells size ${cells.size} != ${AiObsLayout.BOARD_SLOT_COUNT}" }

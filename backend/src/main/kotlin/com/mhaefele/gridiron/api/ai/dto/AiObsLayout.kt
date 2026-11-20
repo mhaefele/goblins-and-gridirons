@@ -77,8 +77,10 @@ object AiObsLayout {
      * Harness `legalRows` = [LegalAction] + catalogIndex + train stamps; [AiPolicyHead] is a
      * peer of the list on the step. Soft-mask stays on rows (train sampling). ONNX / expert
      * clone need re-export.
+     * v27: ordered turn-action log (6× actorIndex+verb) + heldBallAtActionWindowOpen
+     * (us/not-us from existing Grab It! set) — Markov facts for mid-turn claims.
      */
-    const val SCHEMA_VERSION = 26
+    const val SCHEMA_VERSION = 27
 
     const val PLAY_WIDTH = 11
     const val PLAY_HEIGHT = 15
@@ -107,6 +109,8 @@ object AiObsLayout {
     const val BONUS_PLAY_COUNT = 20
     /** [com.mhaefele.gridiron.shared.AtomicAction.entries] — policy-facing verb on legal rows. */
     val ATOMIC_ACTION_COUNT: Int = com.mhaefele.gridiron.shared.AtomicAction.entries.size
+    /** [com.mhaefele.gridiron.shared.ActionType.entries] — turn-log verb wire ordinals. */
+    val ACTION_TYPE_COUNT: Int = com.mhaefele.gridiron.shared.ActionType.entries.size
     /** Live [BlockDieFace.ordinal]s on held-check obs. */
     val BLOCK_FACE_PACK_SIZE: Int = 5
 
@@ -115,8 +119,14 @@ object AiObsLayout {
      * turn → up to 6 before trim. Pad unused slots with null in obs.
      */
     const val BONUS_HAND_SLOTS = 6
-    /** Match scalars on [AiNestedObsDto] before challenges / deck / hand / heldCheck / cells. */
+    /** Match scalars on [AiNestedObsDto] before held-ball-at-window-open / turn log / challenges / …. */
     const val SCALAR_COUNT = 17
+    /** Us/not-us from [com.mhaefele.gridiron.model.CardState.ballsPossessedAtTurnStart] — see [AiNestedObsDto.heldBallAtActionWindowOpen]. */
+    const val HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT = 1
+    /** Ordered pitch-action pad this coach turn — (actorIndex, verb) per slot. */
+    const val TURN_ACTION_LOG_SLOTS = 6
+    const val TURN_ACTION_LOG_FIELDS = 2
+    const val TURN_ACTION_LOG_PACK = TURN_ACTION_LOG_SLOTS * TURN_ACTION_LOG_FIELDS
     const val DECK_FIELD_COUNT = 3
     /**
      * terrain + hasBall + pitchX + pitchY + distToBall + 10 occupant fields
@@ -140,9 +150,12 @@ object AiObsLayout {
 
     /**
      * Packed learning obs length (declaration-order concat on [AiNestedObsDto]).
-     * Must match `ai/gridiron_ai/constants.py` `OBSERVATION_VECTOR_LENGTH`.
+     * Must match `ai/gridiron_ai/model/constants.py` `OBSERVATION_VECTOR_LENGTH`.
      */
-    const val OBSERVATION_VECTOR_LENGTH = SCALAR_COUNT + ACTIVE_CHALLENGE_SLOTS * 2 + DECK_FIELD_COUNT + BONUS_HAND_SLOTS + HELD_CHECK_FIELD_COUNT + BOARD_SLOT_COUNT * NUMBERS_PER_BOARD_CELL
+    const val OBSERVATION_VECTOR_LENGTH =
+        SCALAR_COUNT + HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT + TURN_ACTION_LOG_PACK +
+            ACTIVE_CHALLENGE_SLOTS * 2 + DECK_FIELD_COUNT + BONUS_HAND_SLOTS + HELD_CHECK_FIELD_COUNT +
+            BOARD_SLOT_COUNT * NUMBERS_PER_BOARD_CELL
 
     // --- move pack (sealed MoveValue): 1..6 fixed; 7 = RandomD6 ---
     const val MOVE_RANDOM_D6 = 7
@@ -232,6 +245,13 @@ object AiObsLayout {
 enum class AiTeamRel {
     US,
     THEM,
+    ;
+
+    fun reverse(): AiTeamRel =
+        when (this) {
+            US   -> THEM
+            THEM -> US
+        }
 }
 
 /**

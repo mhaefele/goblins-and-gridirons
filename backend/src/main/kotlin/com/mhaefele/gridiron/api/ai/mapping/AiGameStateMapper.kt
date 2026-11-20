@@ -12,6 +12,8 @@ import com.mhaefele.gridiron.api.ai.dto.nested.AiChallengeSlotObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiHeldCheckObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedObsDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance
+import com.mhaefele.gridiron.api.ai.dto.nested.AiTurnActionLogSlot
+import com.mhaefele.gridiron.model.TurnAction
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.dto.response.MatchResultKind
 import com.mhaefele.gridiron.game.action.pending.armourcheck.OngoingArmourCheck
@@ -103,6 +105,8 @@ class AiGameStateMapper {
             modHoldTheLine = state.currentTurnState.bonusModifiers.holdTheLine,
             modGangUp = state.currentTurnState.bonusModifiers.gangUp,
             modAllInTackleProneAfterBlock = allInTackleProneAfterBlock(state),
+            heldBallAtActionWindowOpen = heldBallAtActionWindowOpen(state, perspectiveSeat),
+            turnActionLog = toTurnActionLog(state.currentTurnState.actionsThisTurn),
             challenges = toAiChallengeSlots(state.cards),
             deckTopCondition = state.cards.deckTop?.challenge,
             deckSize = state.cards.deck.size,
@@ -111,6 +115,26 @@ class AiGameStateMapper {
             heldCheck = toAiHeldCheckObs(state),
             cells = toAiCells(state.board, perspectiveSeat, state.currentTurnState.turnEndedPlayers, affordances),
         )
+    }
+
+    /**
+     * Us/not-us from existing Grab It! set. That set only tracks the **active** team, so this
+     * is true only when perspective is active and the set is non-empty.
+     */
+    private fun heldBallAtActionWindowOpen(state: MatchState, perspectiveSeat: TeamSide): Boolean =
+        state.currentTurnState.activeCoach == perspectiveSeat && state.cards.ballsPossessedAtTurnStart.isNotEmpty()
+
+    private fun toTurnActionLog(actions: List<TurnAction>): List<AiTurnActionLogSlot> {
+        // Every actionsThisTurn row keeps the actor. Pitch types get ActionType verb; others
+        // get verb=null (“other”). Chronological; if over pad, drop newest. Wire pad = packer.
+        return actions
+            .map { action ->
+                AiTurnActionLogSlot.fromTurnAction(
+                    actorIndex = aiPlayerIndex(action.playerId),
+                    actionType = action.actionType,
+                )
+            }
+            .take(AiObsLayout.TURN_ACTION_LOG_SLOTS)
     }
 
     /** Pitch or dugout index in perspective-relative [AiObsLayout] space for [playerId]. */
@@ -162,28 +186,16 @@ class AiGameStateMapper {
     }
 
     private fun scoresRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeScore.points to state.progress.awayScore.points
-            TeamSide.AWAY -> state.progress.awayScore.points to state.progress.homeScore.points
-        }
+        state.progress.scorePoints(perspective) to state.progress.scorePoints(perspective.opposite())
 
     private fun touchdownsRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeTouchdowns to state.progress.awayTouchdowns
-            TeamSide.AWAY -> state.progress.awayTouchdowns to state.progress.homeTouchdowns
-        }
+        state.progress.touchdowns(perspective) to state.progress.touchdowns(perspective.opposite())
 
     private fun challengeCardsRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeChallengeCards to state.progress.awayChallengeCards
-            TeamSide.AWAY -> state.progress.awayChallengeCards to state.progress.homeChallengeCards
-        }
+        state.progress.challengeCards(perspective) to state.progress.challengeCards(perspective.opposite())
 
     private fun emergencyReservesRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.config.homeEmergencyReserves to state.config.awayEmergencyReserves
-            TeamSide.AWAY -> state.config.awayEmergencyReserves to state.config.homeEmergencyReserves
-        }
+        state.config.emergencyReserves(perspective) to state.config.emergencyReserves(perspective.opposite())
 
     private fun toAiResult(result: MatchResult?, perspective: TeamSide): Pair<MatchResultKind?, AiTeamRel?> =
         when (result) {
@@ -402,9 +414,4 @@ class AiGameStateMapper {
             ArmourStat.NoArmour     -> AiObsLayout.ARMOUR_NONE
         }
 
-    private fun TeamSide.opposite(): TeamSide =
-        when (this) {
-            TeamSide.HOME -> TeamSide.AWAY
-            TeamSide.AWAY -> TeamSide.HOME
-        }
 }

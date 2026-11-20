@@ -68,25 +68,13 @@ data class BlindSpotSeriesReport(
 )
 
 internal fun pointsFor(progress: MatchProgress, side: TeamSide): Int =
-    when (side) {
-        TeamSide.HOME -> progress.homeScore.points
-        TeamSide.AWAY -> progress.awayScore.points
-    }
+    progress.scorePoints(side)
 
 internal fun touchdownsFor(progress: MatchProgress, side: TeamSide): Int =
-    when (side) {
-        TeamSide.HOME -> progress.homeTouchdowns
-        TeamSide.AWAY -> progress.awayTouchdowns
-    }
+    progress.touchdowns(side)
 
 internal fun differential(progress: MatchProgress, side: TeamSide): Int =
-    pointsFor(progress, side) - pointsFor(progress, side.opponent())
-
-internal fun TeamSide.opponent(): TeamSide =
-    when (this) {
-        TeamSide.HOME -> TeamSide.AWAY
-        TeamSide.AWAY -> TeamSide.HOME
-    }
+    progress.scorePoints(side) - progress.scorePoints(side.opposite())
 
 /** Compact action label — prefer id token; claims/replaces use the printed title. */
 internal fun LegalAction.brief(): String =
@@ -124,7 +112,7 @@ internal fun scoringNotes(
     focal: TeamSide,
 ): List<String> {
     val deltaUs = pointsFor(after.progress, focal) - pointsFor(before.progress, focal)
-    val deltaThem = pointsFor(after.progress, focal.opponent()) - pointsFor(before.progress, focal.opponent())
+    val deltaThem = pointsFor(after.progress, focal.opposite()) - pointsFor(before.progress, focal.opposite())
     if (deltaUs == 0 && deltaThem == 0) return emptyList()
 
     val notes = ArrayList<String>(4)
@@ -141,13 +129,13 @@ internal fun scoringNotes(
         note("us", "\"${card.challenge.displayName}\"", card.points)
         remUs -= card.points
     }
-    for (card in newlyClaimedCards(before.cards, after.cards, focal.opponent())) {
+    for (card in newlyClaimedCards(before.cards, after.cards, focal.opposite())) {
         note("them", "\"${card.challenge.displayName}\"", card.points)
         remThem -= card.points
     }
 
     val tdUs = touchdownsFor(after.progress, focal) - touchdownsFor(before.progress, focal)
-    val tdThem = touchdownsFor(after.progress, focal.opponent()) - touchdownsFor(before.progress, focal.opponent())
+    val tdThem = touchdownsFor(after.progress, focal.opposite()) - touchdownsFor(before.progress, focal.opposite())
     if (tdUs > 0) {
         note("us", "Touchdown", 4 * tdUs)
         remUs -= 4 * tdUs

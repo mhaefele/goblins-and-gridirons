@@ -46,6 +46,7 @@ from gridiron_ai.model.constants import (
     HELD_CHECK_FIELD_COUNT,
     MAX_HELD_BLOCK_FACES,
     NUMBERS_PER_BOARD_CELL,
+    OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN,
     OBS_KEY_BENCHES,
     OBS_KEY_CHALLENGES,
     OBS_KEY_DECK,
@@ -53,6 +54,7 @@ from gridiron_ai.model.constants import (
     OBS_KEY_HELD_CHECK,
     OBS_KEY_PITCH,
     OBS_KEY_SCALARS,
+    OBS_KEY_TURN_ACTION_LOG,
     PLAYER_ABILITY_VOCAB,
     PLAYER_INDEX_VOCAB,
     PLAYER_STATUS_VOCAB,
@@ -60,6 +62,8 @@ from gridiron_ai.model.constants import (
     PLAY_WIDTH,
     SCALAR_CH_PHASE,
     SCALAR_COUNT,
+    TURN_ACTION_LOG_SLOTS,
+    ACTION_TYPE_VOCAB,
     TURN_PHASE_VOCAB,
 )
 
@@ -115,13 +119,15 @@ _PROJECTED_FEATURES = 512
 
 
 def _non_pitch_width() -> int:
-    """Benches + turn scalars + challenge slots + deck + hand + held-check."""
+    """Benches + turn scalars + ball-at-start + turn log + challenges + deck + hand + held-check."""
     benches = 2 * BENCH_SLOTS * _OCCUPANT_WIDTH
     scalars = EMBED_DIM + (SCALAR_COUNT - 1)
+    held_ball_at_action_window_open = 1
+    turn_action_log = TURN_ACTION_LOG_SLOTS * (2 * EMBED_DIM)  # actor + verb per slot
     challenges = ACTIVE_CHALLENGE_SLOTS * (EMBED_DIM + 1)
     deck = EMBED_DIM + 2
     hand = BONUS_HAND_SLOTS * EMBED_DIM
-    return benches + scalars + challenges + deck + hand + _HELD_CHECK_WIDTH
+    return benches + scalars + held_ball_at_action_window_open + turn_action_log + challenges + deck + hand + _HELD_CHECK_WIDTH
 
 
 def _concat_width() -> int:
@@ -140,6 +146,7 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
         super().__init__(observation_space, features_dim=features_dim)
         # Learned lookup tables: discrete wire codes → EMBED_DIM floats each.
         self.phase_emb = nn.Embedding(TURN_PHASE_VOCAB, EMBED_DIM)
+        self.turn_log_action_type_emb = nn.Embedding(ACTION_TYPE_VOCAB, EMBED_DIM)
         self.terrain_emb = nn.Embedding(AI_TERRAIN_VOCAB, EMBED_DIM)
         self.player_index_emb = nn.Embedding(PLAYER_INDEX_VOCAB, EMBED_DIM)
         self.team_emb = nn.Embedding(AI_TEAM_REL_VOCAB, EMBED_DIM)
@@ -170,13 +177,22 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
     def forward(self, observations: TensorDict) -> th.Tensor:
         """Encode the Dict obs into SB3's single value-features vector (GAP ‖ non-pitch → 512)."""
         scalars = self._encode_scalars(observations[OBS_KEY_SCALARS].float())
+        held_ball_at_action_window_open = self._encode_held_ball_at_action_window_open(observations[OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN].float())
+        turn_action_log = self._encode_turn_action_log(observations[OBS_KEY_TURN_ACTION_LOG].float())
         challenges = self._encode_challenges(observations[OBS_KEY_CHALLENGES].float())
         deck = self._encode_deck(observations[OBS_KEY_DECK].float())
         hand = self._encode_hand(observations[OBS_KEY_HAND].float())
         held = self._encode_held_check(observations[OBS_KEY_HELD_CHECK].float())
         pitch_gap = self._encode_pitch(observations[OBS_KEY_PITCH].float())
         benches = self._encode_benches(observations[OBS_KEY_BENCHES].float())
-        return self.proj_act(self.proj(th.cat([scalars, challenges, deck, hand, held, pitch_gap, benches], dim=1)))
+        return self.proj_act(
+            self.proj(
+                th.cat(
+                    [scalars, held_ball_at_action_window_open, turn_action_log, challenges, deck, hand, held, pitch_gap, benches],
+                    dim=1,
+                )
+            )
+        )
 
     def consume_pitch_map(self) -> th.Tensor:
         """Return the stashed CNN map ``(N, C, H, W)`` and clear it. Requires a prior ``forward``."""
@@ -200,6 +216,16 @@ class GridironFeaturesExtractor(BaseFeaturesExtractor):
         norms = th.tensor(_SCALAR_NORMS, device=rest.device, dtype=rest.dtype)
         rest = (rest / norms).clamp(0.0, 1.0)
         return th.cat([phase, rest], dim=1)
+
+    def _encode_held_ball_at_action_window_open(self, ball: th.Tensor) -> th.Tensor:
+        """Us/not-us 0/1 from Grab It! set (PLAYER_ACTION/SEED). Shape ``(batch, 1)``."""
+        return ball[:, 0:1].clamp(0.0, 1.0)
+
+    def _encode_turn_action_log(self, log: th.Tensor) -> th.Tensor:
+        """Embed ordered turn log slots. Shape ``(batch, 6, 2)`` → flatten actor+verb embs."""
+        actors = self.player_index_emb(self._roster_index(log[:, :, 0]))
+        verbs = self.turn_log_action_type_emb(self._enum_index(log[:, :, 1], ACTION_TYPE_VOCAB))
+        return th.cat([actors, verbs], dim=-1).flatten(1)
 
     def _encode_challenges(self, challenges: th.Tensor) -> th.Tensor:
         """Encode the three active challenge slots: condition emb + scaled points.

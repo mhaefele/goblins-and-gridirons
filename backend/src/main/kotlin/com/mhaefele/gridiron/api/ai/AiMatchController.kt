@@ -179,16 +179,10 @@ internal fun scoringDelta(before: MatchProgress, after: MatchProgress, seat: Tea
 }
 
 private fun touchdownsRelative(progress: MatchProgress, perspective: TeamSide): Pair<Int, Int> =
-    when (perspective) {
-        TeamSide.HOME -> progress.homeTouchdowns to progress.awayTouchdowns
-        TeamSide.AWAY -> progress.awayTouchdowns to progress.homeTouchdowns
-    }
+    progress.touchdowns(perspective) to progress.touchdowns(perspective.opposite())
 
 private fun challengeCardsRelative(progress: MatchProgress, perspective: TeamSide): Pair<Int, Int> =
-    when (perspective) {
-        TeamSide.HOME -> progress.homeChallengeCards to progress.awayChallengeCards
-        TeamSide.AWAY -> progress.awayChallengeCards to progress.homeChallengeCards
-    }
+    progress.challengeCards(perspective) to progress.challengeCards(perspective.opposite())
 
 /** Match over or scenario coach-window over. */
 private fun MatchState.harnessEpisodeOver(): Boolean =

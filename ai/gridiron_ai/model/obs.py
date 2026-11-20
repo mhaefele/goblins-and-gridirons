@@ -12,6 +12,7 @@ from gymnasium import spaces
 
 from gridiron_ai.model.constants import (
     ACTIVE_CHALLENGE_SLOTS,
+    HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT,
     BENCH_SLOTS,
     BONUS_HAND_SLOTS,
     BOARD_SLOT_COUNT,
@@ -21,6 +22,7 @@ from gridiron_ai.model.constants import (
     MISSING_OPTIONAL_FIELD,
     NUMBERS_PER_BOARD_CELL,
     OBSERVATION_VECTOR_LENGTH,
+    OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN,
     OBS_KEY_BENCHES,
     OBS_KEY_CHALLENGES,
     OBS_KEY_DECK,
@@ -33,10 +35,14 @@ from gridiron_ai.model.constants import (
     OBS_KEY_PITCH,
     OBS_KEY_SCALARS,
     OBS_KEY_SOFT_MASK_LEGAL,
+    OBS_KEY_TURN_ACTION_LOG,
     PITCH_SQUARE_COUNT,
     PLAY_HEIGHT,
     PLAY_WIDTH,
     SCALAR_COUNT,
+    TURN_ACTION_LOG_FIELDS,
+    TURN_ACTION_LOG_PACK,
+    TURN_ACTION_LOG_SLOTS,
 )
 from gridiron_ai.model.heads import GYM_CATALOG_N
 
@@ -57,6 +63,15 @@ def dict_observation_space() -> spaces.Dict:
     return spaces.Dict(
         {
             OBS_KEY_SCALARS: spaces.Box(low=cell_low, high=1.0e6, shape=(SCALAR_COUNT,), dtype=np.float32),
+            OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN: spaces.Box(
+                low=cell_low, high=1.0e6, shape=(HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT,), dtype=np.float32
+            ),
+            OBS_KEY_TURN_ACTION_LOG: spaces.Box(
+                low=cell_low,
+                high=1.0e6,
+                shape=(TURN_ACTION_LOG_SLOTS, TURN_ACTION_LOG_FIELDS),
+                dtype=np.float32,
+            ),
             OBS_KEY_CHALLENGES: spaces.Box(
                 low=0.0, high=1.0e6, shape=(ACTIVE_CHALLENGE_SLOTS, 2), dtype=np.float32
             ),
@@ -126,6 +141,8 @@ def obs_flat_to_dict(obs_flat: np.ndarray | list[float]) -> dict[str, np.ndarray
         return chunk
 
     scalars = take(SCALAR_COUNT)
+    held_ball_at_action_window_open = take(HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT)
+    turn_action_log = take(TURN_ACTION_LOG_PACK).reshape(TURN_ACTION_LOG_SLOTS, TURN_ACTION_LOG_FIELDS)
     challenges = take(ACTIVE_CHALLENGE_SLOTS * 2).reshape(ACTIVE_CHALLENGE_SLOTS, 2)
     deck = take(DECK_FIELD_COUNT)
     hand = take(BONUS_HAND_SLOTS)
@@ -143,6 +160,8 @@ def obs_flat_to_dict(obs_flat: np.ndarray | list[float]) -> dict[str, np.ndarray
 
     packed = {
         OBS_KEY_SCALARS: np.asarray(scalars, dtype=np.float32),
+        OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN: np.asarray(held_ball_at_action_window_open, dtype=np.float32),
+        OBS_KEY_TURN_ACTION_LOG: np.asarray(turn_action_log, dtype=np.float32),
         OBS_KEY_CHALLENGES: np.asarray(challenges, dtype=np.float32),
         OBS_KEY_DECK: np.asarray(deck, dtype=np.float32),
         OBS_KEY_HAND: np.asarray(hand, dtype=np.float32),
@@ -163,6 +182,8 @@ def _check_packed_field_count(packed: dict[str, np.ndarray]) -> None:
     """Same numbers as the DTO concat checksum — split, not a second layout."""
     n = (
         packed[OBS_KEY_SCALARS].size
+        + packed[OBS_KEY_HELD_BALL_AT_ACTION_WINDOW_OPEN].size
+        + packed[OBS_KEY_TURN_ACTION_LOG].size
         + packed[OBS_KEY_CHALLENGES].size
         + packed[OBS_KEY_DECK].size
         + packed[OBS_KEY_HAND].size

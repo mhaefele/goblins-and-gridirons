@@ -395,7 +395,14 @@ class MatchMutator(
 
     // --- Challenge cards (D1) ----------------------------------------------------------------
 
-    fun snapshotBallsPossessedAtTurnStart(team: TeamSide) { cards = cards.copy(ballsPossessedAtTurnStart = possessionByTeam(board.board)[team].orEmpty()) }
+    /**
+     * Grab It! snapshot for the upcoming PLAYER_ACTION window.
+     * Called from [com.mhaefele.gridiron.game.cards.ChallengeTurnSteps.openActionWindow] at
+     * PLAYER_ACTION / SEED — **after** TURN_START and PRE_TURN, not at phase TURN_START.
+     */
+    fun snapshotBallsPossessedAtTurnStart(team: TeamSide) {
+        cards = cards.copy(ballsPossessedAtTurnStart = possessionByTeam(board.board)[team].orEmpty())
+    }
 
     /** Fill empty active slots from the deck top (Pre-Turn Refresh). */
     fun refreshChallengeTableau() {
@@ -482,7 +489,9 @@ class MatchMutator(
         return discarded
     }
 
-    fun resetClaimsThisTurn() { cards = cards.copy(claimsThisTurn = 0, ballsPossessedAtTurnStart = emptySet()) }
+    fun resetClaimsThisTurn() {
+        cards = cards.copy(claimsThisTurn = 0, ballsPossessedAtTurnStart = emptySet())
+    }
 
     /**
      * Play the first hand card matching [bonus] for [team]. Coaches choose a bonus type;

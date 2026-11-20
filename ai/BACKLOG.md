@@ -389,6 +389,8 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Suggested fixes** | Light shaping on `claimsThisTurn` / sweep; one scenario that grades a three-claim turn; track sweeps in eval metrics. |
 | **Acceptance** | Non-zero Clean Sweep rate improvement vs prior checkpoint on eval + fewer `missed-clean-sweep` tags. |
 
+- [ ] **Suffix curriculum by difficulty** — for multi-claim / multi-event claim drills (Clean Sweep, Keep Running, …), work backwards: d0 starts with only the last claimable move left; d1 with two moves left on the path; higher diffs lengthen the prefix (Lookahead/scripted play-out, then hand seat to learner). Today `difficulty` is mostly board scatter — this would be a second axis. Same idea can apply under [AI2.17b](#ai217b--missed-challenge-claims) for long claim lines.
+
 #### AI2.17d — Defense leaks (TD + claims)
 
 | Field | Detail |

@@ -1,4 +1,4 @@
-"""Goblins & Gridirons AI training harness (schema 26 — catalog Discrete + gather).
+"""Goblins & Gridirons AI training harness (schema 27 — catalog Discrete + turn log).
 
 Thin Gymnasium / Stable-Baselines3 glue over the Kotlin `/api/ai/...` contract.
 

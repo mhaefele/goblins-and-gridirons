@@ -106,7 +106,7 @@ class TurnForkPlayer(
         val after = search.apply(before, action)
         val notes = possessionNotes(before, after, focal) + scoringNotes(before, after, focal)
         val deltaUs = pointsFor(after.progress, focal) - pointsFor(before.progress, focal)
-        val deltaThem = pointsFor(after.progress, focal.opponent()) - pointsFor(before.progress, focal.opponent())
+        val deltaThem = pointsFor(after.progress, focal.opposite()) - pointsFor(before.progress, focal.opposite())
         return Applied(
             ScoredStep(action = action, deltaUs = deltaUs, deltaThem = deltaThem, notes = notes),
             after,

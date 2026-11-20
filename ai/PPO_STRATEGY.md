@@ -124,7 +124,7 @@ POLICY:
 - Per-cell emb → `_OCCUPANT_WIDTH` (**64**) → Conv2d `64→64→128` → map
   **(N, 128, 15, 11)**.
 - **Value / features:** GAP map → 128 ‖ non-pitch → Linear → **512**.
-- Wire / pack: `gridiron_ai/model/constants.py` (`CELL_CH_*`; packed obs length **2812**).
+- Wire / pack: `gridiron_ai/model/constants.py` (`CELL_CH_*`; packed obs length **2825**, schema **27**).
 
 #### Per-cell / bench channels (15)
 
@@ -275,8 +275,9 @@ Schema 26 **invalidates** join-score zips.
 ## Next model upgrades
 
 Candidates for a **schema bump + re-clone / overnight** after the catalog Discrete is
-stable. Numbers assume current packed obs length **2812**, gym action **1870**, H1 band
-**1650**. “Δ pack” = added floats on the wire/obs vector unless noted as Discrete width.
+stable. Numbers assume packed obs length **2825** (schema **27**), gym action **1870**,
+H1 band **1650**. “Δ pack” = added floats on the wire/obs vector unless noted as Discrete
+width.
 
 ### No longer applicable (do not reopen as written)
 
@@ -308,17 +309,17 @@ shows up in eval.
 
 ### B. Fixed catalog-aligned sidecar (`GYM_CATALOG_N × F`)
 
-**Today:** packed obs **2812**; gym Discrete **1870**; no per-move feature table (only
+**Today:** packed obs **2825**; gym Discrete **1870**; no per-move feature table (only
 soft-mask int8×1870 + gather pads as train glue).
 
 Not a dynamic `legalRows` pad — one row of features **per catalog cell**, sparse
 (only legal cells filled; rest SENTINEL/0). Shape fixed for SB3. Discrete width stays
 **1870**.
 
-| F (example) | Columns | Δ pack | Pack after (2812+Δ) |
+| F (example) | Columns | Δ pack | Pack after (2825+Δ) |
 |------------:|---------|-------:|--------------------:|
 | 2–3 | H3 “discards claimable/sweep keepable”; optional has_required_bonus / throw% | **+3 740…5 610** | **~6.5–8.4k** |
-| 4+ | + atom/bonus identity under pick-one, block dice, … | **+7 480+** | **10 292+** |
+| 4+ | + atom/bonus identity under pick-one, block dice, … | **+7 480+** | **10 305+** |
 
 **Deprioritize:** per-move TD / pickup bits — board drills already read `hasBall` /
 endzone / dest well enough; don’t spend sidecar width there first.
@@ -330,21 +331,32 @@ channel (never a feature).
 
 ### C. Actor (roster) table — peel player channels off every square
 
-**Today (schema 26 pack):**
+**Today (schema 27 pack):**
 
 | Piece | Size |
 |-------|-----:|
-| Packed obs total | **2812** |
+| Packed obs total | **2825** |
 | Board slots | **185** (165 pitch + 2×10 bench) |
 | Channels / slot | **15** (5 square + 10 player) |
 | Board pack `185×15` | **2775** |
-| Of that: player channels `10×185` | **1850** |
-| Of that: square-only `5×185` | **925** |
-| Non-board (scalars+challenges+deck+hand+held) | **37** |
-| Player history on board | `turnEnded` 0/1 only |
+| Non-board | **50** (17 scalars + heldBallAtActionWindowOpen **1** + turn log **12** + challenges/deck/hand/held **20**) |
+| Player history | ordered turn log + cell `turnEnded` |
 
-Player facts (index…canTT) are duplicated on whichever square the body occupies —
-awkward for “actions this player already took this round.”
+**Shipped — turn log + held ball at PLAYER_ACTION/SEED (schema 27):**
+
+| Field | Pack | Shape |
+|-------|-----:|-------|
+| `heldBallAtActionWindowOpen` | **+1** | us/not-us 0/1 from existing Grab It! set |
+| `turnActionLog` | **+12** | 6 slots × `(actorIndex, verb)`; unused = SENTINEL |
+
+**Verb vocabulary** — real `ActionType` ordinal when pitch (Run…Reserves); **null verb**
+(= wire SENTINEL) for everything else. Every `actionsThisTurn` row still keeps the
+**actor** — do not drop “other” rows. Emb vocab = full `ActionType` size + pad (**34**).
+
+Honest owner: `TurnState.actionsThisTurn` / `CardState.ballsPossessedAtTurnStart` (active team only).
+Chronological; if over pad, drop newest.
+
+**Still open — roster peel** (optional later):
 
 **Locks (do not peel these away):**
 
@@ -353,50 +365,13 @@ awkward for “actions this player already took this round.”
 - **Roster always carries a coord dupe** (pitch x/y or linear, + bench sentinel) so
   actor→square is a table lookup, not a board scan. Square still has its own pitchX/Y.
 
-| Change | Δ pack | Pack after | Notes |
-|--------|-------:|-----------:|-------|
-| Add roster `2×10×P` — P=10 = 8 stats + **coord dupe** | **+200** | **3012** | Stats+where once per player |
-| Thin square: keep **playerIndex** (+ teamRel/status); drop stats/`turnEnded` onto roster | **−1110…** | see below | Never drop playerIndex |
-| **Turn action log** (preferred history — see below) | **+12…70** | — | Who did what this turn |
-| Thin keep-3 + roster P=10 + ordered log (6×2) | **~−898** | **~1914** | Reco-shaped C |
+| Change | Δ pack | Notes |
+|--------|-------:|-------|
+| Add roster `2×10×P` — P=10 = 8 stats + **coord dupe** | **+200** | Stats+where once per player |
+| Thin square: keep **playerIndex** (+ teamRel/status); drop stats/`turnEnded` onto roster | **−1110…** | Never drop playerIndex |
 
 **Do not:** strip all player channels off the square (anonymous occupancy). Feat trunk:
 roster MLP ‖ pitch CNN (id-bearing cells). **Action width stays 1870.**
-
-#### Turn log: actions × player (not move flags)
-
-Prefer a **turn action log** over “this Run completes claim X” sidecar bits — same
-honest owner as `TurnState.actionsThisTurn` / claim aggregates (`ClaimEligibility`).
-
-**Verb vocabulary (claim-interesting + Other)** — do **not** mirror full `AtomicAction`(18).
-Claim code cares about Run / Mark / Sidestep / Throw(+TT) / Block(+Foul) / Reserves:
-
-| Class | Merges | Why keep distinct |
-|-------|--------|-------------------|
-| Run | — | Keep Running!, Fan Out, Huddle, … |
-| Mark | — | Lock Them Down, Huddle |
-| Sidestep | — | Fan Out / Huddle — **don’t** fold into Other |
-| Throw | Throw + ThrowTeammate | Connect / Thread / Push Forward |
-| Block | Block + Foul | Drop Them / Send Off / Strip |
-| Reserves | — | Grab It / Play to the Stands paths |
-| Other | StandUp, Decline, … | Bucket |
-
-= **7** classes (+ SENTINEL = none).
-
-**Min space options** (own coach turn; add ×2 only if we need their log for deny):
-
-| Encoding | Pack Δ | Faithful for |
-|----------|-------:|--------------|
-| **Ordered log pad (reco min)** — ≤6 slots × `(actorIndex 1..10, verbClass 0..6)`; unused = SENTINEL | **+12** | Keep Running count, All Hands diversity, Star Turn per-player set, order |
-| Multi-hot `10 players × 7` bits (us) | **+70** | Per-player “has Run/Mark/…”; **loses** Run *count* unless +1 scalar |
-| Multi-hot + `runActionCount` scalar | **+71** | Fixes Keep Running; still loses order (rarely needed) |
-| Full `AtomicAction` multi-hot `10×18` | **+180** | Overkill — Decline/DoOver noise |
-
-Budgeted player actions per turn are ≤3 (+ a few free grants) → **6 slots is plenty**.
-Engine already has the list; pack is a thin projection.
-
-**Drop** coarse `turnEnded` / 4 boolean history bits if the log is present — spent players
-are those with log rows (plus tackle-ended can be Other or a single ended bit on roster).
 
 ### D. Challenge-card performance (what’s missing)
 
@@ -468,20 +443,18 @@ obs until overnight evidence says rules-learning is the bottleneck (AI2.8 spirit
 
 | Signal | Kind | Phase |
 |--------|------|------:|
-| Ordered turn log (+12) | **Markov** — Runs/Marks left the pitch; not inferable from squares alone | **1** |
-| Keep squares as-is | — | **1** |
+| Ordered turn log (+12) + heldBallAtActionWindowOpen (+1, at PLAYER_ACTION/SEED) | **Markov** | **Shipped (27)** |
+| Keep squares as-is | — | **Shipped** |
 | Card 3× progress / can-solve | **Derived** — precomputes what log+board+type imply | **2** if still blind |
 | Roster×3 / H1 claim sidecar | **Derived** hints | **2+** |
 | H3 discard-keepable | Light derived | **2** if replace blind |
 
-**Phase 1 — only the amnesia fix:** turn log (7-class verb + Other, pad 6) — **+12**.
-Card titles/points stay as today. No peel, no can-solve, no square×3, no TD/pickup
-sidecar, no atom widen.
+**Phase 1 — shipped:** turn log (`ActionType` pitch rows, pad 6) + us/not-us
+`heldBallAtActionWindowOpen` from Grab It! set (PLAYER_ACTION/SEED, not TurnPhase.TURN_START) — **+13**.
+Re-clone / re-export ONNX required.
 
 **Phase 2 — only if claim bar still fails with a readable log:** add card progress
 and/or can-solve (+9…), then roster×3 / thin H1 sidecar only if joint choice is mush.
-
-Expected schema: **27** (phase 1 = log). Invalidates zips / expert npz / ONNX.
 
 ---
 

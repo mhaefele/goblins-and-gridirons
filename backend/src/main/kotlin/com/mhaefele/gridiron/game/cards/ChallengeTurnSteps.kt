@@ -87,6 +87,15 @@ object ChallengeTurnSteps {
         session.resetClaimsThisTurn()
     }
 
+    /**
+     * Opens the coach's **PLAYER_ACTION** claim/action window (TurnEngine PLAYER_ACTION / SEED).
+     *
+     * This is **not** [com.mhaefele.gridiron.shared.TurnPhase.TURN_START]. By the time we get
+     * here, Gang Up and all of Pre-Turn (challenge replace, new ball, free abilities, Hold the
+     * Line, …) have already finished — the ball on the pitch may already differ from “clock
+     * turned over.” Snapshot [CardState.ballsPossessedAtTurnStart] **now** for Grab It!
+     * (AI us/not-us bit is derived from that set — no parallel CardState field).
+     */
     fun openActionWindow(session: MatchMutator) {
         session.snapshotBallsPossessedAtTurnStart(session.activeCoach)
     }
