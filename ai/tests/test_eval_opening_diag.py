@@ -202,6 +202,26 @@ def test_format_decision_step_bits_multi_replaces_legacy() -> None:
                 "opening_expected_n_preferred_mean": 1.0,
                 "opening_expected_logit_gap_mean": 1.0,
             },
+            {
+                "index": 2,
+                "kind": "block",
+                "opening_expected_p_best_mean": 0.05,
+                "opening_chosen_p_mean": 0.2,
+                "opening_expected_rank_best_mean": 8.0,
+                "opening_expected_legal_count_mean": 180.0,
+                "opening_expected_n_preferred_mean": 2.0,
+                "opening_expected_logit_gap_mean": 0.5,
+            },
+            {
+                "index": 3,
+                "kind": "reserves",
+                "opening_expected_p_best_mean": 0.01,
+                "opening_chosen_p_mean": 0.3,
+                "opening_expected_rank_best_mean": 20.0,
+                "opening_expected_legal_count_mean": 50.0,
+                "opening_expected_n_preferred_mean": 1.0,
+                "opening_expected_logit_gap_mean": 2.0,
+            },
         ],
         # Legacy first-actor fields — ignored when multi-step strip wins.
         "opening_expected_p_best_mean": 0.02,
@@ -209,10 +229,14 @@ def test_format_decision_step_bits_multi_replaces_legacy() -> None:
         "opening_expected_rank_best_mean": 10.0,
     }
     multi = format_opening_score_bits(stats)
-    assert multi.startswith(" s0=replaceChallenge expected:")
-    assert "; s1=run expected:" in multi
-    assert "first_p=0.900" in multi
+    # Lesson slice: first non-replace (+ one follow-up); drop replace and the long tail.
+    assert multi.startswith(" s1=run expected:")
+    assert "; s2=block expected:" in multi
+    assert "replaceChallenge" not in multi
+    assert "reserves" not in multi
     assert "first_p=0.100" in multi
+    assert "first_p=0.200" in multi
+    assert "first_p=0.900" not in multi
 
 
 def test_format_opening_score_bits_and_episodes_raw_fallback() -> None:

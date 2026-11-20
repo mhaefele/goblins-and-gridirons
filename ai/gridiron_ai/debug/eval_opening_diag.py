@@ -551,15 +551,54 @@ def _format_one_step_score_bits(
     return " ".join(bits)
 
 
+def _decision_steps_for_strip(steps: list[Any]) -> list[dict[str, Any]]:
+    """Pick the lesson decision (+ optional follow-up), not the full s0…sN chain.
+
+    Claim drills often open on replaceChallenge then a long RPA sequence. Prefer the first
+    non-replace step that has expected-row scores; include at most one following step.
+    If every step is replace (or none have expected), fall back to the first two steps.
+    """
+    parsed: list[dict[str, Any]] = []
+    for step in steps:
+        if isinstance(step, dict) and step.get("index") is not None:
+            parsed.append(step)
+    if len(parsed) < 2:
+        return parsed
+
+    def _has_expected(step: dict[str, Any]) -> bool:
+        return any(
+            step.get(key) is not None
+            for key in (
+                "opening_expected_p_best_mean",
+                "opening_expected_rank_best_mean",
+                "opening_expected_n_preferred_mean",
+            )
+        )
+
+    non_replace = [
+        step
+        for step in parsed
+        if str(step.get("kind") or "").lower() not in {"replacechallenge", "replace_challenge"}
+    ]
+    focus_pool = non_replace or parsed
+    focus = next((step for step in focus_pool if _has_expected(step)), focus_pool[0])
+    focus_index = parsed.index(focus)
+    chosen = [focus]
+    if focus_index + 1 < len(parsed):
+        chosen.append(parsed[focus_index + 1])
+    return chosen
+
+
 def format_decision_step_bits(
     stats: dict[str, Any],
     *,
     prior: dict[str, Any] | None = None,
 ) -> str:
-    """Multi-step strip `` s0=replaceChallenge expected: …; s1=run …`` when ≥2 steps.
+    """Multi-step strip `` s1=run expected: …; s2=…`` when ≥2 steps (lesson slice only).
 
     Single-step (or absent) returns empty — callers keep the legacy opening strip.
     Prior is matched by ``index`` when present (latest-only when no prior step).
+    Prints the important non-replace decision plus at most one follow-up — not s0…s6.
     """
     steps = stats.get("decision_steps")
     if not isinstance(steps, list) or len(steps) < 2:
@@ -575,9 +614,7 @@ def format_decision_step_bits(
                     except (TypeError, ValueError):
                         continue
     parts: list[str] = []
-    for step in steps:
-        if not isinstance(step, dict):
-            continue
+    for step in _decision_steps_for_strip(steps):
         try:
             index = int(step["index"])
         except (KeyError, TypeError, ValueError):
