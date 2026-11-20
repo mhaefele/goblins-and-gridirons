@@ -71,6 +71,11 @@ data class MatchProgress(
             TeamSide.HOME -> homeChallengeCards
             TeamSide.AWAY -> awayChallengeCards
         }
+
+    companion object {
+        fun touchdownScored(before: MatchProgress, after: MatchProgress, side: TeamSide): Boolean =
+            after.touchdowns(side) > before.touchdowns(side)
+    }
 }
 
 fun MatchProgress.addTouchdown(team: TeamSide): MatchProgress =

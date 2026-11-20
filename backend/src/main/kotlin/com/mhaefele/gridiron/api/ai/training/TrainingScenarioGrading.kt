@@ -1,38 +1,69 @@
 package com.mhaefele.gridiron.api.ai.training
 
+import com.mhaefele.gridiron.api.dto.response.LegalAction
+import com.mhaefele.gridiron.model.MatchProgress
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.shared.TeamSide
 
-/** Score and distracted-grade helpers for training scenario episodes. */
+/**
+ * Submit-time curriculum grades for training episodes.
+ *
+ * Owns: [finalDrillStatus] (isPass / TD policy / lesson-path PASS) and opening-turn score
+ * stamp → wrong-lesson [TrainingDrillStatus.DISTRACTED].
+ *
+ * Play-end clocks and [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome] stay in
+ * [TrainingEpisodeEnd].
+ */
 internal object TrainingScenarioGrading {
-    fun afterDrillStatusUpdate(
+    /**
+     * Final sticky grade for one opening-turn submit, or null when this submit does not finalize.
+     * [pathPassing] is [TrainingScenarios.isPassingScenarioMove] for [before] + [action].
+     */
+    fun finalDrillStatus(
         script: AbstractTrainingScenario,
+        before: MatchState,
         after: MatchState,
-        episode: TrainingEpisodeConfig,
-    ): TrainingEpisodeConfig {
+        action: LegalAction,
+        pathPassing: Boolean,
+    ): TrainingDrillStatus? {
+        if (script.isPass(before, after, action)) return TrainingDrillStatus.PASS
+        else {
+            val trainerSide = requireNotNull(before.trainingEpisode) { "finalDrillStatus requires trainingEpisode" }.trainerSide
+            if (MatchProgress.touchdownScored(before.progress, after.progress, trainerSide)) {
+                return when (script.touchdownPassPolicy) {
+                    TouchdownPassPolicy.ANY      -> TrainingDrillStatus.PASS
+                    TouchdownPassPolicy.RUN_ONLY -> if (action is LegalAction.Run) TrainingDrillStatus.PASS else TrainingDrillStatus.DISTRACTED
+                    TouchdownPassPolicy.NEVER    -> null
+                }
+            } else if (script.passOnLessonPathSubmit && pathPassing) {
+                return TrainingDrillStatus.PASS
+            } else {
+                return null
+            }
+        }
+    }
+
+    fun afterDrillStatusUpdate(script: AbstractTrainingScenario, after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
         val withEndScore = recordOpeningTurnEndScore(after, episode)
         return maybeGradeDistracted(script, after, withEndScore)
     }
 
     private fun recordOpeningTurnEndScore(after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
         if (episode.openingTurnEndScoreUs != null) return episode
-        if (after.progress.turnNumber <= episode.openingTurnNumber) return episode
-        return episode.copy(openingTurnEndScoreUs = trainerScore(after, episode))
+        else if (after.progress.turnNumber <= episode.openingTurnNumber) return episode
+        else return episode.copy(openingTurnEndScoreUs = trainerScore(after, episode))
     }
 
     private fun maybeGradeDistracted(script: AbstractTrainingScenario, state: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
-        if (episode.drillStatus != TrainingDrillStatus.STILL_IN_PROGRESS) return episode
-        if (!openingTurnScoreGainMeetsExpected(script, episode, state)) return episode
-        return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
+        // Wrong-lesson score draw — only while still live (incl. PATH_DRIED / OFF_PATH).
+        if (!episode.drillStatus.isInProgress) return episode
+        else if (!openingTurnScoreGainMeetsExpected(script, episode, state)) return episode
+        else return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
     }
 
-    private fun openingTurnScoreGainMeetsExpected(
-        script: AbstractTrainingScenario,
-        episode: TrainingEpisodeConfig,
-        state: MatchState,
-    ): Boolean {
+    private fun openingTurnScoreGainMeetsExpected(script: AbstractTrainingScenario, episode: TrainingEpisodeConfig, state: MatchState): Boolean {
         val end = episode.openingTurnEndScoreUs ?: return false
         val expected = script.expectedOpeningTurnPoints(state) ?: return false
         return end - episode.openingTurnStartScoreUs >= expected

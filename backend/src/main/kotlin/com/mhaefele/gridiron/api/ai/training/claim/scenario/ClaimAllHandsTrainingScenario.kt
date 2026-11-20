@@ -45,18 +45,18 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         require(actors.size >= 3) { "${scenario.name}: Run/Mark/Block must come from three different players, had $actors" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isFreshTeamAction(action, state, trainerSide, typesDone = emptySet(), playersDone = emptySet())
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val log = state.currentTurnState.actionsThisTurn
-        return isFreshTeamAction(
-            action,
-            state,
-            trainerSide,
-            typesDone = log.map { it.actionType }.toSet(),
-            playersDone = log.map { it.playerId }.toSet(),
-        )
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        if (isOpeningMove) return isFreshTeamAction(action, state, trainerSide, typesDone = emptySet(), playersDone = emptySet())
+        else {
+            val log = state.currentTurnState.actionsThisTurn
+            return isFreshTeamAction(
+                action,
+                state,
+                trainerSide,
+                typesDone = log.map { it.actionType }.toSet(),
+                playersDone = log.map { it.playerId }.toSet(),
+            )
+        }
     }
 
     /** Any unused basic player action from a player who has not acted yet — order does not matter for the claim. */
@@ -68,8 +68,8 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         playersDone: Set<PlayerId>,
     ): Boolean {
         if (action !is LegalAction.BasicPlayerAction) return false
-        if (state.board.players[action.playerId]?.team != trainerSide) return false
-        if (action.playerId in playersDone) return false
-        return action.actionType !in typesDone
+        else if (state.board.players[action.playerId]?.team != trainerSide) return false
+        else if (action.playerId in playersDone) return false
+        else return action.actionType !in typesDone
     }
 }

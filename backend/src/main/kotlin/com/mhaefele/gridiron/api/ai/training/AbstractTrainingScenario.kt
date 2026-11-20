@@ -4,7 +4,6 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.neighbors
 import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.board.Board
@@ -12,7 +11,6 @@ import com.mhaefele.gridiron.model.board.BoardSquare
 import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.catalog.TeamCard
 import com.mhaefele.gridiron.shared.Coordinate
-import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.TeamSide
 
 /** Board setup and post-crank validation for one [TrainingScenarioEnum] curriculum episode. */
@@ -58,25 +56,46 @@ abstract class AbstractTrainingScenario {
     open val trainerTeamFilter: (TeamCard) -> Boolean = { true }
 
     /**
-     * Optional budgeted action to play after the first crank so the episode opens mid-check
-     * (OS / EP / Do-Over / Enforcer). [AbstractHeldCheckTrainingScenario] overrides with a
-     * non-null action; default none — episode opens on the first player pick.
+     * After the first crank, [TrainingScenarios] keeps calling this and playing the returned
+     * legal until null (stop). Held-check drills return the Block/Throw once, then null once
+     * the held window is open. Default none — episode opens on the first player pick.
      */
-    open fun actionToPrime(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction? = null
+    open fun pickPlacementAdvanceMove(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction? = null
 
     /**
      * When non-null, [TrainingScenarios] binds a fresh [ScriptedDiceRoller] on [DiceRollerContext]
-     * while cranking and priming so held-check windows open reliably (production + export).
+     * while cranking and advancing so held-check windows open reliably (production + export).
      */
     open fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? = null
 
     abstract fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int)
 
     /**
-     * Budgeted player actions the lookahead solve test allows before [TrainingDrillStatus.PASS].
-     * Override on multi-action drills.
+     * Lesson-path length / lookahead solve budget before [TrainingDrillStatus.PASS]
+     * (Keep Running = 3, Marked Run = 2, one-shots = 1). Not the coach-turn episode window —
+     * that is [scenarioCoachTurnWindow].
      */
     open val expectedBudgetedActions: Int = 1
+
+    /**
+     * When false, exposure-only board: no lesson path (`passingLegal` stays empty). Soft-mask may
+     * still flag rows for sampling; empty path does **not** grade DISTRACTED.
+     * [com.mhaefele.gridiron.integration.TrainingScenarioPassingPathTest] skips these;
+     * [com.mhaefele.gridiron.integration.TrainingScenarioSoftMaskWalkTest] covers them.
+     */
+    open val hasPassingLessonPath: Boolean = true
+
+    /**
+     * How a trainer TD on the opening turn grades. [TrainingScenarioGrading] applies this —
+     * drills only pick the policy (run-to-score → [TouchdownPassPolicy.RUN_ONLY], claims → NEVER).
+     */
+    open val touchdownPassPolicy: TouchdownPassPolicy = TouchdownPassPolicy.ANY
+
+    /**
+     * When true, a lesson-path submit ([TrainingScenarios.isPassingScenarioMove]) grades PASS.
+     * Default: one-shot drills ([expectedBudgetedActions] == 1). Claims turn this off (card/`isPass`).
+     */
+    open val passOnLessonPathSubmit: Boolean get() = expectedBudgetedActions == 1
 
     /**
      * Challenge-card point value (or other opening-turn target) for [TrainingDrillStatus.DISTRACTED].
@@ -96,103 +115,36 @@ abstract class AbstractTrainingScenario {
      */
     open val assignsRandomClaimFillers: Boolean = false
 
-    abstract fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>)
+    /**
+     * Extra opening-menu checks beyond [TrainingScenarios]' default (≥1 legal; ≥1 ``passingLegal``
+     * when [hasPassingLessonPath]). Override only for geometry/card invariants the path predicate
+     * does not already cover.
+     */
+    open fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {}
 
     /**
-     * Soft-mask rows for the trainer (logit bias via ``softMaskLegal``). Does **not** remove
-     * other legal rows — see [isPassingScenarioMove] for moves that grade PASS.
+     * Lesson-path move (``passingLegal``): on the way to drill PASS, including intermediates.
+     * Does **not** grade by itself — [TrainingScenarioGrading.finalDrillStatus] owns PASS.
      *
-     * Default: first budgeted action on the episode opening coach turn via [isSoftMaskOpeningMove].
-     * Multi-step drills override to keep flagging follow-ups on that same opening turn.
-     * [TrainingScenarios] only consults this on the trainer opening turn.
-     *
-     * Prefer [softMaskLegalIds] when soft-mask needs a fixed-size sample of the menu
-     * (independent per-row predicates cannot guarantee a count).
+     * [TrainingScenarios] applies episode gates, one-shot frozen-id follow-up, then delegates here.
+     * [isOpeningMove] is true when no budgeted action has started yet (empty ``actionsThisTurn`` and
+     * no open player-action). Multi-step drills branch on it; one-shots usually ignore it
+     * (TrainingScenarios re-checks the opening predicate against frozen ids on follow-up).
      */
-    open fun isSoftMaskScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isSoftMaskOpeningMove(action, state, trainerSide)
-        } else {
-            isSoftMaskFollowUpMove(action, state, trainerSide)
-        }
-    }
+    open fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean = false
 
     /**
-     * When non-null, these ids own soft-mask for this menu (instead of per-row
-     * [isSoftMaskScenarioMove]). Default null — keep the boolean path.
+     * Soft-mask rows beyond the lesson path (intentional fail distractors). Path rows are already
+     * soft-masked by [TrainingScenarios.isSoftMaskScenarioMove]. Default none.
      */
-    open fun softMaskLegalIds(
-        actions: List<LegalAction>,
-        state: MatchState,
-        trainerSide: TeamSide,
-    ): Set<LegalActionId>? = null
+    open fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean = false
 
     /**
-     * Move that would grade PASS on the opening coach turn (wired to ``passingScenarioMove`` /
-     * ``passingLegal``). Usually matches [isSoftMaskScenarioMove]; choice drills (throw target,
-     * marked-run follow-up, bounce guard-block, …) override when PASS is a strict subset of
-     * soft-mask rows.
-     * [TrainingScenarios] only consults this on the trainer opening turn.
+     * Scenario-specific PASS (card banked, succeeds-on-attempt focus click, Clean Sweep trio, …).
+     * TD / lesson-path PASS are owned by [TrainingScenarioGrading] via [touchdownPassPolicy] /
+     * [passOnLessonPathSubmit] — do not re-encode those here.
      */
-    open fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isPassingOpeningMove(action, state, trainerSide)
-        } else {
-            isPassingFollowUpMove(action, state, trainerSide)
-        }
-    }
-
-    /**
-     * First player action on the episode opening coach turn (**soft-mask**).
-     * Default none — drills override (e.g. throw drills flag all carrier throws).
-     */
-    open fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean = false
-
-    /** Opening-turn move that would grade [TrainingDrillStatus.PASS] (default: same as soft-mask opening). */
-    open fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskOpeningMove(action, state, trainerSide)
-
-    /**
-     * Follow-up on the opening turn after the first budgeted action (soft-mask).
-     * One-shot: frozen opening PASS id still on the menu **and** [isSoftMaskOpeningMove] still
-     * true (e.g. throw-then-ball-less EZ run keeps the id but must not soft-mask). Multi-step override.
-     */
-    open fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        expectedBudgetedActions == 1 && isSavedOpeningPassingMove(action, state) && isSoftMaskOpeningMove(action, state, trainerSide)
-
-    /**
-     * Pass-grade follow-up on the opening turn.
-     * One-shot: frozen id + [isPassingOpeningMove] still true (snapshot alone is not enough —
-     * geometry ids survive after the ball leaves). Multi-step: soft-mask follow-up.
-     */
-    open fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        if (expectedBudgetedActions == 1) {
-            isSavedOpeningPassingMove(action, state) && isPassingOpeningMove(action, state, trainerSide)
-        } else {
-            isSoftMaskFollowUpMove(action, state, trainerSide)
-        }
-
-    /** True when [action] matches a frozen opening PASS id on this episode. */
-    protected fun isSavedOpeningPassingMove(action: LegalAction, state: MatchState): Boolean {
-        val ids = state.trainingEpisode?.openingPassingActionIds ?: return false
-        return action.id.value in ids
-    }
-
-    /**
-     * Drill grade for one submit (curriculum / winrate; harness scenario terminal on window end).
-     * Only called while episode [TrainingDrillStatus] is still [TrainingDrillStatus.STILL_IN_PROGRESS].
-     *
-     * Default: PASS on touchdown or [isPassingScenarioMove].
-     * [TrainingScenarios.updatedTrainingEpisode] only invokes this on the trainer opening turn.
-     */
-    open fun drillStatus(before: MatchState, after: MatchState, action: LegalAction): TrainingDrillStatus {
-        val trainerSide = trainerSide(before)
-        if (scoredTouchdown(before, after, trainerSide)) return TrainingDrillStatus.PASS
-        if (isPassingScenarioMove(action, before, trainerSide)) return TrainingDrillStatus.PASS
-        return TrainingDrillStatus.STILL_IN_PROGRESS
-    }
+    open fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean = false
 
     /** [MatchState.trainingEpisode] must be set on every scenario match. */
     protected fun requireTrainingEpisode(state: MatchState): TrainingEpisodeConfig =
@@ -235,17 +187,8 @@ abstract class AbstractTrainingScenario {
         scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
-    protected fun validateAdjacentCarrierBlock(
-        state: MatchState,
-        trainerSide: TeamSide,
-        legals: List<LegalAction>,
-    ) {
-        val carrier = opponentBallCarrier(state, trainerSide)
-        val carrierCoord = state.board.findSquare(carrier.id).coordinate
-        require(legals.filterIsInstance<LegalAction.Block>().any { it.destination == carrierCoord }) { "${scenario.name}: no legal block targets opponent carrier ${carrier.id} at $carrierCoord" }
-    }
-
-    protected fun isSoftMaskAdjacentCarrierBlock(
+    /** Lesson-path / soft-mask: Block the adjacent opponent ball carrier. */
+    protected fun isAdjacentCarrierBlock(
         action: LegalAction,
         state: MatchState,
         trainerSide: TeamSide,
@@ -277,48 +220,31 @@ abstract class AbstractTrainingScenario {
     protected fun opponentBallCarrier(state: MatchState, trainerSide: TeamSide): Player =
         opponentBallCarrierOrNull(state, trainerSide) ?: error("${scenario.name}: no opponent ball carrier on board")
 
-    protected fun touchdowns(state: MatchState, side: TeamSide): Int =
-        when (side) {
-            TeamSide.HOME -> state.progress.homeTouchdowns
-            TeamSide.AWAY -> state.progress.awayTouchdowns
-        }
-
-    protected fun scoredTouchdown(before: MatchState, after: MatchState, side: TeamSide): Boolean =
-        touchdowns(after, side) > touchdowns(before, side)
-
-    /**
-     * Run-to-score drills: [TrainingDrillStatus.PASS] only when the scoring submit is a [LegalAction.Run].
-     * Non-Run touchdowns (Block push, Throw into EZ, …) → [TrainingDrillStatus.DISTRACTED] so soft-mask
-     * wins that skip the taught Run do not count as US. Null when no trainer TD this submit.
-     */
-    protected fun drillStatusForTouchdownByRun(
-        before: MatchState,
-        after: MatchState,
-        action: LegalAction,
-    ): TrainingDrillStatus? {
-        if (!scoredTouchdown(before, after, trainerSide(before))) return null
-        return if (action is LegalAction.Run) TrainingDrillStatus.PASS else TrainingDrillStatus.DISTRACTED
-    }
-
     protected fun isBlockOnThemBallCarrier(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {
         if (action !is LegalAction.Block) return false
-        val targetId = board.squareAt(action.destination).playerId ?: return false
-        val target = board.players[targetId] ?: return false
-        return target.team == trainerSide.opposite() && target.holdsBall()
+        else {
+            val targetId = board.squareAt(action.destination).playerId ?: return false
+            val target = board.players[targetId] ?: return false
+            return target.team == trainerSide.opposite() && target.holdsBall()
+        }
     }
 
     protected fun isRunOntoLooseBall(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {
         if (board.players.values.any { it.team == trainerSide && it.holdsBall() }) return false
-        val dest = movementDestination(action) ?: return false
-        val square = board.squareAt(dest)
-        return square.looseBallId != null && square.playerId == null
+        else {
+            val dest = movementDestination(action) ?: return false
+            val square = board.squareAt(dest)
+            return square.looseBallId != null && square.playerId == null
+        }
     }
 
     /** Any [LegalAction.Throw] by the trainer's on-pitch ball carrier. */
     protected fun isTrainerBallCarrierThrow(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
         if (action !is LegalAction.Throw) return false
-        val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
-        return action.playerId == carrier.id
+        else {
+            val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
+            return action.playerId == carrier.id
+        }
     }
 
     protected fun isThrowToScoringEndZone(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {

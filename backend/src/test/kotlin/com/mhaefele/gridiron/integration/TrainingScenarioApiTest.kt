@@ -109,19 +109,13 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 assertThat(passing).isSubsetOf(softMask)
             }
             TrainingScenarioEnum.LOOSE_BALL_BOUNCE -> {
-                // Contested layout exposure only — no expected / soft-mask opening.
-                assertThat(softMask).isEmpty()
+                // Exposure-only — no lesson path; soft-mask may stay empty until a contract exists.
                 assertThat(passing).isEmpty()
             }
             else                                   -> {
-                // Claim drills open on forced replace: soft-mask bait discard, PASS only after the claim.
-                if (scenario.name.startsWith("CLAIM_")) {
-                    assertThat(softMask).isNotEmpty()
-                    assertThat(passing).isEmpty()
-                } else {
-                    assertThat(softMask).isNotEmpty()
-                    assertThat(passing).isEqualTo(softMask)
-                }
+                // Soft-mask defaults to the lesson path (claim bait replace included).
+                assertThat(softMask).isNotEmpty()
+                assertThat(passing).isEqualTo(softMask)
             }
         }
     }
@@ -141,7 +135,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
 
             val afterPickup = api.aiSubmit(response.matchId, pickup.id, forSeat = TeamSide.HOME)
             val afterPickupState = loadMatch(response.matchId)
-            assertThat(afterPickupState.trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+            assertThat(afterPickupState.trainingEpisode!!.drillStatus.isInProgress).isTrue()
             val continueRows = afterPickup.next.harness.legalRows.ifEmpty { api.aiStep(response.matchId, forSeat = TeamSide.HOME).harness.legalRows }
             val continueSoft = continueRows.filter { it.softMaskLegal }
             assertThat(continueSoft).isNotEmpty()
@@ -198,6 +192,9 @@ class TrainingScenarioApiTest : BaseApiTest() {
             api.aiSubmit(response.matchId, throwAway.action.id, forSeat = TeamSide.HOME)
 
             val afterThrow = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            // Non-passing throw leaves the lesson track.
+            assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus)
+                .isEqualTo(TrainingDrillStatus.OFF_PATH)
             assertThat(afterThrow.harness.legalRows).noneMatch { it.passingLegal || it.softMaskLegal }
             val board = loadMatch(response.matchId).board
             val ezRun = afterThrow.harness.legalRows.firstOrNull { row ->
@@ -205,8 +202,9 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 board.squareAt(run.path.squares.last()).isEndZone(TeamSide.AWAY)
             } ?: error("TD_RUN d1: need a ball-less EZ Run still legal after the throw")
             api.aiSubmit(response.matchId, ezRun.action.id, forSeat = TeamSide.HOME)
+            // Ball-less EZ run is not the lesson Run-TD — stay off-path (or DISTRACTED if graded as wrong TD).
             assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus)
-                .isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+                .isIn(TrainingDrillStatus.OFF_PATH, TrainingDrillStatus.DISTRACTED)
         }
     }
 

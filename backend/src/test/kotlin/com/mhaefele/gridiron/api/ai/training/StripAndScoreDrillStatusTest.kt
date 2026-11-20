@@ -29,7 +29,7 @@ class StripAndScoreDrillStatusTest {
 
         assertThat(isTrainerOpeningTurn(before)).isFalse()
         assertThat(gradeDrillStatus(scenario, before, before, action, episode))
-            .isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+            .isEqualTo(TrainingDrillStatus.ON_PATH)
     }
 
     private fun gradeDrillStatus(
@@ -38,15 +38,15 @@ class StripAndScoreDrillStatusTest {
         after: MatchState,
         action: LegalAction,
         episode: TrainingEpisodeConfig,
-    ): TrainingDrillStatus =
-        if (episode.drillStatus == TrainingDrillStatus.STILL_IN_PROGRESS && isTrainerOpeningTurn(before)) {
-            script.drillStatus(before, after, action)
-        } else {
-            episode.drillStatus
-        }
+    ): TrainingDrillStatus {
+        if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) return episode.drillStatus
+        else return TrainingScenarioGrading.finalDrillStatus(script, before, after, action, pathPassing = false)
+            ?: episode.drillStatus
+    }
 
     private fun isTrainerOpeningTurn(state: MatchState): Boolean {
-        val ep = state.trainingEpisode ?: return false
-        return state.progress.turnNumber == ep.openingTurnNumber && state.currentTurnState.activeCoach == ep.trainerSide
+        val ep = state.trainingEpisode
+        if (ep == null) return false
+        else return state.progress.turnNumber == ep.openingTurnNumber && state.currentTurnState.activeCoach == ep.trainerSide
     }
 }

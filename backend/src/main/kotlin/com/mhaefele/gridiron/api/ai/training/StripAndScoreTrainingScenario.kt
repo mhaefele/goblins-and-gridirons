@@ -14,9 +14,6 @@ class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =
         buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide.opposite(), difficulty)
 
-    override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) =
-        validateAdjacentCarrierBlock(state, trainerSide, legals)
-
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskAdjacentCarrierBlock(action, state, trainerSide)
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        isAdjacentCarrierBlock(action, state, trainerSide)
 }

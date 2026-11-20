@@ -43,7 +43,12 @@ Every new random dimension (extra reserves, variant generators, scatter order) t
 coverage for that risk. Validation + retries are the safety net, not proof the lesson is
 unique.
 
-**Grading matches the lesson, not always the outcome**
+**`passingLegal` vs grade**
+
+`passingLegal` = on the **lesson path** toward drill PASS (including intermediate steps on
+multi-move drills). `TrainingDrillStatus` / trainingOutcome owns the actual PASS grade.
+Soft-mask may be wider (path + fail distractors). One-shot drills: path click grades PASS
+by default; multi-step / claim drills use `isPass` or `touchdownPassPolicy` (card banked, Run-only TD, …).
 
 Some drills PASS on **attempt** because the point is the *decision*, not dice resolution
 — e.g. claim throws/blocks (`succeedsOnAttempt`), throw target selection, or
@@ -87,8 +92,8 @@ Train startup refreshes `GET /api/ai/training/scenarios` into the Python catalog
 1. `buildBoard(setup, trainerSide, difficulty)` — deploy lesson pieces; scatter difficulty extras.
 2. Attach `TrainingEpisodeConfig` (scenario, difficulty, trainer side, opening turn).
 3. `configureEpisode` — tableau, turn number, fake prior actions, etc.
-4. Crank to first trainer decision; optional `actionToPrime` + `placementDiceScript` (held-check drills).
-5. `validateBoard` — trainer acts first with the intended opening legals.
+4. Crank to first trainer decision; play `pickPlacementAdvanceMove` until null + optional `placementDiceScript` (held-check drills).
+5. `validateOpeningMenu` — ≥1 legal, ≥1 `passingLegal` when the drill has a lesson path, then scenario `validateBoard` extras.
 
 `TrainingBoardBuilder` places from reserves without domain events. Claim drills call
 `markScatterAvoid` on lesson squares (+ neighbors) so difficulty scatter does not leak
@@ -164,7 +169,8 @@ coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
 **One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
 player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the
 opening soft-mask / PASS predicate still holds (throw-then-ball-less EZ run keeps the id but
-fails). Soft-mask / PASS packing skips once `drillStatus` is no longer `STILL_IN_PROGRESS`.
+fails). Soft-mask / path packing skips once `drillStatus` is final (`PASS` / `DISTRACTED` / `FAIL`).
+Live path track: `ON_PATH` / `PATH_DRIED` / `OFF_PATH` (exposure boards use `EXPOSURE`).
 Multi-step drills keep their own follow-up overrides.
 
 ### Claim-specific
@@ -186,21 +192,22 @@ Multi-step drills keep their own follow-up overrides.
 ### Board tricks
 
 - **Throw open receiver / closer range:** `configureEpisode` injects a prior `Run` into `actionsThisTurn` so the episode opens on the throw decision.
-- **Held-check drills** (`AbstractHeldCheckTrainingScenario`): `actionToPrime` plays one budgeted action during placement; `placementDiceScript` binds deterministic dice for crank + prime.
+- **Held-check drills** (`AbstractHeldCheckTrainingScenario`): `pickPlacementAdvanceMove` plays the prime Block/Throw once, then stops on the held window; `placementDiceScript` binds deterministic dice for crank + advance.
 
 ---
 
-## Grading semantics (`drillStatus`)
+## Grading semantics (`TrainingScenarioGrading.finalDrillStatus`)
 
-Default board behavior: **PASS** on opening-turn touchdown or flagged `expectedScenarioMove`
-(for one-shot drills: that flagged move on any of the three budgeted actions).
+Default board: **PASS** on opening-turn TD (`touchdownPassPolicy = ANY`) or lesson-path
+submit when `passOnLessonPathSubmit` (one-shots). Run-to-score drills use `RUN_ONLY`
+(non-Run TD → DISTRACTED). Claims use `isPass` with `NEVER` TD + `passOnLessonPathSubmit = false`.
 
 Several drills intentionally PASS on **attempt**, not full resolution:
 
 | Pattern | Examples |
 |---------|----------|
-| `succeedsOnAttempt = true` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right flagged move passes even if throw/block fails to bank the card |
-| Custom `drillStatus` | `THROW_OPEN_RECEIVER`, `THROW_CLOSER_RANGE` — correct target/range, not catch; `LOOSE_BALL_BOUNCE` — no PASS-grade opening (exposure / proxy only) |
+| `succeedsOnAttempt` / `isPass` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right focus click passes even if throw/block fails to bank the card |
+| Exposure | `LOOSE_BALL_BOUNCE` — no PASS-grade opening (proxy only) |
 | Run-only TD | `TD_RUN`, `MARKED_RUN`, `LOOSE_BALL_RUN` — PASS only when the scoring submit is a `Run`; non-Run TDs → `DISTRACTED` |
 | Bank-all-three | `CLAIM_CLEAN_SWEEP` — PASS only when all trio cards are in hand |
 

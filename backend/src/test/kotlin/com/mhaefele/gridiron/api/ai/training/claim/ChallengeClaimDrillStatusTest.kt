@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.api.ai.training.claim
 
+import com.mhaefele.gridiron.api.ai.training.TrainingScenarioGrading
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimConnectTrainingScenario
 import com.mhaefele.gridiron.api.dto.response.ClaimCertainty
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test
  * TODO(review): Suspicious stopgap — replaced a fixed-dice integration test for
  * [AbstractChallengeClaimTrainingScenario.succeedsOnAttempt] when scenario tests
  * moved to live dice. Revisit: either restore an API-level assertion without
- * queuing dice, or delete this if drillStatus is trivial enough not to warrant a test.
+ * queuing dice, or delete this if isPass is trivial enough not to warrant a test.
  */
 class ChallengeClaimDrillStatusTest {
     private val scenario = ClaimConnectTrainingScenario()
@@ -60,9 +61,9 @@ class ChallengeClaimDrillStatusTest {
             potentialChallengeClaims = emptyList(),
         )
 
-        assertThat(scenario.drillStatus(before, before, expectedThrow))
+        assertThat(TrainingScenarioGrading.finalDrillStatus(scenario, before, before, expectedThrow, pathPassing = false))
             .isEqualTo(TrainingDrillStatus.PASS)
-        assertThat(scenario.drillStatus(before, before, otherThrow))
-            .isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(scenario, before, before, otherThrow, pathPassing = false))
+            .isNull()
     }
 }

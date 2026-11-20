@@ -137,7 +137,7 @@ Do **not** free-axis full `AtomicAction`(18) or `BonusPlay`(20) — menu-local s
 
 ### Accept / keep
 
-- Soft-mask ≠ reward; `passingLegal` = grade
+- Soft-mask ≠ reward; `passingLegal` = lesson path (grade = `drillStatus`)
 - One HTTP submit per decision
 - Dest = board key; challenge axis = type not slot
 - Conv pitch trunk; custom FE vs `CombinedExtractor`

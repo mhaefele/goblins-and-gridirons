@@ -273,11 +273,12 @@ class MatchGame(
         legalMenuCache.computeIfAbsent(LegalMenuKey(state.id, state.lastEventId)) { legalMovesGenerator.forActingCoach(state, timer) }
 
     /**
-     * Persist frozen opening PASS action ids when the opening player-action menu is first seen.
-     * No-op when already frozen or not a scenario episode.
+     * Persist frozen opening PASS ids, refresh path track ([ON_PATH]→[PATH_DRIED]), and
+     * sticky-finalize unfinished grades when the play cutoff has hit.
+     * No-op when unchanged or not a scenario episode.
      */
     fun ensureOpeningPassingIdsFrozen(state: MatchState, legals: List<LegalAction>): MatchState {
-        val next = trainingScenarios.freezeOpeningPassingIdsIfNeeded(state, legals)
+        val next = trainingScenarios.applyLessonPathMenuInvariants(state, legals)
         if (next.trainingEpisode === state.trainingEpisode) return state
         repository.save(next)
         invalidateLegalMenuCache(next.id)

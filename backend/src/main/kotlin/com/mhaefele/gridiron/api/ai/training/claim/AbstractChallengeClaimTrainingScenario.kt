@@ -3,12 +3,13 @@ package com.mhaefele.gridiron.api.ai.training.claim
 import com.mhaefele.gridiron.api.ai.training.AbstractTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.TrainingBoardBuilder
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
+import com.mhaefele.gridiron.api.ai.training.TouchdownPassPolicy
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.pending.ClaimChallenge
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.TeamSide
 import kotlin.reflect.KClass
@@ -19,8 +20,10 @@ import kotlin.reflect.KClass
  * bait, never a keepable — then the usual claim soft-mask / PASS.
  *
  * Single-move drills should stay data-only: [scenario], [focusCondition], [expectedType],
- * optional [succeedsOnAttempt], and [buildClaimBoard]. Soft-mask defaults to [claimsFocus] —
- * override opening/follow-up only when the card annotates late (multi-move) or soft ≠ PASS.
+ * optional [succeedsOnAttempt], and [buildClaimBoard]. Lesson path defaults to [claimsFocus] —
+ * override [isPassingClaimLessonMove] when the card annotates late (multi-move). Soft-mask
+ * follows the path unless a drill adds distractors via [isAdditionalSoftMaskMove].
+ * PASS is [isPass] (card banked / attempt) — not lesson-path submit or TD.
  *
  * @param expectedType legal-action class the focus claim must ride on, or null when several types are OK.
  *   When an action is annotated for [focusCondition], [claimsFocus] also `check`s this type.
@@ -159,50 +162,48 @@ abstract class AbstractChallengeClaimTrainingScenario(
         requireNoFillerClaimAnnotated(legals)
     }
 
-    override fun isSoftMaskScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return isSoftMaskReplaceDiscard(action, state)
-        if (!focusStillActive(state)) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isSoftMaskOpeningMove(action, state, trainerSide)
+    /**
+     * Claim structural path (replace bait, mid-action Skip/ClaimChallenge) then
+     * [isPassingClaimLessonMove] for the focus line. [TrainingScenarios] owns one-shot frozen-id
+     * follow-up; multi-move drills override [isPassingClaimLessonMove].
+     */
+    override val touchdownPassPolicy = TouchdownPassPolicy.NEVER
+    override val passOnLessonPathSubmit = false
+
+    final override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        // Claim banks in maybeClaimAfterAction only after the budgeted action closes. A 1-square
+        // Grab It pickup with leftover MA parks RUN_CONTINUE — path must stay lit on Skip /
+        // ClaimChallenge or walkers stall before the card can bank.
+        if (state.currentTurnState.currentPlayerAction != null) {
+            if (state.currentTurnState.pendingDecision is ClaimChallenge) return action is LegalAction.ClaimChallenge
+            else return action is LegalAction.Skip && focusStillActive(state)
+        } else if (isReplacePending(state)) {
+            // Bait discard is on the lesson path (required before the claim line).
+            return isBaitReplaceDiscard(action, state)
+        } else if (state.currentTurnState.pendingDecision is ClaimChallenge) {
+            return action is LegalAction.ClaimChallenge
+        } else if (!focusStillActive(state)) {
+            return false
         } else {
-            isSoftMaskFollowUpMove(action, state, trainerSide)
+            return isPassingClaimLessonMove(action, state, trainerSide, isOpeningMove)
         }
     }
-
-    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isPassingOpeningMove(action, state, trainerSide)
-        } else {
-            isPassingFollowUpMove(action, state, trainerSide)
-        }
-    }
-
-    /** Default: any opening legal already annotated for [focusCondition]. */
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsFocus(action)
 
     /**
-     * Follow-up soft-mask after the first budgeted action.
-     * One-shot claims: frozen opening PASS ids via [AbstractTrainingScenario.isSoftMaskFollowUpMove].
-     * Multi-move drills override (Keep Running / All Hands / Star / …).
+     * Focus lesson-path rows after replace / mid-action gates. Default: [claimsFocus] on the
+     * opening pick; multi-move default false on follow-up (override for Keep Running / …).
+     * One-shot follow-up is [TrainingScenarios] frozen-id + re-check with ``isOpeningMove=true``.
      */
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        if (expectedBudgetedActions == 1) {
-            super.isSoftMaskFollowUpMove(action, state, trainerSide)
-        } else {
-            false
-        }
+    protected open fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        if (!isOpeningMove && expectedBudgetedActions > 1) false else claimsFocus(action)
 
     protected fun isReplacePending(state: MatchState): Boolean =
         state.currentTurnState.pendingDecision is ReplaceChallenge
 
-    /** Soft-mask: discard any active that is not in [keepConditionsForReplace]. */
-    protected fun isSoftMaskReplaceDiscard(action: LegalAction, state: MatchState): Boolean {
+    /** Lesson-path replace: discard any active that is not in [keepConditionsForReplace]. */
+    protected fun isBaitReplaceDiscard(action: LegalAction, state: MatchState): Boolean {
         if (action !is LegalAction.ReplaceChallenge) return false
-        return action.claimCondition !in keepConditionsForReplace()
+        else return action.claimCondition !in keepConditionsForReplace()
     }
 
     protected open fun requireActiveFocus(state: MatchState) {
@@ -222,7 +223,7 @@ abstract class AbstractChallengeClaimTrainingScenario(
      */
     protected fun claimsFocus(action: LegalAction): Boolean {
         if (action.potentialChallengeClaims.none { it.claimCondition == focusCondition }) return false
-        return expectedType?.isInstance(action) ?: true
+        else return expectedType?.isInstance(action) ?: true
     }
 
     protected fun requireFocusClaimAnnotated(legals: List<LegalAction>) {
@@ -245,20 +246,22 @@ abstract class AbstractChallengeClaimTrainingScenario(
     }
 
     /**
-     * When true, submitting the flagged expected move grades PASS even if dice fail to bank the
-     * card (Throw Check / Block / Armour). Deterministic claims leave this false.
+     * When true, submitting a lesson-path move grades PASS even if dice fail to bank the
+     * card (Throw Check / Block / Armour). One-shot attempt drills only — path ≡ attempt.
+     * Deterministic claims leave this false (grade via [trainerHolds]).
      */
     protected open val succeedsOnAttempt: Boolean = false
 
     override fun expectedOpeningTurnPoints(state: MatchState): Int = focusCondition.points
 
-    /** PASS once [focusCondition] is banked, or on the flagged attempt when [succeedsOnAttempt]. */
-    override fun drillStatus(before: MatchState, after: MatchState, action: LegalAction): TrainingDrillStatus {
-        if (trainerHolds(after, focusCondition)) return TrainingDrillStatus.PASS
-        if (succeedsOnAttempt && isPassingScenarioMove(action, before, trainerSide(before))) {
-            return TrainingDrillStatus.PASS
-        }
-        return TrainingDrillStatus.STILL_IN_PROGRESS
+    /**
+     * PASS once [focusCondition] is banked, or on the focus attempt when [succeedsOnAttempt]
+     * ([claimsFocus] — not bait replace / ClaimChallenge path steps).
+     */
+    override fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean {
+        if (trainerHolds(after, focusCondition)) return true
+        else if (succeedsOnAttempt && claimsFocus(action)) return true
+        else return false
     }
 
     protected fun trainerHolds(state: MatchState, condition: ChallengeClaimCondition): Boolean =

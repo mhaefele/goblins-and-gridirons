@@ -9,7 +9,8 @@ Soft-mask = **look at / sample these rows** (train logit bias). It is **not** a 
 
 | Knob | Job | Not |
 |------|-----|-----|
-| Soft-mask (`softMaskLegal` / `soft_mask_legal`) | Attention / exposure — “consider these” (PASS **and** intentional fail distractors) | A reward, a grade, or “preferred = correct” |
+| Soft-mask (`softMaskLegal` / `soft_mask_legal`) | Attention / exposure — “consider these” (lesson path **and** intentional fail distractors) | A reward, a grade, or “preferred = correct” |
+| `passingLegal` | Lesson path — “on the way to drill PASS” (may be intermediate) | The grade itself (`drillStatus` / trainingOutcome) |
 | Reward (env ±, curriculum slap/bonus) | Good/bad after the look — “you looked; that was wrong/right” | A substitute for soft-mask exposure |
 
 Fail soft-masks (when a drill uses them) only raise try rate. Critique them as a **sampling/exposure** design choice — never as if they graded the fail “good.”

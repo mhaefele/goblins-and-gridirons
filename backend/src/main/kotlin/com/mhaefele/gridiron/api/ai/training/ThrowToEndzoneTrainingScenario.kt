@@ -33,11 +33,12 @@ class ThrowToEndzoneTrainingScenario : AbstractTrainingScenario() {
         require(!runsIntoEndZone(throwerRuns, board, endZone)) { "THROW_TO_ENDZONE: thrower can still run into the $endZone end zone" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isTrainerBallCarrierThrow(action, state, trainerSide)
-
-    override fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         isThrowToScoringEndZone(action, state.board, trainerSide)
+
+    /** Soft-mask expands: all carrier throws (path is EZ-only). */
+    override fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        isTrainerBallCarrierThrow(action, state, trainerSide)
 
     private fun placeThrowerAimingAtReceiver(setup: TrainingBoardBuilder, trainerSide: TeamSide, scoringEndZone: TeamSide, receiver: PlacedPlayer): PlacedPlayer {
         val receiverSquare = receiver.square

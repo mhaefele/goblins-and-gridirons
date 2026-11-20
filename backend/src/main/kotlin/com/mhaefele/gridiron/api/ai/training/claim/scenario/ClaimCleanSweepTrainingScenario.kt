@@ -9,7 +9,6 @@ import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.GRAB_IT
@@ -82,46 +81,15 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
         require(legals.none { action -> action.potentialChallengeClaims.any { it.claimCondition == bait } }) { "${scenario.name}: bait $bait leaked onto opening legals" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         claimsAnyActiveTrioCard(action, state)
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
-
-    override fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
-
-    override fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
-
-    override fun isSoftMaskScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return isSoftMaskReplaceDiscard(action, state)
-        if (activeTrioConditions(state).isEmpty()) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isSoftMaskOpeningMove(action, state, trainerSide)
-        } else {
-            isSoftMaskFollowUpMove(action, state, trainerSide)
-        }
-    }
-
-    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return false
-        if (activeTrioConditions(state).isEmpty()) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isPassingOpeningMove(action, state, trainerSide)
-        } else {
-            isPassingFollowUpMove(action, state, trainerSide)
-        }
-    }
 
     override fun focusStillActive(state: MatchState): Boolean = activeTrioConditions(state).isNotEmpty()
 
     override fun expectedOpeningTurnPoints(state: MatchState): Int = TRIO.sumOf { it.points }
 
-    override fun drillStatus(before: MatchState, after: MatchState, action: LegalAction): TrainingDrillStatus =
-        if (TRIO.all { trainerHolds(after, it) }) TrainingDrillStatus.PASS else TrainingDrillStatus.STILL_IN_PROGRESS
+    override fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean =
+        TRIO.all { trainerHolds(after, it) }
 
     private fun claimsAnyActiveTrioCard(action: LegalAction, state: MatchState): Boolean {
         val remaining = activeTrioConditions(state)

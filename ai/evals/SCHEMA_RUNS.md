@@ -165,10 +165,10 @@ it overnight); **Lock Them Down!** climbed after an early floor fail.
 ### Details
 
 Supporting numbers and episode-level reads. In logged `first_turn_actions`, `*` means
-the chosen legal was an **expected / passing** drill move (`expectedScenarioMove` /
-PASS path) — not soft-mask. Soft-mask is a separate train exposure channel (often the
-PASS set, sometimes intentional fail distractors); it is **off** at these evals and is
-not what `*` marks. `+` means a claim was satisfied on that action; `!` is a touchdown.
+the chosen legal was on the **lesson path** (`passingLegal` / expected move) — on the
+way to drill PASS, not the grade itself. Soft-mask is a separate train exposure channel
+(path **and** intentional fail distractors); it is **off** at these evals and is not
+what `*` marks. `+` means a claim was satisfied on that action; `!` is a touchdown.
 (Policy-menu dumps use `*` for passing and `sm` for soft-mask when both are shown.)
 Eval JSONs live under `ai/output/evals/baseline/`.
 

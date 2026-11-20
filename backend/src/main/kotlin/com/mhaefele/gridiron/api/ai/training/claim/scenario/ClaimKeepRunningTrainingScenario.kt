@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 
 /**
  * Three Run Actions in the turn — claim fires on the third.
- * Soft-mask flags any unused trainer Run (not [claimsFocus] — the card only annotates on the third Run).
+ * Lesson path flags any unused trainer Run (not [claimsFocus] — the card only annotates on the third Run).
  *
  * Lookahead PASS not required — search can wander off the three-Run line on crowded boards.
  */
@@ -38,16 +38,15 @@ class ClaimKeepRunningTrainingScenario : AbstractChallengeClaimTrainingScenario(
         require(runnersWithRuns.size >= 3) { "${scenario.name}: need Runs from ≥3 players to claim over three moves, had ${runnersWithRuns.size}" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isTrainerRun(action, state, trainerSide)
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         isTrainerRun(action, state, trainerSide)
 
     private fun isTrainerRun(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
         if (action !is LegalAction.Run) return false
-        if (state.board.players[action.playerId]?.team != trainerSide) return false
-        val used = state.currentTurnState.actionsThisTurn.map { it.playerId }.toSet()
-        return action.playerId !in used
+        else if (state.board.players[action.playerId]?.team != trainerSide) return false
+        else {
+            val used = state.currentTurnState.actionsThisTurn.map { it.playerId }.toSet()
+            return action.playerId !in used
+        }
     }
 }

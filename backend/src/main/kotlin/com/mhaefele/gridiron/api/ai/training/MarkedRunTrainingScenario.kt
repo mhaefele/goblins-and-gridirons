@@ -3,7 +3,6 @@ package com.mhaefele.gridiron.api.ai.training
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.standingStatus
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.StandingStatus
 import com.mhaefele.gridiron.shared.TeamSide
@@ -18,6 +17,7 @@ import kotlin.math.abs
 class MarkedRunTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.MARKED_RUN
     override val expectedBudgetedActions = 2
+    override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         val scoringEndZone = trainerSide.opposite()
@@ -40,27 +40,18 @@ class MarkedRunTrainingScenario : AbstractTrainingScenario() {
         require(canSidestep || canRunIn) { "MARKED_RUN: marked carrier has neither a legal sidestep nor a run into the end zone" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
-        return action is LegalAction.Sidestep && action.playerId == carrier.id
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        if (!isOpeningMove) return isScoringRun(action, state, trainerSide)
+        else {
+            val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
+            return action is LegalAction.Sidestep && action.playerId == carrier.id
+        }
     }
-
-    override fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskOpeningMove(action, state, trainerSide)
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isScoringRun(action, state, trainerSide)
-
-    override fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isScoringRun(action, state, trainerSide)
-
-    override fun drillStatus(before: MatchState, after: MatchState, action: LegalAction): TrainingDrillStatus =
-        drillStatusForTouchdownByRun(before, after, action) ?: TrainingDrillStatus.STILL_IN_PROGRESS
 
     private fun isScoringRun(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
         val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
         if (action !is LegalAction.Run || action.playerId != carrier.id) return false
-        return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
+        else return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
     }
 
     private fun placeRearwardMarker(setup: TrainingBoardBuilder, carrier: PlacedPlayer, scoringEndZone: TeamSide, markerTeam: TeamSide) {

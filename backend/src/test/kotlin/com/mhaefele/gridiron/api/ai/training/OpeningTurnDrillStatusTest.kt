@@ -34,12 +34,12 @@ class OpeningTurnDrillStatusTest {
         val action = LegalAction.Run(PlayerId("home-1"), Path(listOf(Coordinate(9, 14), Coordinate(9, 15))))
 
         assertThat(isTrainerOpeningTurn(before)).isFalse()
-        assertThat(gradeDrillStatus(markedRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
-        assertThat(gradeDrillStatus(tdRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+        assertThat(gradeDrillStatus(markedRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
+        assertThat(gradeDrillStatus(tdRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
     }
 
     @Test
-    fun `drillStatus PASSes on opening-turn Run touchdown`() {
+    fun `finalDrillStatus PASSes on opening-turn Run touchdown`() {
         val episode = TrainingEpisodeConfig(
             scenario = TrainingScenarioEnum.TD_RUN,
             difficulty = 0,
@@ -50,16 +50,19 @@ class OpeningTurnDrillStatusTest {
         val after = before.copy(progress = before.progress.addTouchdown(TeamSide.HOME))
         val action = LegalAction.Run(PlayerId("home-1"), Path(listOf(Coordinate(9, 14), Coordinate(9, 15))))
 
-        assertThat(tdRun.drillStatus(before, after, action)).isEqualTo(TrainingDrillStatus.PASS)
-        assertThat(markedRun.drillStatus(before, after, action)).isEqualTo(TrainingDrillStatus.PASS)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(tdRun, before, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.PASS)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(markedRun, before, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.PASS)
         val loose = before.copy(
             trainingEpisode = episode.copy(scenario = TrainingScenarioEnum.LOOSE_BALL_RUN),
         )
-        assertThat(looseBallRun.drillStatus(loose, after, action)).isEqualTo(TrainingDrillStatus.PASS)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(looseBallRun, loose, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.PASS)
     }
 
     @Test
-    fun `drillStatus DISTRACTED on opening-turn non-Run touchdown`() {
+    fun `finalDrillStatus DISTRACTED on opening-turn non-Run touchdown`() {
         val episode = TrainingEpisodeConfig(
             scenario = TrainingScenarioEnum.TD_RUN,
             difficulty = 0,
@@ -70,12 +73,15 @@ class OpeningTurnDrillStatusTest {
         val after = before.copy(progress = before.progress.addTouchdown(TeamSide.HOME))
         val action = LegalAction.Block(PlayerId("home-1"), Coordinate(9, 15), blockDiceCount = 1)
 
-        assertThat(tdRun.drillStatus(before, after, action)).isEqualTo(TrainingDrillStatus.DISTRACTED)
-        assertThat(markedRun.drillStatus(before, after, action)).isEqualTo(TrainingDrillStatus.DISTRACTED)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(tdRun, before, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.DISTRACTED)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(markedRun, before, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.DISTRACTED)
         val loose = before.copy(
             trainingEpisode = episode.copy(scenario = TrainingScenarioEnum.LOOSE_BALL_RUN),
         )
-        assertThat(looseBallRun.drillStatus(loose, after, action)).isEqualTo(TrainingDrillStatus.DISTRACTED)
+        assertThat(TrainingScenarioGrading.finalDrillStatus(looseBallRun, loose, after, action, pathPassing = false))
+            .isEqualTo(TrainingDrillStatus.DISTRACTED)
     }
 
     @Test
@@ -90,25 +96,25 @@ class OpeningTurnDrillStatusTest {
         val action = LegalAction.Block(PlayerId("home-1"), Coordinate(3, 3), blockDiceCount = 1)
 
         assertThat(isTrainerOpeningTurn(before)).isFalse()
-        assertThat(gradeDrillStatus(stripAndScore, before, before, action, episode)).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+        assertThat(gradeDrillStatus(stripAndScore, before, before, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
     }
 
-    /** Mirrors [TrainingScenarios.updatedTrainingEpisode] drill-status gate. */
+    /** Mirrors [TrainingScenarios.updatedTrainingEpisode] opening-turn gate. */
     private fun gradeDrillStatus(
         script: AbstractTrainingScenario,
         before: MatchState,
         after: MatchState,
         action: LegalAction,
         episode: TrainingEpisodeConfig,
-    ): TrainingDrillStatus =
-        if (episode.drillStatus == TrainingDrillStatus.STILL_IN_PROGRESS && isTrainerOpeningTurn(before)) {
-            script.drillStatus(before, after, action)
-        } else {
-            episode.drillStatus
-        }
+    ): TrainingDrillStatus {
+        if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) return episode.drillStatus
+        else return TrainingScenarioGrading.finalDrillStatus(script, before, after, action, pathPassing = false)
+            ?: episode.drillStatus
+    }
 
     private fun isTrainerOpeningTurn(state: MatchState): Boolean {
-        val episode = state.trainingEpisode ?: return false
-        return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
+        val episode = state.trainingEpisode
+        if (episode == null) return false
+        else return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
     }
 }

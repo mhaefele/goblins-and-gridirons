@@ -51,13 +51,14 @@ class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
         require(legals.filterIsInstance<LegalAction.Run>().none { it.playerId == thrower.id }) { "THROW_OPEN_RECEIVER: thrower ${thrower.id} still has a legal Run" }
     }
 
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isTrainerBallCarrierThrow(action, state, trainerSide)
-
-    override fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Throw) return false
-        if (action.target.range != ThrowRange.SHORT) return false
-        if (!isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
-        return standingStatus(action.target.destination, state.board) == StandingStatus.OPEN
+        else if (action.target.range != ThrowRange.SHORT) return false
+        else if (!isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
+        else return standingStatus(action.target.destination, state.board) == StandingStatus.OPEN
     }
+
+    /** Soft-mask expands: all carrier throws (path is open short EZ). */
+    override fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        isTrainerBallCarrierThrow(action, state, trainerSide)
 }

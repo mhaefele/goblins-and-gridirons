@@ -49,18 +49,36 @@ class TrainingEpisodeEndDistractedTest {
     }
 
     @Test
-    fun `STILL_IN_PROGRESS stays null until window closes`() {
-        val open = scenarioState(drillStatus = TrainingDrillStatus.STILL_IN_PROGRESS)
+    fun `ON_PATH stays null until window closes then THEM`() {
+        val open = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         assertThat(TrainingEpisodeEnd.trainingOutcome(open)).isNull()
         assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(open)).isFalse()
     }
 
     @Test
+    fun `PATH_DRIED at window end maps to DISTRACTED not THEM`() {
+        val dried = scenarioState(drillStatus = TrainingDrillStatus.PATH_DRIED, difficulty = 0)
+            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(dried)).isTrue()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(dried)).isEqualTo(AiTrainingOutcome.DISTRACTED)
+        assertThat(TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd(dried.trainingEpisode!!).drillStatus)
+            .isEqualTo(TrainingDrillStatus.DISTRACTED)
+    }
+
+    @Test
+    fun `DISTRACTED maps to AiTrainingOutcome immediately mid-window`() {
+        val open = scenarioState(drillStatus = TrainingDrillStatus.DISTRACTED)
+            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(open)).isFalse()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(open)).isEqualTo(AiTrainingOutcome.DISTRACTED)
+    }
+
+    @Test
     fun `opening turn score gain at least focus points grades DISTRACTED`() {
         val focusPoints = ChallengeClaimCondition.PUSH_FORWARD.points
         val before = scenarioState(
-            drillStatus = TrainingDrillStatus.STILL_IN_PROGRESS,
+            drillStatus = TrainingDrillStatus.ON_PATH,
             openingTurnStartScoreUs = 0,
         ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         val after = before.copy(
@@ -79,7 +97,7 @@ class TrainingEpisodeEndDistractedTest {
     @Test
     fun `opening turn score gain below focus points stays in progress until window loss`() {
         val before = scenarioState(
-            drillStatus = TrainingDrillStatus.STILL_IN_PROGRESS,
+            drillStatus = TrainingDrillStatus.ON_PATH,
             openingTurnStartScoreUs = 0,
         ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         val after = before.copy(
@@ -91,14 +109,16 @@ class TrainingEpisodeEndDistractedTest {
         )
         val episode = before.trainingEpisode!!
         val graded = TrainingScenarioGrading.afterDrillStatusUpdate(pushForward, after, episode)
-        assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
+        assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.ON_PATH)
         val windowEnd = after.copy(trainingEpisode = graded).withTurnNumber(7)
         assertThat(TrainingEpisodeEnd.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
+        assertThat(TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd(graded).drillStatus)
+            .isEqualTo(TrainingDrillStatus.FAIL)
     }
 
     @Test
     fun `move the ball focus card points is one`() {
-        val state = scenarioState(drillStatus = TrainingDrillStatus.STILL_IN_PROGRESS)
+        val state = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH)
         assertThat(pushForward.expectedOpeningTurnPoints(state)).isEqualTo(ChallengeClaimCondition.PUSH_FORWARD.points)
     }
 

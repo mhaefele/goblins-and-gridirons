@@ -24,13 +24,14 @@ data class AiLegalChoiceDto(
     /** Perspective pitch linear for dest / Ball Guard; **-1** when the move has no board dest. */
     val pitchDestLin: Int = -1,
     /**
-     * Would grade [TrainingDrillStatus.PASS] on the opening coach turn.
-     * Choice drills may flag a strict PASS subset while [softMaskLegal] covers a wider class.
+     * On the lesson path toward drill PASS (may be an intermediate step).
+     * Not the grade itself — [TrainingDrillStatus] / trainingOutcome own that.
+     * Soft-mask defaults to this set; choice drills may widen [softMaskLegal] with fail distractors.
      */
     val passingLegal: Boolean = false,
     /**
-     * Rows that receive soft-mask logit bias (train sampling tilt). Does **not** remove other
-     * legal rows. Remap onto catalog logits in Python — not a policy feature.
+     * Soft-mask logit bias (train sampling tilt) — lesson path, optionally plus fail distractors.
+     * Does **not** remove other legal rows. Remap onto catalog logits in Python — not a policy feature.
      */
     val softMaskLegal: Boolean = false,
 )

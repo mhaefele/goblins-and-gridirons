@@ -13,7 +13,7 @@ from the wire (submitter perspective after the move).
      (PASS graded; often mid coach-window). −0.5 when the window closes on ``THEM``.
      ``DISTRACTED`` at end is 0. Not stacked on real match W/L.
   4. **Scenario passing-move bonus** — when the submitted row was ``passingLegal``
-     (mid-episode, whether or not the drill has PASSed yet). Louder on d0–d2
+     (lesson path toward drill PASS, including intermediates). Louder on d0–d2
      ([SCENARIO_PASSING_MOVE_BONUS_D0_D2]); milder from d3 up.
   5. **Scenario opening mispick** — on the **first** submit when a ``passingLegal``
      row was available and the chosen row was not (TRAIN scenarios only; env-gated).
@@ -22,9 +22,9 @@ from the wire (submitter perspective after the move).
      targeting / covering-radius spread / bonus-hand Δ (± per card) / etc. (see presets below).
      Shared shaped knobs (everything except ``baseline``) live as ``_SHARED_*``.
 
-Scenario episodes use this same stack. ``passingLegal`` marks PASS-grade curriculum moves
-(and the passing-move bonus above); ``softMaskLegal`` biases sampling only. Drill US/THEM
-grades curriculum/winrate. Difficulty-proxy drills use [RewardConfig.score_only] — score-margin (+ profile
+Scenario episodes use this same stack. ``passingLegal`` = on the lesson path (not the
+grade); ``softMaskLegal`` biases sampling only; drill US/THEM / ``trainingOutcome`` owns
+PASS. Difficulty-proxy drills use [RewardConfig.score_only] — score-margin (+ profile
 shaping) only.
 
 Eval runs with profile shaping off.
@@ -64,7 +64,7 @@ TERMINAL_LOSS = -1.0
 # Win credits on the PASS edge (``trainingOutcome`` → US); loss stays at coach-window close.
 SCENARIO_TERMINAL_WIN = 0.5
 SCENARIO_TERMINAL_LOSS = -0.5
-# Per submitting a ``passingLegal`` row (pickup / lesson path) — not soft-mask distractors.
+# Per submitting a ``passingLegal`` row (lesson path toward PASS) — not soft-mask distractors.
 SCENARIO_PASSING_MOVE_BONUS = 0.25
 # d0–d2: louder so opening mass can move before VecNormalize / GAE dilute the signal.
 SCENARIO_PASSING_MOVE_BONUS_D0_D2 = 1.0

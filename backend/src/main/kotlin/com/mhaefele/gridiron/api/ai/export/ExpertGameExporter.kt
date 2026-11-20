@@ -241,7 +241,7 @@ class ExpertGameExporter(
         if (!script.trainerTeamFilter(homeTeam)) return PlayGameOutcome.Skipped
         val requirePass = script.lookaheadSolveEval
         val maxAttempts = if (requirePass) MAX_SCENARIO_PLAY_ATTEMPTS else 1
-        var lastDrillStatus = TrainingDrillStatus.STILL_IN_PROGRESS
+        var lastDrillStatus = TrainingDrillStatus.ON_PATH
         repeat(maxAttempts) { attempt ->
             val state = matchGame.createScenarioMatch(
                 homeTeamId = homeTeam.id,

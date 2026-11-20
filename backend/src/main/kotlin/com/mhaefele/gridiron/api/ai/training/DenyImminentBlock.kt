@@ -7,7 +7,7 @@ import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.shared.TeamSide
 
-/** Soft-mask helpers for deny drills where an adjacent opposition Blocker threatens next turn. */
+/** Lesson-path helpers for deny drills where an adjacent opposition Blocker threatens next turn. */
 internal object DenyImminentBlock {
     fun threatenedPlayers(state: MatchState, trainerSide: TeamSide, filter: (Player) -> Boolean = { true }): List<Player> =
         state.board.players.values.filter { player ->
@@ -21,7 +21,7 @@ internal object DenyImminentBlock {
         }
     }
 
-    fun isSoftMaskEscapeOrBlock(
+    fun isEscapeOrBlock(
         action: LegalAction,
         state: MatchState,
         trainerSide: TeamSide,
@@ -32,14 +32,16 @@ internal object DenyImminentBlock {
                 val targetId = state.board.squareAt(action.destination).playerId ?: return false
                 val target = state.board.players[targetId] ?: return false
                 if (target.team != trainerSide.opposite() || target.status != PlayerStatus.STANDING) return false
-                return threatenedPlayers(state, trainerSide, threatenedFilter).any { adjacentThreat(state, it)?.id == target.id }
+                else return threatenedPlayers(state, trainerSide, threatenedFilter).any { adjacentThreat(state, it)?.id == target.id }
             }
             is LegalAction.Sidestep -> {
                 val threatened = state.board.players[action.playerId] ?: return false
                 if (threatened.team != trainerSide || !threatenedFilter(threatened)) return false
-                val threat = adjacentThreat(state, threatened) ?: return false
-                val dest = state.board.squareAt(action.path.squares.last())
-                return distance(dest, state.board.findSquare(threat.id), state.board) > 1
+                else {
+                    val threat = adjacentThreat(state, threatened) ?: return false
+                    val dest = state.board.squareAt(action.path.squares.last())
+                    return distance(dest, state.board.findSquare(threat.id), state.board) > 1
+                }
             }
             else                    -> return false
         }

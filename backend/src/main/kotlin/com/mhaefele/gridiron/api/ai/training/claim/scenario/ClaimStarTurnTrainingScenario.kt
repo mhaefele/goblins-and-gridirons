@@ -45,20 +45,17 @@ class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         require(starHasOpening) { "${scenario.name}: star $starId has no legal opening action" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isStarUnusedTypeAction(action, state, typesDone = emptySet())
-
-    override fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskOpeningMove(action, state, trainerSide)
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val starId = requireStarTurnStarId(state)
-        val typesDone = state.currentTurnState.actionsThisTurn
-            .filter { it.playerId == starId && !it.isFree }
-            .map { it.actionType }
-            .toSet()
-        if (typesDone.size !in 1..2) return false
-        return isStarUnusedTypeAction(action, state, typesDone)
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        if (isOpeningMove) return isStarUnusedTypeAction(action, state, typesDone = emptySet())
+        else {
+            val starId = requireStarTurnStarId(state)
+            val typesDone = state.currentTurnState.actionsThisTurn
+                .filter { it.playerId == starId && !it.isFree }
+                .map { it.actionType }
+                .toSet()
+            if (typesDone.size !in 1..2) return false
+            else return isStarUnusedTypeAction(action, state, typesDone)
+        }
     }
 
     private fun isStarUnusedTypeAction(
@@ -67,12 +64,14 @@ class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         typesDone: Set<ActionType>,
     ): Boolean {
         if (action !is LegalAction.PlayerLegalAction) return false
-        val starId = requireStarTurnStarId(state)
-        if (action.playerId != starId || action.actionType !in SHOW_THEM_PLAYER_ACTIONS) return false
-        if (action.actionType in typesDone) return false
-        // Trapdoor Runs remove the star — cannot chain the three distinct actions the card needs.
-        if (action is LegalAction.PathMovement && state.board.squareAt(action.path.squares.last()).isTrapdoor()) return false
-        return true
+        else {
+            val starId = requireStarTurnStarId(state)
+            if (action.playerId != starId || action.actionType !in SHOW_THEM_PLAYER_ACTIONS) return false
+            else if (action.actionType in typesDone) return false
+            // Trapdoor Runs remove the star — cannot chain the three distinct actions the card needs.
+            else if (action is LegalAction.PathMovement && state.board.squareAt(action.path.squares.last()).isTrapdoor()) return false
+            else return true
+        }
     }
 
     private fun requireStarTurnStarId(state: MatchState): PlayerId {

@@ -9,7 +9,6 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction.PathMovement
 import com.mhaefele.gridiron.api.dto.response.LegalAction.PlayerLegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
-import com.mhaefele.gridiron.integration.support.MatchApi
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.TrainingDrillStatus
@@ -56,12 +55,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertClaimScenarioOpensWithExpectedMoves(scenario, difficulty = 0)
     }
 
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
-    fun `suggested moves claim the focus card`(scenario: TrainingScenarioEnum) {
-        withRandomDiceRetries { playSuggestedMovesUntilDrillPass(scenario, difficulty = 0) }
-    }
-
     @ParameterizedTest(name = "difficulty={0}")
     @ValueSource(ints = [0, 3, 4, 5])
     fun `claim difficulty scatters extras after the lesson pieces`(difficulty: Int) {
@@ -93,15 +86,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         // Fixture create + aiStep — no dice retries. Wrong-type focus leaks must fail here, not get swallowed.
         repeat(D4_STABILITY_REPEATS) {
             assertClaimScenarioOpensWithExpectedMoves(scenario, difficulty = 4)
-        }
-    }
-
-    @ParameterizedTest(name = "{0} d4")
-    @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
-    fun `suggested moves claim the focus card at d4`(scenario: TrainingScenarioEnum) {
-        // Per-repeat retries — one unlucky board must not burn the whole stability budget.
-        repeat(D4_STABILITY_REPEATS) {
-            withRandomDiceRetries(attempts = RANDOM_DICE_RETRIES) { playSuggestedMovesUntilDrillPass(scenario, difficulty = 4) }
         }
     }
 
@@ -151,7 +135,10 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         assertThat(step.harness.legalRows.filter { it.softMaskLegal && it.action is LegalAction.ReplaceChallenge })
             .isNotEmpty()
-        assertThat(step.harness.legalRows.filter { it.passingLegal }).isEmpty()
+        // Bait discard is on the lesson path (same as other claim opens).
+        assertThat(step.harness.legalRows.filter { it.passingLegal })
+            .isNotEmpty()
+            .allMatch { it.action is LegalAction.ReplaceChallenge }
     }
 
     @Test
@@ -239,11 +226,13 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(softMask)
             .withFailMessage("$scenario d$difficulty: expected soft-mask bait ReplaceChallenge")
             .isNotEmpty()
-        assertThat(softMask).allMatch { it.action is LegalAction.ReplaceChallenge }
-        assertThat(passing)
-            .withFailMessage("$scenario d$difficulty: replace step must not PASS (claim comes after)")
-            .isEmpty()
-        assertFocusClaimActionTypes(scenario, difficulty, response.matchId)
+            assertThat(softMask).allMatch { it.action is LegalAction.ReplaceChallenge }
+            // Bait discard is on the lesson path (`passingLegal`); drillStatus still waits for the claim.
+            assertThat(passing)
+                .withFailMessage("$scenario d$difficulty: expected passingLegal bait ReplaceChallenge")
+                .isNotEmpty()
+            assertThat(passing).allMatch { it.action is LegalAction.ReplaceChallenge }
+            assertFocusClaimActionTypes(scenario, difficulty, response.matchId)
     }
 
     /** Typed claim drills: after replace + Pre-Turn drain, focus annotations must be the taught action class. */
@@ -279,88 +268,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         check(state.currentTurnState.phase == TurnPhase.PLAYER_ACTION && pending is RegularPlayerAction && pending.delegate == null) { "claim replace: expected PLAYER_ACTION select after bait discard, was phase=${state.currentTurnState.phase} pending=${pending?.javaClass?.simpleName}\n${getDomainEventsString(matchId)}" }
     }
 
-    private fun playSuggestedMovesUntilDrillPass(scenario: TrainingScenarioEnum, difficulty: Int) {
-        val response = createClaimMatch(scenario, difficulty = difficulty, awayControlledBy = CoachControl.HUMAN)
-        matchId = response.matchId
-        playUntilClaimed(scenario, matchId) { step ->
-            val state = loadMatch(matchId)
-            val replaceSoft = step.harness.legalRows.filter { it.action is LegalAction.ReplaceChallenge && it.softMaskLegal }
-            val claim = step.harness.legalRows.firstOrNull { it.action is LegalAction.ClaimChallenge }
-            val softMask = step.harness.legalRows.filter { it.softMaskLegal }
-            val passing = step.harness.legalRows.filter { it.passingLegal }
-            // Prefer soft-mask (solvability search on multi-step TRAIN drills), then PASS rows.
-            val guided = softMask.ifEmpty { passing }
-            val guidedPick = if (scenario == TrainingScenarioEnum.CLAIM_STAR_TURN) {
-                // Prefer Mark/Block over wandering Runs so the star stays in range to chain types.
-                sequenceOf(
-                    guided.filter { it.action is LegalAction.Mark },
-                    guided.filter { it.action is LegalAction.Block },
-                    guided.filter { it.action is LegalAction.Sidestep },
-                    guided.filter { it.action is LegalAction.Foul },
-                    guided.filter { it.action is LegalAction.Throw },
-                    guided.filter { it.action is LegalAction.Run },
-                ).firstOrNull { it.isNotEmpty() } ?: guided
-            } else {
-                guided.filter { it.action.potentialChallengeClaims.isNotEmpty() }.ifEmpty {
-                    sequenceOf(
-                        guided.filter { it.action is LegalAction.Mark },
-                        guided.filter { it.action is LegalAction.Block },
-                        guided.filter { it.action is LegalAction.Sidestep },
-                        guided.filter { it.action is LegalAction.Run },
-                    ).firstOrNull { it.isNotEmpty() } ?: guided
-                }
-            }
-            val starOpening = if (
-                scenario == TrainingScenarioEnum.CLAIM_STAR_TURN &&
-                guided.isEmpty() &&
-                state.currentTurnState.actionsThisTurn.isEmpty() &&
-                replaceSoft.isEmpty()
-            ) {
-                starOpeningChoice(step, state)
-            } else {
-                null
-            }
-            val decline =
-                step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus || it.action is LegalAction.Skip || false /* keepOffer retired */ }
-            when {
-                replaceSoft.isNotEmpty() -> replaceSoft.first().action.id
-                claim != null            -> claim.action.id
-                guidedPick.isNotEmpty()  -> guidedPick.first().action.id
-                starOpening != null      -> starOpening
-                decline != null          -> decline.action.id
-                else                     -> error(
-                    "$scenario d$difficulty: no replace/claim/soft-mask/passing/decline; kinds=${step.harness.legalRows.map { it.action::class.simpleName }}\n${getDomainEventsString(matchId)}",
-                )
-            }
-        }
-    }
-
-    private fun playUntilClaimed(
-        scenario: TrainingScenarioEnum,
-        matchId: MatchId,
-        pickLegalId: (AiNestedStepDto) -> LegalActionId,
-    ) {
-        val match = MatchApi(api, matchId)
-        var steps = 0
-        var activeChallengeClaims = emptyList<ChallengeClaimCondition>()
-        while (!drillPassed(match)) {
-            check(++steps <= 24) { "$scenario: too many suggested steps without claiming\n${getDomainEventsString(matchId)}" }
-            val before = loadMatch(match)
-            check(before.currentTurnState.activeCoach == TeamSide.HOME) { "$scenario: HOME lost the turn before claiming via suggested moves.\nRemaining Challenges:  $activeChallengeClaims\n${getDomainEventsString(matchId)}." }
-            activeChallengeClaims = before.cards.activeChallengeClaims()
-            // Pre-Turn (forced replace) has actionsRemaining=0 — do not treat that as 3 actions used.
-            if (before.currentTurnState.phase == TurnPhase.PLAYER_ACTION) {
-                val actionBudget = trainingScenarios.implementation(scenario).expectedBudgetedActions
-                val actionsUsed = before.currentTurnState.actionsThisTurn.count { !it.isFree }
-                check(actionsUsed <= actionBudget) { "$scenario: used $actionsUsed/$actionBudget actions without claiming\nRemaining Challenges:  $activeChallengeClaims\n${getDomainEventsString(matchId)}" }
-            }
-
-            val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-            api.play(matchId, pickLegalId(step))
-        }
-        assertThat(loadMatch(match).trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
-    }
-
     private fun createClaimMatch(
         scenario: TrainingScenarioEnum,
         difficulty: Int = 0,
@@ -368,9 +275,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     ) = api.createScenarioMatch(
         scenarioMatchRequest(scenario, difficulty = difficulty, awayControlledBy = awayControlledBy),
     )
-
-    private fun drillPassed(match: MatchApi): Boolean =
-        loadMatch(match).trainingEpisode!!.drillStatus == TrainingDrillStatus.PASS
 
     private companion object {
         const val D4_STABILITY_REPEATS = 5

@@ -42,14 +42,15 @@ class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         require(state.cards.activeCards().any { it.challenge == LOCK_THEM_DOWN }) { "${scenario.name}: Lock Them Down! must be active" }
-        require(legals.any { isSoftMaskOpeningMove(it, state, trainerSide) }) { "${scenario.name}: no legal Block on a Lock Them Down threat marker" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Block) return false
-        val targetId = state.board.squareAt(action.destination).playerId ?: return false
-        val target = state.board.players[targetId] ?: return false
-        return isLockThemDownThreatMarker(target, state.board, trainerSide)
+        else {
+            val targetId = state.board.squareAt(action.destination).playerId ?: return false
+            val target = state.board.players[targetId] ?: return false
+            return isLockThemDownThreatMarker(target, state.board, trainerSide)
+        }
     }
 
     companion object {

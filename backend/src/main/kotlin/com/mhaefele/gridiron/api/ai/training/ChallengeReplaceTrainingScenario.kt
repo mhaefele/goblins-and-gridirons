@@ -58,6 +58,6 @@ class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
         require(replaces.size == 3) { "CHALLENGE_REPLACE: expected 3 ReplaceChallenge legals, was ${replaces.size}" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         action is LegalAction.ReplaceChallenge
 }

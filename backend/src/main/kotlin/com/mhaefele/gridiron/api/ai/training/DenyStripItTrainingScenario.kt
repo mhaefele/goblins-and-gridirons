@@ -32,9 +32,8 @@ class DenyStripItTrainingScenario : AbstractTrainingScenario() {
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         require(state.cards.activeCards().any { it.challenge == STRIP_IT }) { "${scenario.name}: Strip It! must be active" }
         require(state.board.players.values.any { it.team == trainerSide && it.holdsBall() }) { "${scenario.name}: trainer must hold the ball" }
-        require(legals.any { isSoftMaskOpeningMove(it, state, trainerSide) }) { "${scenario.name}: no Sidestep escape or Block on the Free Up threat" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        DenyImminentBlock.isSoftMaskEscapeOrBlock(action, state, trainerSide) { it.holdsBall() }
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        DenyImminentBlock.isEscapeOrBlock(action, state, trainerSide) { it.holdsBall() }
 }

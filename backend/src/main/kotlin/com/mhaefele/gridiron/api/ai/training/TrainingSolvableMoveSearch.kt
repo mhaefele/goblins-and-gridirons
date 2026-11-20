@@ -42,7 +42,7 @@ class TrainingSolvableMoveSearch(
     fun softMaskIds(state: MatchState, roots: List<LegalAction>): Set<LegalActionId>? {
         val episode = state.trainingEpisode ?: return null
         if (episode.episodeMode != TrainingEpisodeMode.TRAIN) return null
-        if (episode.drillStatus != TrainingDrillStatus.STILL_IN_PROGRESS) return null
+        if (!episode.drillStatus.isInProgress) return null
         if (!episode.scenario.name.startsWith("CLAIM_")) return null
         // Opening-turn gate lives here (training policy), not inside the game-tree search.
         if (!trainingScenarios.isTrainerOpeningTurn(state)) return null
@@ -56,9 +56,8 @@ class TrainingSolvableMoveSearch(
         // First budgeted select: heuristic soft-mask is good enough — skip the tree walk.
         if (state.currentTurnState.actionsThisTurn.isEmpty()) return null
 
-        // Do not OR-expand the full legal menu — only roots the scenario already treats as lesson
-        // soft-mask (e.g. Show Them How star, Keep Running unused Runs). Huge fan-out cut.
-        val lessonRoots = roots.filter { trainingScenarios.isSoftMaskScenarioMove(it, state) }
+        // Do not OR-expand the full legal menu — only lesson-path roots (not soft-mask distractors).
+        val lessonRoots = roots.filter { trainingScenarios.isPassingScenarioMove(it, state) }
         if (lessonRoots.isEmpty()) return null
 
         val started = System.nanoTime()
@@ -77,7 +76,7 @@ class TrainingSolvableMoveSearch(
     /**
      * Grade the dry-run apply, then map to search outcome.
      * Any line that cannot still reach PASS fails immediately (no kid expand):
-     * DISTRACTED episode grade, or a coach-select move off the lesson soft-mask line
+     * DISTRACTED episode grade, or a coach-select move off the lesson path
      * (wrong Show Them How player, non-Run on Keep Running, …).
      */
     private fun passEvaluator(): DeterministicActionSearch.SearchEvaluator =
@@ -92,15 +91,16 @@ class TrainingSolvableMoveSearch(
         }
 
     /**
-     * Coach-select player move that is not on this scenario's soft-mask lesson line.
-     * Mid-action / claim / decline are not judged here — soft-mask is false there by design.
+     * Coach-select player move that is not on this scenario's lesson path.
+     * Mid-action / claim / decline are not judged here — path is false there by design (except
+     * claim Skip / ClaimChallenge bridges owned by the claim scripts).
      */
     private fun isDeadLessonChoice(before: MatchState, action: LegalAction): Boolean {
         if (before.currentTurnState.currentPlayerAction != null) return false
         return when (action) {
             is LegalAction.BasicPlayerAction,
             is LegalAction.DeclareRun,
-                -> !trainingScenarios.isSoftMaskScenarioMove(action, before)
+                -> !trainingScenarios.isPassingScenarioMove(action, before)
             else -> false
         }
     }

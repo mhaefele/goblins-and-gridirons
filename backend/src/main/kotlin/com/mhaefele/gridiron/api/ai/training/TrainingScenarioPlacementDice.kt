@@ -4,7 +4,7 @@ import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.shared.Direction
 
-/** Deterministic dice for scenario placement (crank + [AbstractTrainingScenario.actionToPrime]). */
+/** Deterministic dice for scenario placement (crank + [AbstractTrainingScenario.pickPlacementAdvanceMove]). */
 object TrainingScenarioPlacementDice {
     /** Failed throw check — Pinpoint Passer / Do-Over held reroll window. */
     val FAILED_SHORT_THROW: ScriptedDiceRoller.() -> Unit = {

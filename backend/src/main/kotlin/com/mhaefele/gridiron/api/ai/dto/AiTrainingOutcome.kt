@@ -1,18 +1,19 @@
 package com.mhaefele.gridiron.api.ai.dto
 
 /**
- * Drill grade on the harness — curriculum / reward only (not obs-packed).
+ * Curriculum outcome on the harness — independent of the coach-window play cutoff.
  *
- * [US] may appear mid coach-window once [com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]
- * is set; [THEM] / [DISTRACTED] only when the gym episode ends.
+ * [US] / [DISTRACTED] appear as soon as [com.mhaefele.gridiron.model.TrainingDrillStatus] finals
+ * stick (mid-window OK). [THEM] when [TrainingDrillStatus.FAIL] sticks (typically play-end
+ * finalize of off-path / incomplete). Null while drill [TrainingDrillStatus.isInProgress].
  */
 enum class AiTrainingOutcome {
-    /** Focus lesson solved ([com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]). */
+    /** Lesson solved ([com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]). */
     US,
 
-    /** Coach window closed without pass ([com.mhaefele.gridiron.model.TrainingDrillStatus.STILL_IN_PROGRESS]). */
+    /** Missed the lesson / failed ([com.mhaefele.gridiron.model.TrainingDrillStatus.FAIL]). */
     THEM,
 
-    /** Opening turn scored but missed the focus ([com.mhaefele.gridiron.model.TrainingDrillStatus.DISTRACTED]). */
+    /** Draw — wrong-lesson score or path-dried play-end ([com.mhaefele.gridiron.model.TrainingDrillStatus.DISTRACTED]). */
     DISTRACTED,
 }

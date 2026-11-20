@@ -165,10 +165,11 @@ data class TrainingEpisodeConfig(
      */
     val openingTurnNumber: Int = 1,
     /**
-     * Sticky drill grade. Scenarios are only asked while [TrainingDrillStatus.STILL_IN_PROGRESS];
-     * [TrainingDrillStatus.PASS] and [TrainingDrillStatus.DISTRACTED] stick for the rest of the episode.
+     * Path-track / curriculum grade. Live states ([TrainingDrillStatus.isInProgress]) keep updating;
+     * finals ([PASS] / [DISTRACTED] / [FAIL]) stick for the rest of the episode.
+     * Default [ON_PATH] is overwritten at open for exposure boards ([EXPOSURE]).
      */
-    val drillStatus: TrainingDrillStatus = TrainingDrillStatus.STILL_IN_PROGRESS,
+    val drillStatus: TrainingDrillStatus = TrainingDrillStatus.ON_PATH,
     /** Trainer score when the episode opens — always zero on a fresh scenario board. */
     val openingTurnStartScoreUs: Int = 0,
     /** Trainer score when [openingTurnNumber] ends; set when [MatchProgress.turnNumber] advances past it. */

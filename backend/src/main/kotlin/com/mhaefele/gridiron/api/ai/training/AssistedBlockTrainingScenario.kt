@@ -36,7 +36,7 @@ class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
         require(blocks.any { !isAssisted(it, state.board) }) { "ASSISTED_BLOCK: no unassisted Block" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         action is LegalAction.Block && isAssisted(action, state.board)
 
     private fun isAssisted(action: LegalAction.Block, board: Board): Boolean {
