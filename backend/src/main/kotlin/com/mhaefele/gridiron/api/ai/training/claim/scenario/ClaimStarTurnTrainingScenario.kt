@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component
  * step of the opening turn (any order among distinct types — not a fixed Run→Mark→Block script).
  *
  * Star is placed beyond scoring range so a Touchdown Run is not a competing "easy win."
+ * Suffix curriculum: [scriptedPrefixLength] + PASS play-out in [com.mhaefele.gridiron.api.ai.training.TrainingScenarios].
  */
 @Component
 class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {

@@ -164,8 +164,8 @@ abstract class AbstractChallengeClaimTrainingScenario(
 
     /**
      * Claim structural path (replace bait, mid-action Skip/ClaimChallenge) then
-     * [isPassingClaimLessonMove] for the focus line. [TrainingScenarios] owns one-shot frozen-id
-     * follow-up; multi-move drills override [isPassingClaimLessonMove].
+     * [isPassingClaimLessonMove] for the focus line. Multi-move drills override
+     * [isPassingClaimLessonMove]; one-shots use live claimsFocus (not frozen opening ids).
      */
     override val touchdownPassPolicy = TouchdownPassPolicy.NEVER
     override val passOnLessonPathSubmit = false
@@ -190,9 +190,9 @@ abstract class AbstractChallengeClaimTrainingScenario(
     }
 
     /**
-     * Focus lesson-path rows after replace / mid-action gates. Default: [claimsFocus] on the
-     * opening pick; multi-move default false on follow-up (override for Keep Running / …).
-     * One-shot follow-up is [TrainingScenarios] frozen-id + re-check with ``isOpeningMove=true``.
+     * Focus lesson-path rows after replace / mid-action gates. Default: [claimsFocus] on opening
+     * and one-shot follow-up (live annotation — not frozen opening ids). Multi-move default false
+     * on follow-up (override for Keep Running / …).
      */
     protected open fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         if (!isOpeningMove && expectedBudgetedActions > 1) false else claimsFocus(action)

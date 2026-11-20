@@ -58,7 +58,10 @@ abstract class AbstractTrainingScenario {
     /**
      * After the first crank, [TrainingScenarios] keeps calling this and playing the returned
      * legal until null (stop). Held-check drills return the Block/Throw once, then null once
-     * the held window is open. Default none — episode opens on the first player pick.
+     * the held window is open. Default none.
+     *
+     * Suffix curriculum ([scriptedPrefixLength]) is a sibling auto-advance on the PASS path —
+     * do not encode it here; [TrainingScenarios] plays those rows after the opening surface is parked.
      */
     open fun pickPlacementAdvanceMove(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction? = null
 
@@ -84,6 +87,19 @@ abstract class AbstractTrainingScenario {
      * [com.mhaefele.gridiron.integration.TrainingScenarioSoftMaskWalkTest] covers them.
      */
     open val hasPassingLessonPath: Boolean = true
+
+    /**
+     * How many lesson steps to play out before handing the seat to the learner (suffix curriculum).
+     * Default: d0 leaves 1 step, d1 leaves 2, … up to [expectedBudgetedActions]; one-shot /
+     * exposure boards → 0. [TrainingScenarios] plays live [isPassingScenarioMove] rows (same
+     * mutator path as [pickPlacementAdvanceMove]); a dead path fails placement — no walk-back.
+     */
+    open fun scriptedPrefixLength(difficulty: Int): Int =
+        if (expectedBudgetedActions <= 1 || !hasPassingLessonPath) {
+            0
+        } else {
+            (expectedBudgetedActions - minOf(expectedBudgetedActions, difficulty + 1)).coerceAtLeast(0)
+        }
 
     /**
      * How a trainer TD on the opening turn grades. [TrainingScenarioGrading] applies this —
@@ -126,10 +142,11 @@ abstract class AbstractTrainingScenario {
      * Lesson-path move (``passingLegal``): on the way to drill PASS, including intermediates.
      * Does **not** grade by itself — [TrainingScenarioGrading.finalDrillStatus] owns PASS.
      *
-     * [TrainingScenarios] applies episode gates, one-shot frozen-id follow-up, then delegates here.
-     * [isOpeningMove] is true when no budgeted action has started yet (empty ``actionsThisTurn`` and
-     * no open player-action). Multi-step drills branch on it; one-shots usually ignore it
-     * (TrainingScenarios re-checks the opening predicate against frozen ids on follow-up).
+     * [TrainingScenarios] applies episode gates, then delegates here. [isOpeningMove] is true when
+     * no budgeted action has started yet (empty ``actionsThisTurn`` and no open player-action).
+     * Multi-step drills branch on it; claim one-shots use live mid-turn predicates. Board one-shots
+     * may still see a frozen-id follow-up that re-enters with ``isOpeningMove=true`` (smell — TODO
+     * on that gate in [TrainingScenarios]).
      */
     open fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean = false
 

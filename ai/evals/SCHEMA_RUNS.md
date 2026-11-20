@@ -24,20 +24,12 @@ should stay within about −10% relative of the prior overnight.
 Curriculum / grading / verbose-hygiene work queued after the overnight read — owned
 under [`BACKLOG.md`](../BACKLOG.md), not another schema bump.
 
-1. **PASS credit anywhere in the turn** — one-shot claim throws (Connect, …): grade
-   PASS when a mid-turn throw is still Connect-eligible / `claimsFocus`, not only the
-   frozen opening PASS id.
-   → [AI2.17b checkbox](../BACKLOG.md#ai217b--missed-challenge-claims)
-2. **Suffix curriculum — last claim step first** — early difficulties for multi-step /
-   3-claim drills open with only the final claimable move left; lengthen the prefix
-   as difficulty rises.
-   → [AI2.17c checkbox](../BACKLOG.md#ai217c--missed-clean-sweep)
-3. **Verbose multi-step strip: report the important decision** — Clean Sweep–style
-   `s0=…; s1=…; …; s6=…` lines dump every opening-turn step. Pick the decision that
-   matters (often not s0 replace / not the first RPA) and print that plus maybe a
-   short follow-up, instead of the full chain. Cousin of Suggested improvement #3
-   (don’t trust opening Ep on fat-mask / multi-step drills).
-   → [Prime checkbox](../BACKLOG.md#prime--do-before-more-curriculum-polish)
+1. ~~**PASS credit anywhere in the turn**~~ — **done:** one-shot claim follow-up uses
+   live `claimsFocus` (not frozen opening ids).
+2. ~~**Suffix curriculum — last claim step first**~~ — **done:** live ``passingLegal``
+   play-out from `scriptedPrefixLength` (dead path fails placement).
+3. ~~**Verbose multi-step strip: report the important decision**~~ — **done:** strip
+   prints first non-replace lesson step (+ one follow-up).
 
 ## Contents
 

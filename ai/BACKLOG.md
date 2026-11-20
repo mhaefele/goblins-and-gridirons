@@ -16,7 +16,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 - [x] **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Held dice in obs** (schema 11). Scenarios still open.
 - [ ] **Summary:** replace pre-split `scenario_b` fallback in `_scenario_b_summary_row` with first-class export-freeze + `evals/scenario_b` (and fill `export` / `scenario_a` the same way).
-- [ ] **Verbose multi-step strip — important decision only:** multi-step drills (Clean Sweep, …) print every opening-turn step (`s0=replace…; s1=block…; …; s6=…`) via [`eval_opening_diag.format_decision_steps_score_bits`](gridiron_ai/debug/eval_opening_diag.py) / summarize + `--verbose` evidence. That is too long to scan. Identify which step is the *lesson* decision when it is not the first (and optionally one follow-up), and report that slice instead of the full chain. Motivated by schema-27 overnight hygiene: [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md) open follow-up #3.
+- [x] **Verbose multi-step strip — important decision only:** [`format_decision_step_bits`](gridiron_ai/debug/eval_opening_diag.py) now prints the first non-replace lesson step (+ one follow-up), not the full `s0…sN` chain.
 
 ---
 
@@ -377,7 +377,7 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Suggested fixes** | Claim-family scenario coverage for high-frequency misses (`Star Turn!`, `Fan Out!`, `Keep Running!`, `Push Forward!`, … — refresh list from BlindSpotArena aggregates); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
 | **Acceptance** | Higher claim points / game in eval; fewer `missed-claim` tags on fixed blind-spot runs. |
 
-- [ ] **PASS credit anywhere in the turn (one-shot claim throws)** — Connect / other `succeedsOnAttempt` claim drills currently freeze opening PASS ids; a later Connect-eligible throw that is not that frozen id gets no attempt PASS (and no `*`) even when it could bank the card. Grade PASS (and keep soft-mask / expected annotation honest) when any in-turn throw is still `claimsFocus` for the focus card — not only the opening one-shot window. See schema-27 Connect miss notes in [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md).
+- [x] **PASS credit anywhere in the turn (one-shot claim throws)** — one-shot claim follow-up PASS/soft-mask now uses live `claimsFocus` (not frozen opening ids). See [`AbstractChallengeClaimTrainingScenario`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/claim/AbstractChallengeClaimTrainingScenario.kt).
 
 ### Reward / shaping first
 
@@ -392,7 +392,7 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Suggested fixes** | Light shaping on `claimsThisTurn` / sweep; one scenario that grades a three-claim turn; track sweeps in eval metrics. |
 | **Acceptance** | Non-zero Clean Sweep rate improvement vs prior checkpoint on eval + fewer `missed-clean-sweep` tags. |
 
-- [ ] **Suffix curriculum by difficulty (last claim step first)** — for multi-claim / multi-event claim drills (Clean Sweep, Keep Running, All Hands, Star Turn, …), work backwards so early difficulties only need the **last** claimable step: d0 opens with that step left; d1 with two left; higher diffs lengthen the prefix (Lookahead/scripted play-out, then hand seat to learner). Today `difficulty` is mostly board scatter — this is a second axis. Same idea under [AI2.17b](#ai217b--missed-challenge-claims) for long single-card lines. Tracked from schema-27 overnight: [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md).
+- [x] **Suffix curriculum by difficulty (last claim step first)** — `AbstractTrainingScenario.scriptedPrefixLength` + live ``passingLegal`` play-out in [`TrainingScenarios`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/TrainingScenarios.kt) (same mutator as held-check; dead path fails placement). Applies to multi-step claims (incl. Clean Sweep) and board multi-step (e.g. Marked Run).
 
 #### AI2.17d — Defense leaks (TD + claims)
 
