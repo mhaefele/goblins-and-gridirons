@@ -16,6 +16,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 - [x] **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Held dice in obs** (schema 11). Scenarios still open.
 - [ ] **Summary:** replace pre-split `scenario_b` fallback in `_scenario_b_summary_row` with first-class export-freeze + `evals/scenario_b` (and fill `export` / `scenario_a` the same way).
+- [ ] **Verbose multi-step strip — important decision only:** multi-step drills (Clean Sweep, …) print every opening-turn step (`s0=replace…; s1=block…; …; s6=…`) via [`eval_opening_diag.format_decision_steps_score_bits`](gridiron_ai/debug/eval_opening_diag.py) / summarize + `--verbose` evidence. That is too long to scan. Identify which step is the *lesson* decision when it is not the first (and optionally one follow-up), and report that slice instead of the full chain. Motivated by schema-27 overnight hygiene: [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md) open follow-up #3.
 
 ---
 
@@ -376,6 +377,8 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Suggested fixes** | Claim-family scenario coverage for high-frequency misses (`Star Turn!`, `Fan Out!`, `Keep Running!`, `Push Forward!`, … — refresh list from BlindSpotArena aggregates); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
 | **Acceptance** | Higher claim points / game in eval; fewer `missed-claim` tags on fixed blind-spot runs. |
 
+- [ ] **PASS credit anywhere in the turn (one-shot claim throws)** — Connect / other `succeedsOnAttempt` claim drills currently freeze opening PASS ids; a later Connect-eligible throw that is not that frozen id gets no attempt PASS (and no `*`) even when it could bank the card. Grade PASS (and keep soft-mask / expected annotation honest) when any in-turn throw is still `claimsFocus` for the focus card — not only the opening one-shot window. See schema-27 Connect miss notes in [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md).
+
 ### Reward / shaping first
 
 #### AI2.17c — Missed Clean Sweep
@@ -389,7 +392,7 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Suggested fixes** | Light shaping on `claimsThisTurn` / sweep; one scenario that grades a three-claim turn; track sweeps in eval metrics. |
 | **Acceptance** | Non-zero Clean Sweep rate improvement vs prior checkpoint on eval + fewer `missed-clean-sweep` tags. |
 
-- [ ] **Suffix curriculum by difficulty** — for multi-claim / multi-event claim drills (Clean Sweep, Keep Running, …), work backwards: d0 starts with only the last claimable move left; d1 with two moves left on the path; higher diffs lengthen the prefix (Lookahead/scripted play-out, then hand seat to learner). Today `difficulty` is mostly board scatter — this would be a second axis. Same idea can apply under [AI2.17b](#ai217b--missed-challenge-claims) for long claim lines.
+- [ ] **Suffix curriculum by difficulty (last claim step first)** — for multi-claim / multi-event claim drills (Clean Sweep, Keep Running, All Hands, Star Turn, …), work backwards so early difficulties only need the **last** claimable step: d0 opens with that step left; d1 with two left; higher diffs lengthen the prefix (Lookahead/scripted play-out, then hand seat to learner). Today `difficulty` is mostly board scatter — this is a second axis. Same idea under [AI2.17b](#ai217b--missed-challenge-claims) for long single-card lines. Tracked from schema-27 overnight: [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md).
 
 #### AI2.17d — Defense leaks (TD + claims)
 

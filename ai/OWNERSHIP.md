@@ -15,6 +15,7 @@ Doc roles (do not restate each other):
 | [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) | Soft-mask sampling tilt |
 | [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) | Catalog Discrete open todos / deferred |
 | [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades) | Obs / Discrete upgrade candidates + overnight bar |
+| [`evals/SCHEMA_RUNS.md`](evals/SCHEMA_RUNS.md) | Schema overnight ledger vs prior run + struggling drills |
 | [`BLINDSPOTS.md`](BLINDSPOTS.md) | Model-vs-lookahead failure taxonomy + remediation pointers |
 | [`BACKLOG.md`](BACKLOG.md) | Open tasks only |
 

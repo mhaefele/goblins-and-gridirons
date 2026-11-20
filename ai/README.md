@@ -12,6 +12,7 @@ Python harness (Stable-Baselines3) over the Kotlin `/api/ai/...` trainer API.
 | [TRAINING_ROADMAP.md](TRAINING_ROADMAP.md) | Phases, gates, mix knobs |
 | [ACTION_SAMPLING.md](ACTION_SAMPLING.md) | Soft-mask sampling tilt |
 | [action-heads/BACKLOG.md](action-heads/BACKLOG.md) | Catalog / schema-26 open todos |
+| [evals/SCHEMA_RUNS.md](evals/SCHEMA_RUNS.md) | Schema overnight ledger (26→27+, struggles + drill blurbs) |
 
 **Engine:** [`../backend/`](../backend/) · **Eval bots:** `backend/.../game/opponent/` ([AI1](../archive/BACKLOG-done.md#ai1--basic-computer-opponent)).
 
