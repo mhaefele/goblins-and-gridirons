@@ -4,7 +4,14 @@ package com.mhaefele.gridiron.game.opponent.onnx.schema15
 
 import com.mhaefele.gridiron.model.catalog.BonusPlay
 
-/** Schema-15 AttachedBonus sugar indices (frozen; match main at schema 15). */
+/**
+ * Schema-15 AttachedBonus sugar indices (frozen; match main at schema 15).
+ *
+ * Only expandFromHand geometry twins (Sprint / Weave / Press / Ice Cold / Hail Mary).
+ * [com.mhaefele.gridiron.api.dto.response.LegalAction.PlayBonusCard] rows also carry
+ * `requiredBonusCard` but are separate [Schema15LegalKind]s — they must **not** go through
+ * this map.
+ */
 object Schema15AttachedBonusEncoding {
     private val INDEX_BY_BONUS = mapOf(
         BonusPlay.Sprint to 0,
@@ -14,6 +21,8 @@ object Schema15AttachedBonusEncoding {
         BonusPlay.`Hail Mary Pass` to 4,
     )
 
+    fun indexOrNull(bonus: BonusPlay): Int? = INDEX_BY_BONUS[bonus]
+
     fun indexFor(bonus: BonusPlay): Int =
-        INDEX_BY_BONUS[bonus] ?: error("Bonus $bonus is not encoded as Schema15 AttachedBonus")
+        indexOrNull(bonus) ?: error("Bonus $bonus is not encoded as Schema15 AttachedBonus")
 }

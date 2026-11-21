@@ -31,6 +31,9 @@ class Schema15LegalChoiceMapper(
                 action is LegalAction.DeclineBonus &&
                     actions.any { it is LegalAction.ChooseBlockReroll || it is LegalAction.ChooseThrowReroll }
             }
+            // Geometry twins outside the frozen AttachedBonus set (Momentum / Slip Away / …) have no
+            // sugar index — drop them so they cannot collide with the plain twin under an empty sugar.
+            .filterNot { action -> isUnencodedGeometryAttachedBonus(action) }
         val choices = forAi.map { toChoice(it, perspectiveSeat) }
         val deduped = preferUniqueHarnessKeys(choices)
         checkDistinctHarnessFactorKeys(deduped)
@@ -42,7 +45,12 @@ class Schema15LegalChoiceMapper(
         val (free, sugar) = action.toFreeAndSugar(perspectiveSeat)
         val sugarWithBonus = buildList {
             addAll(sugar)
-            action.requiredBonusCard?.let { add(Schema15Factor.AttachedBonus(Schema15AttachedBonusEncoding.indexFor(it))) }
+            // Play* kinds already encode the card; only expandFromHand geometry twins use AttachedBonus sugar.
+            if (action !is LegalAction.PlayBonusCard) {
+                action.requiredBonusCard?.let { bonus ->
+                    Schema15AttachedBonusEncoding.indexOrNull(bonus)?.let { add(Schema15Factor.AttachedBonus(it)) }
+                }
+            }
         }
         return Schema15LegalChoice(
             kind = kind,
@@ -51,6 +59,13 @@ class Schema15LegalChoiceMapper(
             sugarFactors = sugarWithBonus,
             legalActionId = action.id,
         )
+    }
+
+    /** Mid-action / mark-block cards tagged on geometry but never in schema-15 AttachedBonus. */
+    private fun isUnencodedGeometryAttachedBonus(action: LegalAction): Boolean {
+        if (action is LegalAction.PlayBonusCard) return false
+        val bonus = action.requiredBonusCard ?: return false
+        return Schema15AttachedBonusEncoding.indexOrNull(bonus) == null
     }
 
     private fun LegalAction.toSchema15Kind(): Schema15LegalKind =
