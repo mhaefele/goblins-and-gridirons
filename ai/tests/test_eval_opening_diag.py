@@ -35,6 +35,8 @@ def test_preferred_row_rank_none_without_flags() -> None:
 
 
 def test_annotate_move_label_appends_rank_and_p() -> None:
+    from gridiron_ai.debug.eval_opening_diag import best_passing_p
+
     assert annotate_move_label("run(1,2->3,4)", None) == "run(1,2->3,4)"
     assert annotate_move_label("run(1,2->3,4)", {"rank": 7, "p": 0.0123}) == "run(1,2->3,4) [rank=7 p=0.012]"
     assert (
@@ -42,6 +44,12 @@ def test_annotate_move_label_appends_rank_and_p() -> None:
         == "block(1,2->3,4) [rank=1 p=0.500 reward=+0.25]"
     )
     assert annotate_move_label("reserves(p1)", reward=-1.0) == "reserves(p1) [reward=-1]"
+    assert (
+        annotate_move_label("run(1,2->3,4)", {"rank": 5, "p": 0.1}, pass_p=0.02)
+        == "run(1,2->3,4) [rank=5 p=0.100 pass=0.020]"
+    )
+    assert best_passing_p({"expected": [{"p": 0.01}, {"p": 0.04}, {"rank": 3}]}) == 0.04
+    assert best_passing_p({"expected": []}) is None
 
 
 def test_aggregate_opening_move_scores_means() -> None:

@@ -151,8 +151,91 @@ def test_turn1_log_suffix_annotates_rank_and_p() -> None:
     )
     assert "expected=run(6,13->5,14) [rank=52 p=0.001]" in suffix
     assert (
-        "turn1 [reward=-0.88]=run(6,13->10,15) [rank=1 p=0.420 reward=+0.12] "
+        "turn1 [reward=-0.88]=run(6,13->10,15) [rank=1 p=0.420 pass=0.001 reward=+0.12] "
         "reserves(p1) [reward=-1]"
+    ) in suffix
+
+
+def test_turn1_log_suffix_annotates_each_decision_step() -> None:
+    suffix = ScenarioEvalDebug.turn1_log_suffix(
+        {
+            "first_turn_actions": [
+                "replaceChallenge(1)*",
+                "run(6,15->6,11)",
+                "mark(6,1->6,2)",
+            ],
+            "first_turn_step_rewards": [0.25, 0.0, 0.0],
+            "decision_step_scores": [
+                {
+                    "index": 0,
+                    "kind": "replaceChallenge",
+                    "scores": {
+                        "chosen": {"rank": 1, "p": 0.079},
+                        "expected": [{"rank": 1, "p": 0.079}, {"rank": 2, "p": 0.05}],
+                    },
+                },
+                {
+                    "index": 1,
+                    "kind": "run",
+                    "scores": {
+                        "chosen": {"rank": 40, "p": 0.01},
+                        "expected": [{"rank": 12, "p": 0.04}],
+                    },
+                },
+                {
+                    "index": 2,
+                    "kind": "mark",
+                    "scores": {
+                        "chosen": {"rank": 8, "p": 0.03},
+                        "expected": [],
+                    },
+                },
+            ],
+        }
+    )
+    assert (
+        "replaceChallenge(1)* [rank=1 p=0.079 pass=0.079 reward=+0.25]" in suffix
+    )
+    assert "run(6,15->6,11) [rank=40 p=0.010 pass=0.040 reward=+0]" in suffix
+    # No pass= when that menu had no passingLegal rows.
+    assert "mark(6,1->6,2) [rank=8 p=0.030 reward=+0]" in suffix
+
+
+def test_on_scenario_start_reads_prior_turn_action_log() -> None:
+    debug = ScenarioEvalDebug()
+    rewards = {
+        "players": [
+            {
+                "playerId": "h0",
+                "playerIndex": 2,
+                "teamRel": "US",
+                "coordinate": {"x": 10, "y": 7},
+            }
+        ],
+        "ballCoordinate": None,
+        "turnActionLog": [{"actorIndex": 2, "verb": "RUN"}],
+    }
+    debug.on_scenario_start(
+        3,
+        rewards,  # type: ignore[arg-type]
+        policy_seat="HOME",
+        first_action_legal_count=10,
+    )
+    fields = debug.episode_fields()
+    assert fields["first_turn_prior_actions"] == ["run(10,7)~"]
+
+
+def test_turn1_log_suffix_prepends_prior_actions() -> None:
+    suffix = ScenarioEvalDebug.turn1_log_suffix(
+        {
+            "first_turn_prior_actions": ["run(10,7)~"],
+            "first_turn_actions": ["block(4,2->3,2)*", "mark(7,8->6,7)*+"],
+            "first_turn_step_rewards": [1.0, 3.5],
+        }
+    )
+    assert (
+        "turn1 [reward=+4.5]=run(10,7)~ block(4,2->3,2)* [reward=+1] "
+        "mark(7,8->6,7)*+ [reward=+3.5]"
     ) in suffix
 
 

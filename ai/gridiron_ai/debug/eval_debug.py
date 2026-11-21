@@ -17,6 +17,7 @@ from gridiron_ai.train.api.harness_wire import (
     AiLegalChoiceDict,
     EpisodeMode,
     HarnessRewardSnapshotDict,
+    HarnessTurnActionLogSlotDict,
     LegalActionDict,
     ScenarioName,
     TeamRel,
@@ -57,6 +58,8 @@ class ScenarioEvalDebug:
         self._first_action_legal_count: int | None = None
         self._expected_move_count: int = 0
         self._expected_moves: list[str] = []
+        # Scripted-prefix / already-logged actions at seat handoff (`~` in turn1).
+        self._prior_actions: list[str] = []
         # Every trainer decision on the opening coach turn (replace, RPA, claim, …).
         self._decision_snapshots: list[dict[str, Any]] = []
         # First *player-action* snapshot (has playerId) — legacy opening_* / mispick.
@@ -69,6 +72,7 @@ class ScenarioEvalDebug:
         self._start_turn = None
         self._actions = []
         self._action_rewards = []
+        self._prior_actions = []
         self._initial_ball = None
         self._us_positions = None
         self._them_positions = None
@@ -102,6 +106,8 @@ class ScenarioEvalDebug:
         self._us_positions = ";".join(us) if us else None
         self._them_positions = ";".join(them) if them else None
         self._endzone_y = _scoring_endzone_row_y(policy_seat=policy_seat)
+        # Scripted prefix (d≥1 multi-move drills) already sits on rewards.turnActionLog.
+        self._prior_actions = _format_prior_turn_actions(rewards)
         meta = legal_row_meta or []
         self._available_cards = None
         expected = _format_expected_moves(
@@ -196,9 +202,11 @@ class ScenarioEvalDebug:
         cards = summary.get("scenario_available_cards")
         if cards:
             lines.append(f"{indent}cards={cards}")
+        prior = summary.get("first_turn_prior_actions") or []
         actions = summary.get("first_turn_actions") or []
-        if actions:
-            lines.append(f"{indent}turn1=" + " ".join(actions))
+        turn1 = list(prior) + list(actions)
+        if turn1:
+            lines.append(f"{indent}turn1=" + " ".join(turn1))
         claimed = summary.get("scenario_satisfied_claims") or []
         if claimed:
             lines.append(f"{indent}claimed=" + " ".join(claimed))
@@ -216,6 +224,8 @@ class ScenarioEvalDebug:
             fields["scenario_them_positions"] = self._them_positions
         if self._endzone_y is not None:
             fields["scenario_endzone_y"] = self._endzone_y
+        if self._prior_actions:
+            fields["first_turn_prior_actions"] = list(self._prior_actions)
         if self._actions:
             fields["first_turn_actions"] = list(self._actions)
         if self._action_rewards:
@@ -296,19 +306,44 @@ class ScenarioEvalDebug:
         cards = summary.get("scenario_available_cards")
         line_cards = f"\n{indent}cards={cards}" if cards else ""
 
+        prior = summary.get("first_turn_prior_actions") or []
         actions = summary.get("first_turn_actions") or []
-        if actions:
+        if prior or actions:
+            from gridiron_ai.debug.eval_opening_diag import best_passing_p
+
             step_rewards = summary.get("first_turn_step_rewards") or []
-            chosen_score = scores.get("chosen")
-            action_bits: list[str] = []
+            step_by_index: dict[int, dict[str, Any]] = {}
+            for row in summary.get("decision_step_scores") or []:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    step_by_index[int(row["index"])] = row
+                except (KeyError, TypeError, ValueError):
+                    continue
+            # Priors (`~`) have no learner step reward / opening rank — only learner rows do.
+            action_bits = [str(label) for label in prior]
             for index, label in enumerate(actions):
                 reward = (
                     float(step_rewards[index])
                     if index < len(step_rewards)
                     else None
                 )
-                score = chosen_score if index == 0 else None
-                action_bits.append(annotate_move_label(label, score, reward=reward))
+                score: dict[str, Any] | None = None
+                pass_p: float | None = None
+                step = step_by_index.get(index)
+                step_scores = step.get("scores") if isinstance(step, dict) else None
+                if isinstance(step_scores, dict):
+                    chosen = step_scores.get("chosen")
+                    score = chosen if isinstance(chosen, dict) else None
+                    pass_p = best_passing_p(step_scores)
+                elif index == 0 and isinstance(scores, dict):
+                    # Legacy: only first player-action scores when decision steps absent.
+                    chosen = scores.get("chosen")
+                    score = chosen if isinstance(chosen, dict) else None
+                    pass_p = best_passing_p(scores)
+                action_bits.append(
+                    annotate_move_label(label, score, reward=reward, pass_p=pass_p)
+                )
             # Prefix = turn return (sum of per-step); each move still shows its step reward.
             if step_rewards:
                 turn_reward = sum(float(value) for value in step_rewards)
@@ -631,6 +666,42 @@ def _format_expected_moves(
 
 def _abs_xy_label(x: int, y: int) -> str:
     return f"{x},{y}"
+
+
+def _format_prior_turn_actions(rewards: HarnessRewardSnapshotDict) -> list[str]:
+    """Labels for ``rewards.turnActionLog`` already present at seat handoff (``~`` suffix).
+
+    Actor geometry joins ``actorIndex`` → US ``players.playerIndex`` (post-move square).
+    Verb is the harness enum **name** (``RUN`` → ``run``); null verb → ``other``.
+    """
+    raw_log = rewards.get("turnActionLog") or []
+    if not raw_log:
+        return []
+    by_index: dict[int, Any] = {}
+    for player in rewards.get("players") or []:
+        if not isinstance(player, dict) or player.get("teamRel") != TeamRel.US:
+            continue
+        try:
+            index = int(player["playerIndex"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        by_index[index] = player
+    labels: list[str] = []
+    for slot in raw_log:
+        if not isinstance(slot, dict):
+            continue
+        typed: HarnessTurnActionLogSlotDict = slot  # type: ignore[assignment]
+        try:
+            actor_index = int(typed["actorIndex"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        verb = typed.get("verb")
+        tag = str(verb).lower() if verb else "other"
+        player = by_index.get(actor_index)
+        xy = coordinate_xy(player.get("coordinate")) if isinstance(player, dict) else None
+        body = _abs_xy_label(*xy) if xy is not None else f"p{actor_index}"
+        labels.append(f"{tag}({body})~")
+    return labels
 
 
 def _pitch_player_position_labels(rewards: HarnessRewardSnapshotDict) -> tuple[list[str], list[str]]:

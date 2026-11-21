@@ -12,6 +12,12 @@ import com.mhaefele.gridiron.api.ai.dto.internal.AiStepEnvelopeValidation
  * | **Harness** | [harness] meta, rewards, [harness.legalRows] | Head masks + resolve + submit |
  *
  * [@JsonUnwrapped] on [policy] and [harness] — JSON wire is flat (`obs`, `rewards`, `legalRows`, …).
+ *
+ * **Do not reverse-engineer packed [policy.obs].** Floats / ordinals are the learning
+ * contract only. Board geometry, scores, turn-action log, legals, and curriculum flags
+ * for eval / reward / debug live on [harness] (especially [AiHarnessStepDto.rewards] and
+ * [AiHarnessStepDto.legalRows]). If a fact is missing there, add a harness JSON field —
+ * do not unpack the vector.
  */
 data class AiStepDto<Obs>(
     val schemaVersion: Int = AiObsLayout.SCHEMA_VERSION,

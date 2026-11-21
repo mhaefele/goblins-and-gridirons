@@ -31,6 +31,7 @@ def _rewards_view() -> dict:
             }
         ],
         "ballCoordinate": {"x": 4, "y": 7},
+        "turnActionLog": [],
     }
 
 

@@ -3,6 +3,10 @@
 Owner: float vector → gym Dict keys/spaces. Kotlin owns field values and packing
 (``AiObsPacker`` / expert dump). Legal menus are typed harness rows (not in this Dict).
 Used by ``env``. See ``ai/OWNERSHIP.md`` / ``DESIGN.md``.
+
+**Do not reverse-engineer this vector for harness concerns.** Eval / reward / curriculum
+read ``rewards`` + ``legalRows`` JSON. Turn-action log for humans:
+``HarnessRewardSnapshotDto.turnActionLog`` — not the packed ``turn_action_log`` band.
 """
 
 from __future__ import annotations

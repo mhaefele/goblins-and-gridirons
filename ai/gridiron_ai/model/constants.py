@@ -3,9 +3,14 @@
 Owner: ``SCHEMA_VERSION`` + obs pack widths shared by ``obs`` / ``features``.
 Bump on both sides when packing, gym Dict, or pack columns change. Field semantics:
 Kotlin DTOs. See ``ai/OWNERSHIP.md`` / ``DESIGN.md`` / ``PPO_STRATEGY.md``.
+
+Packed ``obs`` is policy-only. Do **not** reverse-engineer the float vector for eval /
+reward / curriculum — harness JSON (``rewards``, ``legalRows``) is the readable contract.
+Turn-action history: ``rewards.turnActionLog``, not the packed turn-log band.
 """
 
 # v27: turn-action log (6× actor+verb) + heldBallAtActionWindowOpen (us/not-us from Grab It! set).
+#      Harness additive (no pack bump): rewards.turnActionLog JSON twin — read that, not obs.
 # v26: complete-move Discrete(1870); drop packed legalMoves / join-score Discrete(1024);
 # harness legalRows carry catalogIndex + typed resolve keys.
 # v25: cell pack drops menu-summary affordance/reach bbox; pitchX/Y/dist after hasBall.

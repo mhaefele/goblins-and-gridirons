@@ -8,6 +8,9 @@ import com.mhaefele.gridiron.shared.Coordinate
  *
  * Board facts: [players] (who / where / status) + [ballCoordinate] (where the ball is). Legal rows stay
  * [LegalAction] + curriculum flags — join by `playerId` / absolute coords.
+ *
+ * Mid-turn claim history: [turnActionLog] (same facts as the packed turn-action log). Eval and
+ * curriculum must use **this JSON** — do **not** reverse-engineer packed policy `obs` for it.
  */
 data class HarnessRewardSnapshotDto(
     val turnNumber: Int,
@@ -27,11 +30,19 @@ data class HarnessRewardSnapshotDto(
      * ball locations exist. Carrier = player whose [HarnessPlayerDto.coordinate] matches.
      */
     val ballCoordinate: Coordinate? = null,
+    /**
+     * Ordered actions already on this coach turn (live rows only). Includes scripted-prefix
+     * spends before the learner seat — empty when the turn log is still empty.
+     */
+    val turnActionLog: List<HarnessTurnActionLogSlot> = emptyList(),
 ) {
     init {
         require(players.size <= AiObsLayout.MAX_PLAYERS_PER_TEAM * 2) { "players size ${players.size} exceeds 2×${AiObsLayout.MAX_PLAYERS_PER_TEAM}" }
         val ids = players.map { it.playerId }.toSet()
         require(ids.size == players.size) { "duplicate playerId in harness players" }
+        require(turnActionLog.size <= AiObsLayout.TURN_ACTION_LOG_SLOTS) {
+            "turnActionLog size ${turnActionLog.size} > ${AiObsLayout.TURN_ACTION_LOG_SLOTS}"
+        }
     }
 }
 

@@ -13,6 +13,12 @@ import com.mhaefele.gridiron.shared.TurnPhase
  *
  * Prefer `null` for absent optionals (enums and ints alike).
  *
+ * **Do not reverse-engineer this for harness / eval / reward.** Nested ordinals and the
+ * packed float vector are the **learning** contract. Readable mid-turn facts (turn-action
+ * log, scores, players, ball) ship as JSON on
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto] — add a harness field if
+ * something is missing; do not unpack `obs`.
+ *
  * **AI JSON wire:** packable enums use [@AiEnumOrdinal] / [@AiEnumOrdinalContent]
  * (0-based ordinal numbers, not names). Harness metadata on [com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto]
  * (`actingSeat`, `resultKind`, …) stay name strings.
@@ -75,6 +81,10 @@ data class AiNestedObsDto(
      * Ordered pitch actions this coach turn so far (live rows only — **not** null-padded).
      * Length `0 .. [AiObsLayout.TURN_ACTION_LOG_SLOTS]`; packer pads the wire to fixed width.
      * Chronological; if over pad, drop newest so early Keep-Running Runs stay visible.
+     *
+     * Harness / eval twin (enum **names**, not ordinals):
+     * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto.turnActionLog] — read that,
+     * do not unpack this field from packed `obs`.
      */
     val turnActionLog: List<AiTurnActionLogSlot>,
 

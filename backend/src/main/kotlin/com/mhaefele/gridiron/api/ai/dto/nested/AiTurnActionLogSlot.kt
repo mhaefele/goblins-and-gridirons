@@ -4,7 +4,8 @@ import com.mhaefele.gridiron.api.ai.dto.internal.AiEnumOrdinal
 import com.mhaefele.gridiron.shared.ActionType
 
 /**
- * One entry in the ordered turn-action log ([AiNestedObsDto.turnActionLog]).
+ * One entry in the ordered turn-action log ([AiNestedObsDto.turnActionLog]) — **packed policy
+ * obs only** (ordinal [verb] via [@AiEnumOrdinal]).
  *
  * The DTO list is **variable-length** (live rows only). [com.mhaefele.gridiron.api.ai.mapping.AiObsPacker]
  * pads to [com.mhaefele.gridiron.api.ai.dto.AiObsLayout.TURN_ACTION_LOG_SLOTS] with SENTINEL pairs.
@@ -12,6 +13,10 @@ import com.mhaefele.gridiron.shared.ActionType
  * Every `actionsThisTurn` row is projected so we still see **who** acted. [verb] is the real
  * [ActionType] when it is a pitch spend ([isPitchVerb]); otherwise `null` (“other” — pack SENTINEL).
  * Do not drop the row for non-pitch types.
+ *
+ * **Do not reverse-engineer packed rows for eval / debug.** Use
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto.turnActionLog] /
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessTurnActionLogSlot] (JSON enum names).
  */
 data class AiTurnActionLogSlot(
     /** Roster playerIndex `1 .. MAX_PLAYERS_PER_TEAM`. */

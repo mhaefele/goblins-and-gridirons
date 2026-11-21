@@ -79,6 +79,8 @@ object AiObsLayout {
      * clone need re-export.
      * v27: ordered turn-action log (6× actorIndex+verb) + heldBallAtActionWindowOpen
      * (us/not-us from existing Grab It! set) — Markov facts for mid-turn claims.
+     * Harness additive (no pack bump): [HarnessRewardSnapshotDto.turnActionLog] JSON twin
+     * of the packed turn log — eval/debug must read that, not unpack policy `obs`.
      */
     const val SCHEMA_VERSION = 27
 

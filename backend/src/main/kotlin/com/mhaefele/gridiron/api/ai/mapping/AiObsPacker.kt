@@ -18,6 +18,12 @@ import org.springframework.stereotype.Component
  *
  * Menu-summary [com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance] stays on the nested
  * DTO for tests / debug — it is **not** packed (schema 25).
+ *
+ * **Packed output is policy-only.** Do not reverse-engineer this vector for harness / eval /
+ * reward / curriculum — those facts ship as JSON on
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto] and legal rows. Turn-action log
+ * for humans: [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto.turnActionLog], not
+ * the packed turn-log band.
  */
 @Component
 class AiObsPacker {

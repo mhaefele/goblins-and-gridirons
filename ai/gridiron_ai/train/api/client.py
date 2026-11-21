@@ -3,6 +3,10 @@
 Owner: REST only — create/start, packed step/submit, training-scenario list/create.
 Called by ``env`` (and train helpers). Does not interpret obs beyond JSON→dict.
 See ``ai/OWNERSHIP.md``.
+
+Packed ``obs`` is policy-only — do not reverse-engineer the float vector. Readable
+facts (scores, players, ``turnActionLog``, legals) live on harness ``rewards`` /
+``legalRows``.
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ _REWARDS_KEYS = (
     "bonusHandUs",
     "players",
     "ballCoordinate",
+    "turnActionLog",
 )
 
 
@@ -480,6 +485,21 @@ def _assert_harness_rewards(rewards: HarnessRewardSnapshotDict | object, *, labe
     ball = rewards["ballCoordinate"]
     if ball is not None:
         _assert_coordinate(ball, label=f"{label} rewards.ballCoordinate")
+    turn_log = rewards["turnActionLog"]
+    if not isinstance(turn_log, list):
+        raise GridironApiError(f"{label} rewards.turnActionLog must be a JSON array")
+    for index, slot in enumerate(turn_log):
+        slot_label = f"{label} rewards.turnActionLog[{index}]"
+        if not isinstance(slot, dict):
+            raise GridironApiError(f"{slot_label} must be an object")
+        _require_key(slot, "actorIndex", label=slot_label)
+        _require_key(slot, "verb", label=slot_label)
+        actor = slot["actorIndex"]
+        if not isinstance(actor, int) or isinstance(actor, bool) or not (1 <= actor <= BENCH_SLOTS):
+            raise GridironApiError(f"{slot_label}.actorIndex={actor!r} out of range")
+        verb = slot["verb"]
+        if verb is not None and (not isinstance(verb, str) or not verb):
+            raise GridironApiError(f"{slot_label}.verb must be a non-empty string or null")
 
 
 def _assert_packed_step(step: PackedStepDict, *, label: str = "Packed step") -> None:

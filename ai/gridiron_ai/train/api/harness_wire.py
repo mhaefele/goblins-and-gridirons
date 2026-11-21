@@ -101,8 +101,19 @@ class HarnessPlayerDict(TypedDict):
     status: PlayerStatus
 
 
+class HarnessTurnActionLogSlotDict(TypedDict):
+    """Kotlin ``HarnessTurnActionLogSlot`` — actor + pitch verb (enum name or null)."""
+
+    actorIndex: int
+    verb: str | None
+
+
 class HarnessRewardSnapshotDict(TypedDict):
-    """Kotlin ``HarnessRewardSnapshotDto`` — one ball max (null if none on pitch)."""
+    """Kotlin ``HarnessRewardSnapshotDto`` — one ball max (null if none on pitch).
+
+    ``turnActionLog`` is the JSON twin of the packed turn log (scripted prefix included).
+    Read it here — do not unpack policy ``obs`` for turn history.
+    """
 
     turnNumber: int
     scoreUs: int
@@ -114,6 +125,7 @@ class HarnessRewardSnapshotDict(TypedDict):
     bonusHandUs: int
     players: list[HarnessPlayerDict]
     ballCoordinate: CoordinateDict | None
+    turnActionLog: list[HarnessTurnActionLogSlotDict]
 
 
 class PotentialChallengeClaimDict(TypedDict, total=False):

@@ -2,6 +2,7 @@ package com.mhaefele.gridiron.api.ai.mapping
 
 import com.mhaefele.gridiron.api.ai.dto.HarnessPlayerDto
 import com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto
+import com.mhaefele.gridiron.api.ai.dto.HarnessTurnActionLogSlot
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
 import com.mhaefele.gridiron.api.ai.dto.AiPitchSquare
 import com.mhaefele.gridiron.api.ai.dto.AiTeamRel
@@ -67,6 +68,7 @@ class AiGameStateMapper {
             bonusHandUs = state.cards.handCards(perspectiveSeat).size,
             players = toHarnessPlayers(state.board, perspectiveSeat),
             ballCoordinate = ballCoordinate(state.board),
+            turnActionLog = toHarnessTurnActionLog(state.currentTurnState.actionsThisTurn),
         )
     }
 
@@ -136,6 +138,10 @@ class AiGameStateMapper {
             }
             .take(AiObsLayout.TURN_ACTION_LOG_SLOTS)
     }
+
+    /** Harness JSON twin of [toTurnActionLog] — enum **names**, not ordinals. */
+    private fun toHarnessTurnActionLog(actions: List<TurnAction>): List<HarnessTurnActionLogSlot> =
+        toTurnActionLog(actions).map { HarnessTurnActionLogSlot(actorIndex = it.actorIndex, verb = it.verb) }
 
     /** Pitch or dugout index in perspective-relative [AiObsLayout] space for [playerId]. */
     fun perspectiveBoardIndexOf(board: Board, playerId: PlayerId, perspectiveSeat: TeamSide): Int =

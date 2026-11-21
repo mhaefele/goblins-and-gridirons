@@ -311,17 +311,37 @@ def format_step_reward(reward: float) -> str:
     return f"{float(reward):+.3g}"
 
 
+def best_passing_p(scores: dict[str, Any] | None) -> float | None:
+    """Highest ``p`` among scored ``passingLegal`` / expected rows (None when empty)."""
+    if not isinstance(scores, dict):
+        return None
+    expected = scores.get("expected")
+    if not isinstance(expected, list) or not expected:
+        return None
+    values: list[float] = []
+    for row in expected:
+        if isinstance(row, dict) and row.get("p") is not None:
+            values.append(float(row["p"]))
+    return max(values) if values else None
+
+
 def annotate_move_label(
     label: str,
     score: dict[str, Any] | None = None,
     *,
     reward: float | None = None,
+    pass_p: float | None = None,
 ) -> str:
-    """Append ``rank=`` / ``p=`` / ``reward=`` bits when present."""
+    """Append ``rank=`` / ``p=`` / ``pass=`` / ``reward=`` bits when present.
+
+    ``pass=`` is best-passing menu mass (no rank — #1 in the preferred set by definition).
+    """
     bits: list[str] = []
     if score is not None and score.get("rank") is not None:
         bits.append(f"rank={int(score['rank'])}")
         bits.append(f"p={float(score.get('p') or 0.0):.3f}")
+    if pass_p is not None:
+        bits.append(f"pass={float(pass_p):.3f}")
     if reward is not None:
         bits.append(f"reward={format_step_reward(reward)}")
     if not bits:
