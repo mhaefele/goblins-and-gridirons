@@ -172,8 +172,8 @@ class TrainingScenarios(
     }
 
     /**
-     * Path-track refresh on a live menu: [ON_PATH] → [PATH_DRIED] when ``passingLegal`` hits 0
-     * (walked the path; line dried). Exposure boards unchanged. Does not grade DISTRACTED/FAIL.
+     * Path-track refresh on a live menu: [ON_PATH] → sticky [DISTRACTED] (draw) when
+     * ``passingLegal`` hits 0 after only path clicks. Exposure boards unchanged.
      */
     fun refreshPathTrackForMenu(state: MatchState, legals: List<LegalAction>): MatchState {
         val episode = state.trainingEpisode ?: return state
@@ -182,12 +182,12 @@ class TrainingScenarios(
         if (!implementation(episode.scenario).hasPassingLessonPath) return state
         if (legals.isEmpty()) return state
         if (legals.any { isPassingScenarioMove(it, state) }) return state
-        return state.copy(trainingEpisode = episode.copy(drillStatus = TrainingDrillStatus.PATH_DRIED))
+        return state.copy(trainingEpisode = episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED))
     }
 
     /**
-     * Freeze opening path ids, refresh [ON_PATH]/[PATH_DRIED], and at play-end sticky-finalize
-     * unfinished live grades ([TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd]).
+     * Freeze opening path ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and at
+     * play-end sticky-finalize unfinished live grades ([TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd]).
      */
     fun applyLessonPathMenuInvariants(state: MatchState, legals: List<LegalAction>): MatchState {
         var next = freezeOpeningPassingIdsIfNeeded(state, legals)
@@ -212,7 +212,8 @@ class TrainingScenarios(
         } else {
             val wasPassing = isPassingScenarioMove(action, before)
             val afterTrack = episode.copy(drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath))
-            val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, after, action, pathPassing = wasPassing)
+            val afterForGrade = after.copy(trainingEpisode = afterTrack)
+            val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, afterForGrade, action, pathPassing = wasPassing)
             val graded = when (finalGrade) {
                 TrainingDrillStatus.PASS,
                 TrainingDrillStatus.DISTRACTED,
@@ -365,10 +366,6 @@ class TrainingScenarios(
             state = parkForcedReplace(state, trainerSide)
         }
 
-        // TODO(placement-pipeline): validateOpeningMenu targets the *pre-suffix* surface; after
-        // suffix the learner seat is a different menu and must not re-run validateBoard. Prefer
-        // validating only the learner seat once suffix is expressed as board/scripted setup
-        // (no live play-out), or split "probe valid" vs "learner seat valid" APIs.
         // Validate the pre-suffix surface (replace bait, or full lesson open), then play the prefix.
         // Do not re-run validateBoard after suffix — mid-lesson menus fail probe invariants
         // (e.g. Keep Running “≥3 runners with Runs” after two Runs already spent).
@@ -376,7 +373,12 @@ class TrainingScenarios(
         // TODO(placement-pipeline): second advanceByPicking (suffix) — same loop as held-check primes
         // with a different picker. Merge pickers or stop playing live path at create time (see method KDoc).
         state = advancePassingPrefixIfNeeded(state, script, trainerSide, difficulty)
-        return freezeOpeningPassingIdsIfNeeded(state, annotatedLegals(state))
+        // Learner seat must still have a lesson path — empty after suffix fails placement (retry).
+        val learnerLegals = annotatedLegals(state)
+        if (script.hasPassingLessonPath) {
+            require(learnerLegals.any { isPassingScenarioMove(it, state) }) { "${script.scenario.name}: no passingLegal on the learner menu after suffix " + "(prefixLen=${script.scriptedPrefixLength(difficulty)}, " + "kinds=${learnerLegals.map { it::class.simpleName }})" }
+        }
+        return freezeOpeningPassingIdsIfNeeded(state, learnerLegals)
     }
 
     private fun annotatedLegals(state: MatchState): List<LegalAction> =
@@ -557,15 +559,21 @@ class TrainingScenarios(
         const val MAX_PLACEMENT_ATTEMPTS = 64
 
         /**
-         * Board one-shots that freeze opening PASS ids on the first player-action menu and, after a
-         * distractor, re-check membership + the opening predicate (``isOpeningMove=true`` lie).
-         * Not ThrowCloser/Open (fake prior Run — never freeze), not held-check (prime already spent),
-         * not claims (live claimsFocus), not multi-step.
+         * One-shot board drills whose lesson id is chosen on the **first** player-action menu.
+         *
+         * After a distractor, ``actionsThisTurn`` is non-empty so ``isOpeningMove`` is false — but
+         * the correct follow-up is still that same opening id (if still legal). Membership here:
+         * (1) snapshot those ids into [TrainingEpisodeConfig.openingPassingActionIds] at open;
+         * (2) on later menus, only those ids can be ``passingLegal``, re-checked with
+         * ``isOpeningMove=true`` (lie — scenario predicates that gate on opening still fire).
+         *
+         * Out: multi-step paths (LBR/Marked — mid-turn predicate owns the next id), claims
+         * (live ``claimsFocus``), held-check (prime already spent), ThrowCloser/Open (fake prior Run).
          */
         private val FROZEN_OPENING_PASSING_ID_FOLLOW_UP = setOf(
+            // Geometry ignores isOpeningMove; freeze still clamps post-distractor path to opening Run ids.
             TrainingScenarioEnum.TD_RUN,
             TrainingScenarioEnum.THROW_TO_ENDZONE,
-            TrainingScenarioEnum.LOOSE_BALL_RUN,
             TrainingScenarioEnum.STRIP_AND_SCORE,
             TrainingScenarioEnum.DENY_TD,
             TrainingScenarioEnum.DENY_LOCK_THEM_DOWN,

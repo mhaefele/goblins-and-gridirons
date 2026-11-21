@@ -29,6 +29,7 @@ internal object TrainingScenarioGrading {
         pathPassing: Boolean,
     ): TrainingDrillStatus? {
         if (script.isPass(before, after, action)) return TrainingDrillStatus.PASS
+        else if (script.isLessonPathDistracted(before, after, action, pathPassing)) return TrainingDrillStatus.DISTRACTED
         else {
             val trainerSide = requireNotNull(before.trainingEpisode) { "finalDrillStatus requires trainingEpisode" }.trainerSide
             if (MatchProgress.touchdownScored(before.progress, after.progress, trainerSide)) {

@@ -139,6 +139,31 @@ abstract class AbstractTrainingScenario {
     open fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {}
 
     /**
+     * Placement probe: each [openingActions] landing must still pathfind a scoring Run
+     * ([TrainingBoardBuilder.runPathsAfterRelocating] — no dice / no live submit).
+     */
+    protected fun requireGoalRunFromEachLanding(
+        state: MatchState,
+        trainerSide: TeamSide,
+        openingActions: List<LegalAction>,
+        playerAndLanding: (LegalAction) -> Pair<Player, BoardSquare>,
+    ) {
+        require(openingActions.isNotEmpty()) {
+            "${scenario.name}: no opening path rows to probe for a follow-up goal run"
+        }
+        val setup = TrainingBoardBuilder(state.board)
+        val scoringEndZone = trainerSide.opposite()
+        for (action in openingActions) {
+            val (player, land) = playerAndLanding(action)
+            val paths = setup.runPathsAfterRelocating(player, land, setup.runPathEndsInEndZone(scoringEndZone))
+            require(paths.isNotEmpty()) {
+                "${scenario.name}: after ${action::class.simpleName} (${action.id.value}) " +
+                    "no Run into the $scoringEndZone end zone from ${land.coordinate}"
+            }
+        }
+    }
+
+    /**
      * Lesson-path move (``passingLegal``): on the way to drill PASS, including intermediates.
      * Does **not** grade by itself — [TrainingScenarioGrading.finalDrillStatus] owns PASS.
      *
@@ -162,6 +187,12 @@ abstract class AbstractTrainingScenario {
      * [passOnLessonPathSubmit] — do not re-encode those here.
      */
     open fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean = false
+
+    /**
+     * Sticky [TrainingDrillStatus.DISTRACTED] on this submit (draw) — e.g. early Clean Sweep
+     * dice miss that pollutes the trio. Default none; [isPass] wins when both could apply.
+     */
+    open fun isLessonPathDistracted(before: MatchState, after: MatchState, action: LegalAction, pathPassing: Boolean): Boolean = false
 
     /** [MatchState.trainingEpisode] must be set on every scenario match. */
     protected fun requireTrainingEpisode(state: MatchState): TrainingEpisodeConfig =

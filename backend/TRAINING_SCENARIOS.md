@@ -170,7 +170,9 @@ coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
 player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the
 opening soft-mask / PASS predicate still holds (throw-then-ball-less EZ run keeps the id but
 fails). Soft-mask / path packing skips once `drillStatus` is final (`PASS` / `DISTRACTED` / `FAIL`).
-Live path track: `ON_PATH` / `PATH_DRIED` / `OFF_PATH` (exposure boards use `EXPOSURE`).
+Live path track: `ON_PATH` / `OFF_PATH` (exposure boards use `EXPOSURE`). When the menu has
+0 `passingLegal` after only path clicks, status sticky-finalizes to `DISTRACTED` (draw)
+immediately — not a loss, and not a deferred `PATH_DRIED` wait for play-end.
 Multi-step drills keep their own follow-up overrides.
 
 ### Claim-specific
@@ -209,7 +211,7 @@ Several drills intentionally PASS on **attempt**, not full resolution:
 | `succeedsOnAttempt` / `isPass` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right focus click passes even if throw/block fails to bank the card |
 | Exposure | `LOOSE_BALL_BOUNCE` — no PASS-grade opening (proxy only) |
 | Run-only TD | `TD_RUN`, `MARKED_RUN`, `LOOSE_BALL_RUN` — PASS only when the scoring submit is a `Run`; non-Run TDs → `DISTRACTED` |
-| Bank-all-three | `CLAIM_CLEAN_SWEEP` — PASS only when all trio cards are in hand |
+| Bank-all-three / last-click attempt | `CLAIM_CLEAN_SWEEP` — PASS when each trio title is banked, or on the completing lesson click if dice fail to bank the last remaining title(s) (early dice fails do not credit) |
 
 Curriculum winrate can climb while physical resolution still fails. That is deliberate
 for dice-dependent claims; revisit if eval should require banking.
@@ -236,7 +238,9 @@ the training signal was a single ritual.
 
 - Soft-mask **and** PASS flag the star’s unused action types on **every** budgeted step
   (opening + follow-ups), from `SHOW_THEM_PLAYER_ACTIONS` (any order among distinct types).
-- Placement picks one of five random geometry variants (`ClaimBoardPhrases.StarTurnVariant`).
+- Curriculum placement pins `StarTurnVariant.ADJACENT` (opens Marked). Lesson path is
+  Sidestep → Mark (while available) → Run — not Block (MISS ends activation and kills the
+  same-player chain). Other variants remain for experiments.
 
 Better than a fixed script, still imperfect: the allowed-type set is hard-coded, and each
 variant only makes some action types legal — so the model still sees a narrow menu, not

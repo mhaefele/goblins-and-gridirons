@@ -273,7 +273,7 @@ class MatchGame(
         legalMenuCache.computeIfAbsent(LegalMenuKey(state.id, state.lastEventId)) { legalMovesGenerator.forActingCoach(state, timer) }
 
     /**
-     * Persist frozen opening PASS ids, refresh path track ([ON_PATH]→[PATH_DRIED]), and
+     * Persist frozen opening PASS ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and
      * sticky-finalize unfinished grades when the play cutoff has hit.
      * No-op when unchanged or not a scenario episode.
      */

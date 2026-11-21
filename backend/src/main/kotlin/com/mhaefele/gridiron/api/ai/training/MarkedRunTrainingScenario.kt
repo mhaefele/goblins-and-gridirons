@@ -28,7 +28,10 @@ class MarkedRunTrainingScenario : AbstractTrainingScenario() {
             setup.withinRowsOf(scoringEndZone, 2..2, excludeEndZone = true),
         )
         placeRearwardMarker(setup, carrier, scoringEndZone, trainerSide.opposite())
-        setup.scatterRemainingReserves(trainerSide.opposite(), maxPlayers = difficulty, avoid = carrier.adjacentSquares())
+        // Sidestep landings stay clear so every opening path sidestep can still Run into the EZ.
+        val avoid = carrier.adjacentSquares()
+        setup.markOppositionScatterAvoid(*avoid.toTypedArray())
+        setup.scatterRemainingReserves(trainerSide.opposite(), maxPlayers = difficulty, avoid = avoid)
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
@@ -38,6 +41,11 @@ class MarkedRunTrainingScenario : AbstractTrainingScenario() {
         val canSidestep = carrierLegals.any { it is LegalAction.Sidestep }
         val canRunIn = runsIntoEndZone(carrierLegals, state.board, trainerSide.opposite())
         require(canSidestep || canRunIn) { "MARKED_RUN: marked carrier has neither a legal sidestep nor a run into the end zone" }
+        val openingSidesteps = legals.filter { isPassingScenarioMove(it, state, trainerSide, isOpeningMove = true) }
+        requireGoalRunFromEachLanding(state, trainerSide, openingSidesteps) { action ->
+            val sidestep = action as LegalAction.Sidestep
+            carrier to state.board.squareAt(sidestep.path.squares.last())
+        }
     }
 
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {

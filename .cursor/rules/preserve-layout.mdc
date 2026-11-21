@@ -1,11 +1,19 @@
 ---
-description: Match surrounding call/statement layout in every edit — any language
+description: Copy local shape first — neighbors are the spec; do not invent parallel style
 alwaysApply: true
 ---
 
-# Preserve layout
+# Copy local shape
 
-When you **change** existing code, match the **neighbors in that file** — not generic style guides or your default habit.
+Before writing or extending code in a file: **read the neighbors in that file (and its direct call sites). Their shape is the spec** — not generic style, not training-data defaults, not a parallel helper invented for this turn.
+
+## Do this first
+
+1. **Find how this module already says it** — closed sets → existing enum / sealed; modes → existing arm; validation → existing `validate*` / `require` site; dice → existing roller API.
+2. **Extend that shape** — same layout, same naming grain, same ownership layer.
+3. **Only invent** when nothing local exists — and then match the closest sibling file, not a new dialect.
+
+## Layout (same as before)
 
 - A run of one-line calls → add a one-line call.
 - A block already using multi-line calls → extend in that same shape.
@@ -13,3 +21,13 @@ When you **change** existing code, match the **neighbors in that file** — not 
 - Same for **lists/argument interiors**: if the existing `th.cat([a, b, c], …)` keeps the list on one line, append to that one-line list — do not explode it to one-item-per-line because it got longer.
 
 Applies to signatures, constructors, statements, and argument lists. Language-specific defaults (e.g. Kotlin `require` one-liners) live in scoped style rules — they do **not** override layout already present in the file you are editing.
+
+## Do not
+
+- Stringly modes / magic labels when the set is closed (`"awesome"` / `"terrible"` → enum).
+- A second hook, flag, or facade because the honest owner was one file over.
+- Flood a file with new dialect so the next “read neighbors” pass learns the wrong default.
+
+## When neighbors are already wrong
+
+Prefer a **small cleanup of the touch site** (or a deliberate one-time pass the user asked for) so neighbors teach the right thing — not a growing sling of rules that restate taste on every edit.

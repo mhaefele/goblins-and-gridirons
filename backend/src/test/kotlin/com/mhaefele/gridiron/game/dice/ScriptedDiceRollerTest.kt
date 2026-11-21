@@ -68,6 +68,18 @@ class ScriptedDiceRollerTest {
     }
 
     @Test
+    fun `awesome and terrible suppliers are fixed forever`() {
+        roller.useAwesome()
+        assertThat(roller.d6()).isEqualTo(6)
+        assertThat(roller.d6()).isEqualTo(6)
+        assertThat(roller.blockDice(2)).containsExactly(BlockDieFace.SMASH, BlockDieFace.SMASH)
+
+        roller.useTerrible()
+        assertThat(roller.d6()).isEqualTo(1)
+        assertThat(roller.blockDice(1)).containsExactly(BlockDieFace.MISS)
+    }
+
+    @Test
     fun `pass through delegates to random roller`() {
         val random = RandomDiceRoller(Random(42))
         val expectedD6 = random.d6()

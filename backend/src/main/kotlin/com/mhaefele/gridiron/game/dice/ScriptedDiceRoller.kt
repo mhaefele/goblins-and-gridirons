@@ -35,6 +35,8 @@ class ScriptedDiceRoller @Autowired constructor(
     private var d8Index = 0
     private var blockIndex = 0
     private var passThrough = false
+    /** Fixed forever-supplier (see [useAwesome] / [useTerrible]); queues still win when non-empty. */
+    private var fixedSupply: FixedSupply = FixedSupply.NONE
 
     fun reset() {
         synchronized(this) {
@@ -45,6 +47,7 @@ class ScriptedDiceRoller @Autowired constructor(
             d8Index = 0
             blockIndex = 0
             passThrough = false
+            fixedSupply = FixedSupply.NONE
         }
     }
 
@@ -55,6 +58,29 @@ class ScriptedDiceRoller @Autowired constructor(
             d8Queue.clear()
             blockQueue.clear()
             passThrough = true
+            fixedSupply = FixedSupply.NONE
+        }
+    }
+
+    /** Forever 6 / SMASH (queues cleared). Identity shuffle like scripted mode. */
+    fun useAwesome() {
+        synchronized(this) {
+            d6Queue.clear()
+            d8Queue.clear()
+            blockQueue.clear()
+            passThrough = false
+            fixedSupply = FixedSupply.AWESOME
+        }
+    }
+
+    /** Forever 1 / MISS (queues cleared). Identity shuffle like scripted mode. */
+    fun useTerrible() {
+        synchronized(this) {
+            d6Queue.clear()
+            d8Queue.clear()
+            blockQueue.clear()
+            passThrough = false
+            fixedSupply = FixedSupply.TERRIBLE
         }
     }
 
@@ -94,6 +120,11 @@ class ScriptedDiceRoller @Autowired constructor(
         return synchronized(this) {
             if (passThrough) return@synchronized random.d6()
             if (d6Queue.isNotEmpty()) return@synchronized d6Queue.removeFirst()
+            when (fixedSupply) {
+                FixedSupply.AWESOME  -> return@synchronized 6
+                FixedSupply.TERRIBLE -> return@synchronized 1
+                FixedSupply.NONE     -> Unit
+            }
             if (fallbackToDefaultPattern) return@synchronized DEFAULT_D6[d6Index++ % DEFAULT_D6.size]
             error("ScriptedDiceRoller D6 queue exhausted")
         }
@@ -103,6 +134,11 @@ class ScriptedDiceRoller @Autowired constructor(
         return synchronized(this) {
             if (passThrough) return@synchronized random.d8()
             if (d8Queue.isNotEmpty()) return@synchronized d8Queue.removeFirst()
+            when (fixedSupply) {
+                FixedSupply.AWESOME  -> return@synchronized 1
+                FixedSupply.TERRIBLE -> return@synchronized 1
+                FixedSupply.NONE     -> Unit
+            }
             if (fallbackToDefaultPattern) return@synchronized DEFAULT_D8[d8Index++ % DEFAULT_D8.size]
             error("ScriptedDiceRoller D8 queue exhausted")
         }
@@ -114,8 +150,11 @@ class ScriptedDiceRoller @Autowired constructor(
             if (passThrough) return@synchronized random.blockDice(count)
             List(count) {
                 if (blockQueue.isNotEmpty()) blockQueue.removeFirst()
-                else if (fallbackToDefaultPattern) DEFAULT_BLOCK[blockIndex++ % DEFAULT_BLOCK.size]
-                else error("ScriptedDiceRoller block queue exhausted")
+                else when (fixedSupply) {
+                    FixedSupply.AWESOME  -> BlockDieFace.SMASH
+                    FixedSupply.TERRIBLE -> BlockDieFace.MISS
+                    FixedSupply.NONE     -> if(fallbackToDefaultPattern) DEFAULT_BLOCK[blockIndex++ % DEFAULT_BLOCK.size] else error("ScriptedDiceRoller block queue exhausted")
+                }
             }
         }
     }
@@ -127,6 +166,8 @@ class ScriptedDiceRoller @Autowired constructor(
     override fun <T> shuffle(items: List<T>): List<T> {
         return synchronized(this) { if(passThrough) random.shuffle(items) else items }
     }
+
+    private enum class FixedSupply { NONE, AWESOME, TERRIBLE }
 
     companion object {
         val DEFAULT_D6: List<Int> = listOf(1, 2, 3, 4, 5, 6)

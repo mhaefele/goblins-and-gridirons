@@ -20,6 +20,14 @@ class LooseBallRunTrainingScenario : AbstractLooseBallTrainingScenario(contested
     override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
     override val passOnLessonPathSubmit = false
 
+    override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
+        val openingPickups = legals.filter { isPassingScenarioMove(it, state, trainerSide, isOpeningMove = true) }
+        requireGoalRunFromEachLanding(state, trainerSide, openingPickups) { action ->
+            val run = action as LegalAction.Run
+            state.board.players.getValue(run.playerId) to state.board.squareAt(run.path.squares.last())
+        }
+    }
+
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         isLessonRun(action, state, trainerSide)
 

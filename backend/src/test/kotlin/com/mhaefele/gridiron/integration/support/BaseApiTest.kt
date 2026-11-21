@@ -21,6 +21,7 @@ import com.mhaefele.gridiron.support.MatchBootstrap
 import com.mhaefele.gridiron.support.MatchBuilder
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -39,6 +40,8 @@ import org.springframework.web.client.HttpStatusCodeException
  * Pure domain tests (pathfinding, marking, topology, dice math) stay Spring-free.
  *
  * Dice: [ScriptedDiceRoller] with `fallback-to-default-pattern=false` via `application-test.yml`.
+ * [BeforeEach] / [AfterEach] [ScriptedDiceRoller.reset] so `useAwesome` / `useTerrible` / queues
+ * never leak across tests.
  *
  * Feature behavior is exercised over HTTP ([GridironApiClient], SSE, match seeding) —
  * do not `@Autowired` orchestrators (`TurnEngine`, `PlayerActionExecutor`, `RegularPlayerActionResolver`, …)
@@ -68,6 +71,7 @@ abstract class BaseApiTest {
     private lateinit var eventRepository: InMemoryDomainEventRepository
 
     @BeforeEach
+    @AfterEach
     fun resetDeterministicDice() {
         dice.reset()
     }

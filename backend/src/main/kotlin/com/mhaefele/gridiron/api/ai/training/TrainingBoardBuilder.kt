@@ -395,11 +395,36 @@ class TrainingBoardBuilder(
     fun runPaths(player: Player, pathFilter: (Path) -> Boolean = { true }): List<Path> =
         engineRunPaths(player, board, fixedMove(player)).filter(pathFilter)
 
-    /** Pathfind from a candidate square before the player is deployed (placement filters). */
+    /**
+     * Pathfind as if [player] stood on [start] (placement: player is still a reserve).
+     *
+     * Engine [runPaths] always starts at [Board.findSquare] — no from-square argument — so this
+     * overlays them onto [start] on a probe board. For an already-on-pitch actor use
+     * [runPathsAfterRelocating] (must vacate the old square or Board rejects a duplicate).
+     */
     fun runPathsFromSquare(player: Player, start: BoardSquare, pathFilter: (Path) -> Boolean = { true }): List<Path> {
         val standing = player.copy(status = PlayerStatus.STANDING)
         val probeBoard = board.withSquareUpdates(
             mapOf(start.coordinate to start.withOccupant(standing.id)),
+            players = board.players + (standing.id to standing),
+        )
+        return engineRunPaths(standing, probeBoard, fixedMove(player)).filter(pathFilter)
+    }
+
+    /**
+     * Pathfind as if an **on-pitch** [player] had already stepped to [start] (vacates their
+     * current square, then same probe as [runPathsFromSquare]).
+     */
+    fun runPathsAfterRelocating(player: Player, start: BoardSquare, pathFilter: (Path) -> Boolean = { true }): List<Path> {
+        val standing = player.copy(status = PlayerStatus.STANDING)
+        val current = board.findSquare(player.id)
+        val updates = linkedMapOf<Coordinate, BoardSquare>()
+        if (current.coordinate != start.coordinate) {
+            updates[current.coordinate] = current.withoutOccupant()
+        }
+        updates[start.coordinate] = start.withOccupant(standing.id)
+        val probeBoard = board.withSquareUpdates(
+            updates,
             players = board.players + (standing.id to standing),
         )
         return engineRunPaths(standing, probeBoard, fixedMove(player)).filter(pathFilter)
@@ -520,6 +545,14 @@ private fun BoardSquare.withOccupant(playerId: com.mhaefele.gridiron.shared.Play
     is TrapdoorSquare    -> copy(playerId = playerId)
     is BlockedSquare     -> error("Cannot place player on blocked square $coordinate")
     is OutOfBoundsSquare -> error("Cannot place player on out-of-bounds square $coordinate")
+}
+
+private fun BoardSquare.withoutOccupant(): BoardSquare = when (this) {
+    is FieldSquare    -> copy(playerId = null)
+    is EndZoneSquare  -> copy(playerId = null)
+    is TrapdoorSquare -> copy(playerId = null)
+    is BlockedSquare,
+    is OutOfBoundsSquare -> this
 }
 
 private fun BoardSquare.withLooseBall(ballId: BallId): BoardSquare = when (this) {
