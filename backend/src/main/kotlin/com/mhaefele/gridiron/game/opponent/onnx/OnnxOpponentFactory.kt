@@ -2,7 +2,6 @@ package com.mhaefele.gridiron.game.opponent.onnx
 
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
 import com.mhaefele.gridiron.api.ai.mapping.AiGameStateMapper
-import com.mhaefele.gridiron.api.ai.mapping.AiObsPacker
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
@@ -11,6 +10,7 @@ import com.mhaefele.gridiron.game.opponent.onnx.schema15.ConditionalFactorPicker
 import com.mhaefele.gridiron.game.opponent.onnx.schema15.Schema15Layout
 import com.mhaefele.gridiron.game.opponent.onnx.schema15.Schema15LegalChoiceMapper
 import com.mhaefele.gridiron.game.opponent.onnx.schema15.Schema15LegalPacker
+import com.mhaefele.gridiron.game.opponent.onnx.schema15.Schema15ObsPacker
 import com.mhaefele.gridiron.game.opponent.onnx.schema15.Schema15OnnxSession
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.shared.OnnxOpponentProfile
@@ -29,7 +29,6 @@ import org.springframework.stereotype.Component
 @Component
 class OnnxOpponentFactory(
     private val steps: AiStepMapper,
-    private val obsPacker: AiObsPacker,
     private val gameState: AiGameStateMapper, // SCHEMA15_DELETE: only used by Schema15ProfileStrategy
     private val policy: OnnxPolicySession,
     private val schema15: Schema15OnnxSession, // SCHEMA15_DELETE
@@ -77,7 +76,8 @@ class OnnxOpponentFactory(
             val choices = schema15Choices.toLegalChoices(legal, perspective)
             check(choices.isNotEmpty()) { "schema-15 AI legal choices empty after filter (gui legal=${legal.size})" }
             val packedMoves = Schema15LegalPacker.legalMoves(choices)
-            val obs = obsPacker.pack(gameState.toAiNestedObsDto(state, perspective, legal))
+            // Live AiObsPacker is schema 27 (2825); classpath ONNX needs frozen schema-15 (3922).
+            val obs = Schema15ObsPacker.pack(gameState.toAiNestedObsDto(state, perspective, legal))
             val logits = schema15.factorLogits(profile, obs)
             val factors = factorPicker.pickDeterministic(packedMoves, logits)
             val row = factorPicker.resolveRowIndex(packedMoves, factors)
