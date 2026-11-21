@@ -1771,16 +1771,24 @@ def _attach_opening_move_scores(
 
     Also scores every opening-turn decision (replace → RPA → …) into ``decision_step_scores``.
     Legacy ``opening_move_scores`` stays the first *player-action* snap (has actor).
+    Passing bait replace → rewrite ``expected=`` to the follow-up menu (claim line).
     """
+    from gridiron_ai.debug.eval_debug import apply_post_replace_expected_line
+
     decisions = summary.pop("_decision_snapshots", None) or []
+    step_scores: list[dict[str, Any]] = []
     if isinstance(decisions, list) and decisions:
         step_scores = _score_decision_snapshots(model, decisions)
         if step_scores:
             summary["decision_step_scores"] = step_scores
         else:
             summary.pop("decision_step_scores", None)
+        apply_post_replace_expected_line(
+            summary, decisions=decisions, step_scores=step_scores
+        )
     else:
         summary.pop("decision_step_scores", None)
+        summary.pop("expected_line_scores", None)
 
     snapshot = summary.pop("_opening_mispick_snapshot", None)
     if snapshot is None:
@@ -1832,6 +1840,7 @@ def _drop_opening_mispick_snapshot(summary: dict[str, Any]) -> None:
     summary.pop("opening_mispick_chosen", None)
     summary.pop("opening_mispick_diag", None)
     summary.pop("opening_move_scores", None)
+    summary.pop("expected_line_scores", None)
 
 
 def _log_eval_game(

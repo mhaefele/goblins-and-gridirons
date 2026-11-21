@@ -268,7 +268,10 @@ class ScenarioEvalDebug:
 
         expected_count = int(summary.get("expected_move_count") or 0)
         expected = summary.get("expected_moves") or []
-        expected_scored = scores.get("expected") or []
+        # Post-replace retarget (claim drills) pairs against the next menu's scores.
+        expected_scored = summary.get("expected_line_scores")
+        if not isinstance(expected_scored, list):
+            expected_scored = scores.get("expected") or []
         paired = [
             (label, expected_scored[index] if index < len(expected_scored) else None)
             for index, label in enumerate(expected)
@@ -526,6 +529,82 @@ def _describe_satisfied_claim(legal_choice: LegalActionDict, *, action_label: st
         return f"{title}{slot_bit}({action_label})"
     titles = [str(claim.get("challengeTitle") or claim.get("claimCondition")) for claim in pool]
     return f"one-of[{','.join(titles)}]{slot_bit}({action_label})"
+
+
+def _is_replace_challenge_kind(kind: object) -> bool:
+    return str(kind or "").lower().replace("_", "") == "replacechallenge"
+
+
+def _snap_chose_passing(snap: dict[str, Any]) -> bool:
+    """True when the snapshot's chosen legal-row index was ``passingLegal``."""
+    raw_passing = snap.get("passing_legal")
+    if raw_passing is None:
+        return False
+    passing = list(raw_passing)
+    try:
+        chosen = int(snap["chosen_row_index"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return 0 <= chosen < len(passing) and bool(passing[chosen])
+
+
+def apply_post_replace_expected_line(
+    summary: dict[str, Any],
+    *,
+    decisions: list[Any],
+    step_scores: list[dict[str, Any]],
+) -> None:
+    """Retarget per-game ``expected=`` to the menu after a passing bait replace.
+
+    Claim drills open on ``replaceChallenge``; opening ``passingLegal`` is just bait
+    discards. Once the coach picks a passing replace, the lesson is the *next*
+    decision — rewrite ``expected_moves`` / ``expected_line_scores`` from that snap
+    so rank/p pair against the claim line, not the 3-row replace menu.
+    No-op when open is not replace, replace was off-path, or there is no follow-up.
+    """
+    if len(decisions) < 2:
+        return
+    first = decisions[0]
+    second = decisions[1]
+    if not isinstance(first, dict) or not isinstance(second, dict):
+        return
+    if not _is_replace_challenge_kind(first.get("kind")):
+        return
+    if not _snap_chose_passing(first):
+        return
+    rewards = second.get("rewards")
+    raw_meta = second.get("legal_row_meta")
+    raw_passing = second.get("passing_legal")
+    if not isinstance(rewards, dict) or raw_meta is None or raw_passing is None:
+        return
+    formatted = _format_expected_moves(
+        rewards=rewards,  # type: ignore[arg-type]
+        legal_row_meta=list(raw_meta),
+        passing_legal=[bool(flag) for flag in list(raw_passing)],
+    )
+    if formatted is None:
+        return
+    count, labels = formatted
+    summary["expected_move_count"] = count
+    summary["expected_moves"] = labels
+    follow_expected: list[Any] | None = None
+    for row in step_scores:
+        if not isinstance(row, dict):
+            continue
+        try:
+            index = int(row["index"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if index != 1:
+            continue
+        scores = row.get("scores")
+        if isinstance(scores, dict) and isinstance(scores.get("expected"), list):
+            follow_expected = list(scores["expected"])
+        break
+    if follow_expected is not None:
+        summary["expected_line_scores"] = follow_expected
+    else:
+        summary.pop("expected_line_scores", None)
 
 
 def _format_expected_moves(

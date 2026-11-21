@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from gridiron_ai.model.constants import PLAY_HEIGHT
-from gridiron_ai.debug.eval_debug import ScenarioEvalDebug, _format_expected_moves
+from gridiron_ai.debug.eval_debug import (
+    ScenarioEvalDebug,
+    _format_expected_moves,
+    apply_post_replace_expected_line,
+)
 
 
 def _rewards(*, players: list[dict], ball: dict | None = None) -> dict:
@@ -150,6 +154,80 @@ def test_turn1_log_suffix_annotates_rank_and_p() -> None:
         "turn1 [reward=-0.88]=run(6,13->10,15) [rank=1 p=0.420 reward=+0.12] "
         "reserves(p1) [reward=-1]"
     ) in suffix
+
+
+def test_apply_post_replace_expected_line_retargets_to_follow_up() -> None:
+    rewards = _rewards(players=[])
+    replace_run = {
+        "action": {"id": "r0", "kind": "run", "playerId": "h0", "targetCoordinate": {"x": 3, "y": 14}},
+        "catalogIndex": 10,
+    }
+    summary = {
+        "expected_move_count": 2,
+        "expected_moves": ["replaceChallenge(1)", "replaceChallenge(2)"],
+    }
+    decisions = [
+        {
+            "kind": "replaceChallenge",
+            "chosen_row_index": 1,
+            "passing_legal": [False, True, True],
+            "legal_row_meta": [],
+            "rewards": rewards,
+        },
+        {
+            "kind": "run",
+            "chosen_row_index": 0,
+            "passing_legal": [True, False],
+            "legal_row_meta": [replace_run, {"action": {"id": "x", "kind": "block"}, "catalogIndex": 11}],
+            "rewards": rewards,
+        },
+    ]
+    step_scores = [
+        {"index": 0, "kind": "replaceChallenge", "scores": {"expected": [{"rank": 1, "p": 0.5}]}},
+        {
+            "index": 1,
+            "kind": "run",
+            "scores": {"expected": [{"rank": 12, "p": 0.04, "logit": 0.1}]},
+        },
+    ]
+    apply_post_replace_expected_line(summary, decisions=decisions, step_scores=step_scores)
+    assert summary["expected_move_count"] == 1
+    assert summary["expected_moves"] == ["run(3,14)"]
+    assert summary["expected_line_scores"] == [{"rank": 12, "p": 0.04, "logit": 0.1}]
+
+    # Off-path replace keeps opening expected.
+    keep = {
+        "expected_move_count": 2,
+        "expected_moves": ["replaceChallenge(1)", "replaceChallenge(2)"],
+    }
+    bad = [
+        {
+            "kind": "replaceChallenge",
+            "chosen_row_index": 0,
+            "passing_legal": [False, True, True],
+            "legal_row_meta": [],
+            "rewards": rewards,
+        },
+        decisions[1],
+    ]
+    apply_post_replace_expected_line(keep, decisions=bad, step_scores=step_scores)
+    assert keep["expected_moves"] == ["replaceChallenge(1)", "replaceChallenge(2)"]
+    assert "expected_line_scores" not in keep
+
+
+def test_turn1_log_suffix_uses_expected_line_scores_when_present() -> None:
+    suffix = ScenarioEvalDebug.turn1_log_suffix(
+        {
+            "expected_move_count": 1,
+            "expected_moves": ["run(3,14->3,11)"],
+            "expected_line_scores": [{"rank": 7, "p": 0.05}],
+            "opening_move_scores": {
+                "expected": [{"rank": 99, "p": 0.001}],
+            },
+        }
+    )
+    assert "expected=run(3,14->3,11) [rank=7 p=0.050]" in suffix
+    assert "rank=99" not in suffix
 
 
 def test_turn1_log_suffix_orders_expected_by_best_rank() -> None:
