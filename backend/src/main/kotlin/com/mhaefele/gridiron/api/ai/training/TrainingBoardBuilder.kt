@@ -2,6 +2,8 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.game.action.utils.inThrowRulerRange
 import com.mhaefele.gridiron.game.action.utils.neighbors
+import com.mhaefele.gridiron.game.action.utils.standingStatus
+import com.mhaefele.gridiron.game.legalmoves.markPaths as engineMarkPaths
 import com.mhaefele.gridiron.game.legalmoves.runPaths as engineRunPaths
 import com.mhaefele.gridiron.model.board.Ball
 import com.mhaefele.gridiron.model.board.BallId
@@ -19,6 +21,7 @@ import com.mhaefele.gridiron.model.catalog.canHoldBall
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.Path
 import com.mhaefele.gridiron.shared.PlayerId
+import com.mhaefele.gridiron.shared.StandingStatus
 import com.mhaefele.gridiron.shared.TeamSide
 import kotlin.math.abs
 
@@ -417,17 +420,32 @@ class TrainingBoardBuilder(
      */
     fun runPathsAfterRelocating(player: Player, start: BoardSquare, pathFilter: (Path) -> Boolean = { true }): List<Path> {
         val standing = player.copy(status = PlayerStatus.STANDING)
+        return engineRunPaths(standing, boardAfterRelocating(standing, start), fixedMove(player)).filter(pathFilter)
+    }
+
+    /**
+     * Mark paths as if an on-pitch [player] already stood on [start].
+     * Empty when that square is Marked — Mark is only offered whilst Open
+     * ([com.mhaefele.gridiron.game.legalmoves.allowedActionTypes]); pathfind alone still
+     * returns destinations from a Marked start.
+     */
+    fun markPathsAfterRelocating(player: Player, start: BoardSquare): List<Path> {
+        val standing = player.copy(status = PlayerStatus.STANDING)
+        val probe = boardAfterRelocating(standing, start)
+        if (standingStatus(standing, probe) != StandingStatus.OPEN) return emptyList()
+        return engineMarkPaths(standing, probe)
+    }
+
+    /** Probe board with [player] on [start] (vacates their current square when elsewhere). */
+    fun boardAfterRelocating(player: Player, start: BoardSquare): Board {
+        val standing = player.copy(status = PlayerStatus.STANDING)
         val current = board.findSquare(player.id)
         val updates = linkedMapOf<Coordinate, BoardSquare>()
         if (current.coordinate != start.coordinate) {
             updates[current.coordinate] = current.withoutOccupant()
         }
         updates[start.coordinate] = start.withOccupant(standing.id)
-        val probeBoard = board.withSquareUpdates(
-            updates,
-            players = board.players + (standing.id to standing),
-        )
-        return engineRunPaths(standing, probeBoard, fixedMove(player)).filter(pathFilter)
+        return board.withSquareUpdates(updates, players = board.players + (standing.id to standing))
     }
 
     fun runPathEndsInEndZone(endZone: TeamSide): (Path) -> Boolean =

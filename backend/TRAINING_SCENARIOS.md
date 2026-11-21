@@ -238,9 +238,10 @@ the training signal was a single ritual.
 
 - Soft-mask **and** PASS flag the star’s unused action types on **every** budgeted step
   (opening + follow-ups), from `SHOW_THEM_PLAYER_ACTIONS` (any order among distinct types).
-- Curriculum placement pins `StarTurnVariant.ADJACENT` (opens Marked). Lesson path is
-  Sidestep → Mark (while available) → Run — not Block (MISS ends activation and kills the
-  same-player chain). Other variants remain for experiments.
+- Curriculum placement pins `StarTurnVariant.ADJACENT` (opens Marked). Perfect-dice lesson
+  path is **Sidestep → Run → Mark** (Block off-path: MISS ends activation). Path rows must
+  keep that finish available — Runs that land Marked (Mark not offered) or with no Mark
+  reach are not `passingLegal`. Other variants remain for experiments.
 
 Better than a fixed script, still imperfect: the allowed-type set is hard-coded, and each
 variant only makes some action types legal — so the model still sees a narrow menu, not
