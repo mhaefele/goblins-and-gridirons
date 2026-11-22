@@ -14,11 +14,16 @@ from the wire (submitter perspective after the move).
      ``DISTRACTED`` at end is 0. Not stacked on real match W/L.
   4. **Scenario passing-move bonus** — when the submitted row was ``passingLegal``
      (lesson path toward drill PASS, including intermediates). Louder on d0–d2
-     ([SCENARIO_PASSING_MOVE_BONUS_D0_D2]); milder from d3 up.
-  5. **Scenario opening mispick** — on the **first** submit when a ``passingLegal``
-     row was available and the chosen row was not (TRAIN scenarios only; env-gated).
-     Louder on d0–d2 ([SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2]).
-  6. **Profile shaping** ([RewardShaping]) — possession / approach / TD amp / defense
+     ([SCENARIO_PASSING_MOVE_BONUS_D0_D2]); milder from d3 up. **Not** on ``skip``
+     (path stamp may stay; no path pay). **Not** on a failing coach-window close
+     (THEM / DISTRACTED) — no path pay stacked with failure.
+  5. **Scenario non-passing slap** — TRAIN only, env-gated when a ``passingLegal`` row
+     was available and the chosen row was not: opening (first submit) louder on d0–d2
+     ([SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2]); follow-up submits
+     [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY] (−1).
+  6. **Failure clawback** — env: when the drill ends non-US, if episode return is still
+     ``> 0``, subtract that remainder so failed drills sum to ≤ 0.
+  7. **Profile shaping** ([RewardShaping]) — possession / approach / TD amp / defense
      targeting / covering-radius spread / bonus-hand Δ (± per card) / etc. (see presets below).
      Shared shaped knobs (everything except ``baseline``) live as ``_SHARED_*``.
 
@@ -71,6 +76,8 @@ SCENARIO_PASSING_MOVE_BONUS_D0_D2 = 1.0
 # First submit when a passing row was on the menu and they took something else (env gates opening).
 SCENARIO_OPENING_NON_PASSING_PENALTY = 1.0
 SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2 = 2.5
+# Later TRAIN submits: same gate (passing available, non-passing chosen) — flat slap.
+SCENARIO_FOLLOWUP_NON_PASSING_PENALTY = 1.0
 
 
 def scenario_passing_move_bonus(difficulty: int | None) -> float:
@@ -85,6 +92,11 @@ def scenario_opening_non_passing_penalty(difficulty: int | None) -> float:
     if difficulty is not None and difficulty <= 2:
         return SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2
     return SCENARIO_OPENING_NON_PASSING_PENALTY
+
+
+def is_skip_legal_choice(legal_choice: LegalActionDict | None) -> bool:
+    """True when the submitted engine action is Skip (no path-pay even if ``passingLegal``)."""
+    return legal_choice is not None and str(legal_choice.get("kind") or "") == "skip"
 
 RewardProfileName = Literal["baseline", "general", "spread", "td", "defense"]
 AllProfilesPurpose = Literal["train", "eval", "summary"]
@@ -675,6 +687,7 @@ def step_reward(
         perspective_seat: TeamSide = TeamSide.HOME,
         passing_legal_move: bool = False,
         scenario_opening_non_passing: bool = False,
+        scenario_followup_non_passing: bool = False,
         scenario_difficulty: int | None = None,
 ) -> float:
     """Reward for the seat that just moved.
@@ -682,8 +695,9 @@ def step_reward(
     ``perspective_seat`` is the acting seat (absolute end-zone geometry + us/them scores).
     Board facts join via ``rewards.players`` / ``ballCoordinate``.
     ``passing_legal_move`` is True when the submitted harness row had ``passingLegal``.
-    ``scenario_opening_non_passing`` is env-gated (first TRAIN scenario step, passing
-    available, non-passing chosen) → −[scenario_opening_non_passing_penalty].
+    Path pay skips ``skip`` kinds and failing coach-window closes (THEM / DISTRACTED).
+    ``scenario_opening_non_passing`` / ``scenario_followup_non_passing`` are env-gated
+    (TRAIN, passing available, non-passing chosen) → opening or −1 follow-up slap.
     ``scenario_difficulty`` selects d0–d2 vs milder d3+ opening knobs.
     ``config`` owns shaping + curriculum scale + terminal gates ([RewardConfig]);
     proxy drills use [RewardConfig.score_only].
@@ -701,10 +715,19 @@ def step_reward(
         legal_choice=legal_choice,
         perspective_seat=perspective_seat,
     )
-    if passing_legal_move:
+    failing_close = training_episode_ended and (
+        _is_them_winner_rel(training_outcome) or _is_distracted_training_outcome(training_outcome)
+    )
+    if (
+        passing_legal_move
+        and not is_skip_legal_choice(legal_choice)
+        and not failing_close
+    ):
         reward += scenario_passing_move_bonus(scenario_difficulty) * scale
     if scenario_opening_non_passing:
         reward -= scenario_opening_non_passing_penalty(scenario_difficulty) * scale
+    if scenario_followup_non_passing:
+        reward -= SCENARIO_FOLLOWUP_NON_PASSING_PENALTY * scale
     # PASS may land mid coach-window; credit here so chaff after the lesson is not the carrier.
     if (
         cfg.include_terminal

@@ -84,6 +84,10 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
     override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         claimsAnyActiveTrioCard(action, state)
 
+    /** Still need one budgeted action per remaining trio title. */
+    override fun budgetedActionsStillNeededForPass(state: MatchState): Int =
+        activeTrioConditions(state).size
+
     override fun focusStillActive(state: MatchState): Boolean = activeTrioConditions(state).isNotEmpty()
 
     override fun expectedOpeningTurnPoints(state: MatchState): Int = TRIO.sumOf { it.points }

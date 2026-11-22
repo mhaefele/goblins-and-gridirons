@@ -81,6 +81,26 @@ abstract class AbstractTrainingScenario {
     open val expectedBudgetedActions: Int = 1
 
     /**
+     * Coach-budgeted actions still required before PASS is reachable this turn.
+     * [TrainingScenarios.isPassingScenarioMove] blanks path when
+     * ``actionsRemaining <`` this (coach-select menus only). One-shots stay at 1 while live;
+     * multi-step drills override via [lessonBudgetedActionsCompleted].
+     */
+    open fun budgetedActionsStillNeededForPass(state: MatchState): Int {
+        if (!hasPassingLessonPath) return 0
+        else if (expectedBudgetedActions <= 1) return 1
+        else return (expectedBudgetedActions - lessonBudgetedActionsCompleted(state)).coerceAtLeast(0)
+    }
+
+    /**
+     * How many of [expectedBudgetedActions] are already done toward PASS this turn.
+     * Default: non-free [TurnState.actionsThisTurn] size — override when chaff (Reserves, …)
+     * must not count as lesson progress (Keep Running counts Runs only, …).
+     */
+    protected open fun lessonBudgetedActionsCompleted(state: MatchState): Int =
+        state.currentTurnState.actionsThisTurn.count { !it.isFree }
+
+    /**
      * When false, exposure-only board: no lesson path (`passingLegal` stays empty). Soft-mask may
      * still flag rows for sampling; empty path does **not** grade DISTRACTED.
      * [com.mhaefele.gridiron.integration.TrainingScenarioPassingPathTest] skips these;

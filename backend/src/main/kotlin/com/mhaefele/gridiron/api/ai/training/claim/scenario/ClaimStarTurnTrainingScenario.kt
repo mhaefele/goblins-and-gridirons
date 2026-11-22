@@ -69,6 +69,15 @@ class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         }
     }
 
+    /** Only the star's Sidestep/Run/Mark chain counts — other players / Reserves do not. */
+    override fun lessonBudgetedActionsCompleted(state: MatchState): Int {
+        val starId = starPlayer(state)?.id ?: return 0
+        val chain = setOf(ActionType.SIDESTEP, ActionType.RUN, ActionType.MARK)
+        return state.currentTurnState.actionsThisTurn.count { logged ->
+            !logged.isFree && logged.playerId == starId && logged.actionType in chain
+        }
+    }
+
     /** Sidestep landing from which some Run still reaches an Open Mark-capable square. */
     private fun sidestepStartsPerfectDiceChain(state: MatchState, sidestep: LegalAction.Sidestep): Boolean {
         val star = starPlayer(state) ?: return false

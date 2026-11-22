@@ -8,9 +8,16 @@ alwaysApply: true
 Soft-mask = **look at / sample these rows** (train logit bias). It is **not** a good/bad label and does **not** mean “this pays.”
 
 | Knob | Job | Not |
-|------|-----|-----|
+|---|-----|-----|
 | Soft-mask (`softMaskLegal` / `soft_mask_legal`) | Attention / exposure — “consider these” (lesson path **and** intentional fail distractors) | A reward, a grade, or “preferred = correct” |
 | `passingLegal` | Lesson path — “on the way to drill PASS” (may be intermediate) | The grade itself (`drillStatus` / trainingOutcome) |
 | Reward (env ±, curriculum slap/bonus) | Good/bad after the look — “you looked; that was wrong/right” | A substitute for soft-mask exposure |
 
 Fail soft-masks (when a drill uses them) only raise try rate. Critique them as a **sampling/exposure** design choice — never as if they graded the fail “good.”
+
+## Eval / diagnosis (do not get confused)
+
+- **Eval is not soft-masked** unless explicitly forced (`episode_mode=TRAIN` / `acting_biased`). Default scenario eval = plain policy.
+- Log `pass=` = model’s plain mass on `passingLegal` rows — **not** soft-mask strength.
+- If the model misses rewarded runs in eval: that is a **policy / reward / `passingLegal` stamp** problem. Do **not** reach for soft-mask as the explanation.
+- Soft-mask can only change **train sampling**. It cannot make eval pick the lesson; reward + `passingLegal` (and the learned policy) do that.

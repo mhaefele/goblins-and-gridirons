@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from gridiron_ai.model.reward import (
+    SCENARIO_FOLLOWUP_NON_PASSING_PENALTY,
     SCENARIO_OPENING_NON_PASSING_PENALTY,
     SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2,
     SCENARIO_PASSING_MOVE_BONUS,
@@ -38,7 +39,9 @@ def _reward(*, before: dict, after: dict, config: RewardConfig | None = None, **
         training_outcome_before=terminal.get("training_outcome_before"),  # type: ignore[arg-type]
         passing_legal_move=bool(terminal.get("passing_legal_move")),
         scenario_opening_non_passing=bool(terminal.get("scenario_opening_non_passing")),
+        scenario_followup_non_passing=bool(terminal.get("scenario_followup_non_passing")),
         scenario_difficulty=terminal.get("scenario_difficulty"),  # type: ignore[arg-type]
+        legal_choice=terminal.get("legal_choice"),  # type: ignore[arg-type]
         config=config,
     )
 
@@ -198,6 +201,64 @@ def test_opening_non_passing_stacks_with_window_loss() -> None:
             scenario_difficulty=0,
         )
         == -SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2 + SCENARIO_TERMINAL_LOSS
+    )
+
+
+def test_followup_non_passing_flat_slap() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert (
+        _reward(before=before, after=after, scenario_followup_non_passing=True)
+        == -SCENARIO_FOLLOWUP_NON_PASSING_PENALTY
+    )
+
+
+def test_skip_gets_no_passing_bonus_even_when_passing_legal() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert (
+        _reward(
+            before=before,
+            after=after,
+            passing_legal_move=True,
+            scenario_difficulty=1,
+            legal_choice={"id": "1", "kind": "skip"},
+        )
+        == 0.0
+    )
+
+
+def test_passing_bonus_suppressed_on_them_close() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert (
+        _reward(
+            before=before,
+            after=after,
+            passing_legal_move=True,
+            scenario_difficulty=1,
+            trainingEpisodeEnded=True,
+            trainingOutcome="THEM",
+            legal_choice={"id": "1", "kind": "run"},
+        )
+        == SCENARIO_TERMINAL_LOSS
+    )
+
+
+def test_passing_bonus_suppressed_on_distracted_close() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert (
+        _reward(
+            before=before,
+            after=after,
+            passing_legal_move=True,
+            scenario_difficulty=1,
+            trainingEpisodeEnded=True,
+            trainingOutcome="DISTRACTED",
+            legal_choice={"id": "1", "kind": "run"},
+        )
+        == 0.0
     )
 
 

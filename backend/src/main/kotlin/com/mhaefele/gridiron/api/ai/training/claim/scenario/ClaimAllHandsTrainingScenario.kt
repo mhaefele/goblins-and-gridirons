@@ -59,6 +59,25 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         }
     }
 
+    /** Only Run/Mark/Block from distinct players count — Reserves does not advance All Hands. */
+    override fun lessonBudgetedActionsCompleted(state: MatchState): Int {
+        val trainer = trainerSide(state)
+        val lessonTypes = setOf(ActionType.RUN, ActionType.MARK, ActionType.BLOCK)
+        val players = linkedSetOf<PlayerId>()
+        val types = linkedSetOf<ActionType>()
+        var completed = 0
+        for (logged in state.currentTurnState.actionsThisTurn) {
+            if (logged.isFree) continue
+            if (logged.actionType !in lessonTypes) continue
+            if (state.board.players[logged.playerId]?.team != trainer) continue
+            if (logged.playerId in players || logged.actionType in types) continue
+            players += logged.playerId
+            types += logged.actionType
+            completed++
+        }
+        return completed
+    }
+
     /** Any unused basic player action from a player who has not acted yet — order does not matter for the claim. */
     private fun isFreshTeamAction(
         action: LegalAction,

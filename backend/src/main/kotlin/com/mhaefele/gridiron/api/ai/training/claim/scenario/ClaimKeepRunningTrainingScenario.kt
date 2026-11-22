@@ -7,6 +7,7 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.KEEP_RUNNING
+import com.mhaefele.gridiron.shared.ActionType
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
@@ -40,6 +41,14 @@ class ClaimKeepRunningTrainingScenario : AbstractChallengeClaimTrainingScenario(
 
     override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         isTrainerRun(action, state, trainerSide)
+
+    /** Reserves / other chaff must not count — only trainer Runs advance the three-Run card. */
+    override fun lessonBudgetedActionsCompleted(state: MatchState): Int {
+        val trainer = trainerSide(state)
+        return state.currentTurnState.actionsThisTurn.count { logged ->
+            !logged.isFree && logged.actionType == ActionType.RUN && state.board.players[logged.playerId]?.team == trainer
+        }
+    }
 
     private fun isTrainerRun(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
         if (action !is LegalAction.Run) return false

@@ -103,7 +103,9 @@ class TrainingScenarios(
 
     /**
      * Lesson-path (``passingLegal``): episode gates + one-shot frozen-id follow-up, then
-     * [AbstractTrainingScenario.isPassingScenarioMove].
+     * [AbstractTrainingScenario.isPassingScenarioMove]. Coach-select menus also require
+     * ``actionsRemaining >=`` [AbstractTrainingScenario.budgetedActionsStillNeededForPass]
+     * so doomed leftovers are not stamped path (claim annotations do not encode budget left).
      */
     fun isPassingScenarioMove(action: LegalAction, state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
@@ -111,6 +113,11 @@ class TrainingScenarios(
         else if (!isTrainerOpeningTurn(state)) return false
         else {
             val script = implementation(episode.scenario)
+            // Mid-action Skip / ClaimChallenge bridges keep path without a budget check.
+            if (state.currentTurnState.currentPlayerAction == null && action !is LegalAction.ReplaceChallenge && action !is LegalAction.ClaimChallenge) {
+                val needed = script.budgetedActionsStillNeededForPass(state)
+                if (needed > 0 && state.currentTurnState.actionsRemaining < needed) return false
+            }
             val isOpeningMove = isOpeningPlayerPick(state)
             // TODO: undo frozen-id follow-up. Lying isOpeningMove=true + id membership is a smell;
             // prefer a real mid-turn path predicate (or drop freeze). Allowlist =

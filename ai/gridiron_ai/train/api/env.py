@@ -164,6 +164,7 @@ class GridironEnv(gym.Env):
         self._match_released = False
         self._current_step_dto: PackedStepDict | None = None
         self._episode_steps = 0
+        self._scenario_episode_return = 0.0
         self._action_stats = EpisodeActionStats()
         self._pending_episode_summary: dict[str, Any] | None = None
         self._pending_submit_error: dict[str, Any] | None = None
@@ -475,6 +476,7 @@ class GridironEnv(gym.Env):
             )
         self._match_released = False
         self._episode_steps = 0
+        self._scenario_episode_return = 0.0
         self._action_stats.reset()
         self._episode_opening_snapshot = None
         self._episode_move_sequence = []
@@ -544,14 +546,16 @@ class GridironEnv(gym.Env):
             pass
         training_outcome_before = self._current_step_dto.get("trainingOutcome")
         training_outcome = terminal.get("trainingOutcome")
-        # First TRAIN scenario submit: slap non-passing when a passing row was on the menu.
-        scenario_opening_non_passing = (
+        training_episode_ended = bool(terminal.get("trainingEpisodeEnded"))
+        # TRAIN scenario: slap non-passing when a passing row was on the menu.
+        scenario_non_passing = (
             self.scenario is not None
             and self.episode_mode == EpisodeMode.TRAIN
-            and self._episode_steps == 1
             and not passing_legal_move
             and any(passing)
         )
+        scenario_opening_non_passing = scenario_non_passing and self._episode_steps == 1
+        scenario_followup_non_passing = scenario_non_passing and self._episode_steps > 1
         # TODO: stop unpacking — pass terminal / scoring / resolved (and before/after
         # snapshots) into step_reward as structs; see TODO on step_reward.
         reward = step_reward(
@@ -559,7 +563,7 @@ class GridironEnv(gym.Env):
             rewards_after=after_obs,
             result_kind=terminal.get("resultKind"),
             result_winner_rel=terminal.get("resultWinnerRel"),
-            training_episode_ended=bool(terminal.get("trainingEpisodeEnded")),
+            training_episode_ended=training_episode_ended,
             training_outcome=training_outcome,
             training_outcome_before=training_outcome_before,
             turn_start_score_us=self._turn_start_score_us,
@@ -569,8 +573,19 @@ class GridironEnv(gym.Env):
             perspective_seat=self._perspective_seat,
             passing_legal_move=passing_legal_move,
             scenario_opening_non_passing=scenario_opening_non_passing,
+            scenario_followup_non_passing=scenario_followup_non_passing,
             scenario_difficulty=self.scenario_difficulty if self.scenario is not None else None,
         )
+        if self.scenario is not None:
+            self._scenario_episode_return += float(reward)
+            # Failed drills must not keep a positive return (path bonuses before THEM/DISTRACTED).
+            if training_episode_ended and training_outcome in (
+                TrainingOutcome.THEM,
+                TrainingOutcome.DISTRACTED,
+            ):
+                if self._scenario_episode_return > 0.0:
+                    reward -= self._scenario_episode_return
+                    self._scenario_episode_return = 0.0
         scored_td = int(after_obs["touchdownsUs"]) > int(observation_before_move["touchdownsUs"])
         # Train --verbose: played path + PASS-edge tag for PPO evidence (not window close).
         if self.verbose and self.scenario is not None and self.episode_mode == EpisodeMode.TRAIN:

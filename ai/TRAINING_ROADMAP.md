@@ -265,8 +265,10 @@ cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold wher
 | VecNormalize `norm_reward` | scenario + full-game train; `{stem}_vecnormalize.pkl` | Obs not normalized; raw-scenario trial reverted |
 | Soft-mask bias `2.5` | `SOFT_MASK_LOGIT_BIAS` × `policy.soft_mask_strength` | Obs flags stay int8 0/1; strength defaults to `1.0` (not the gym Box / zip schema) — [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference) |
 | Scenario PASS +0.5 / window loss −0.5 | `reward.SCENARIO_TERMINAL_*` | +0.5 on `trainingOutcome` → US edge; −0.5 on ended+THEM |
-| Scenario passing-move +1.0 (d0–d2) / +0.25 (d3+) | `reward.SCENARIO_PASSING_MOVE_BONUS_D0_D2` / `SCENARIO_PASSING_MOVE_BONUS` | When submitted row was `passingLegal`; mid-episode OK |
+| Scenario passing-move +1.0 (d0–d2) / +0.25 (d3+) | `reward.SCENARIO_PASSING_MOVE_BONUS_D0_D2` / `SCENARIO_PASSING_MOVE_BONUS` | `passingLegal` submit; **not** on `skip`; **not** on THEM/DISTRACTED close |
 | Scenario opening non-passing −2.5 (d0–d2) / −1.0 (d3+) | `reward.SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2` / `SCENARIO_OPENING_NON_PASSING_PENALTY` | First TRAIN scenario submit when a passing row was available and they took something else |
+| Scenario follow-up non-passing −1.0 | `reward.SCENARIO_FOLLOWUP_NON_PASSING_PENALTY` | Later TRAIN submits, same gate as opening |
+| Failed-drill return floor ≤0 | `env._scenario_episode_return` clawback | On THEM/DISTRACTED end, subtract remainder if episode return still >0 |
 | Claim unlock board d4 | `scenario_curriculum.CLAIM_UNLOCK_BOARD_DIFFICULTY` | scenario_a → scenario_b |
 | Full-game unlock d5 | `scenario_curriculum.FULL_GAME_UNLOCK_DIFFICULTY` | After all drills mastered |
 | Gate-fail double run | `scenario_curriculum.SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER` | 2× when gating drill has current-difficulty `gate_fails` > 0 below d5; optional drills never multiply; d5 fails excluded |

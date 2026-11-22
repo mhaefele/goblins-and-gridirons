@@ -46,7 +46,9 @@ unique.
 **`passingLegal` vs grade**
 
 `passingLegal` = on the **lesson path** toward drill PASS (including intermediate steps on
-multi-move drills). `TrainingDrillStatus` / trainingOutcome owns the actual PASS grade.
+multi-move drills), blanked when ``actionsRemaining`` cannot finish
+(`[budgetedActionsStillNeededForPass]` — claim annotations do not encode budget left).
+`TrainingDrillStatus` / trainingOutcome owns the actual PASS grade.
 Soft-mask may be wider (path + fail distractors). One-shot drills: path click grades PASS
 by default; multi-step / claim drills use `isPass` or `touchdownPassPolicy` (card banked, Run-only TD, …).
 
