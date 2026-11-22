@@ -34,7 +34,6 @@ class AiLegalChoiceMapper(
     ): AiLegalMenu {
         require(actions.isNotEmpty()) { "toLegalMenu requires a live non-empty legal menu" }
         val head = AiPolicyHeadAssigner.assign(actions, state)
-        val softIds = trainingScenarios.softMaskLegalIdsForMenu(state, actions)
         val choices = actions.map { action ->
             val catalogIndex = catalogIndex(action, head, perspectiveSeat)
             check(catalogIndex in 0 until AiPolicyHeadAxes.GYM_CATALOG_N) { "catalogIndex=$catalogIndex out of 0..${AiPolicyHeadAxes.GYM_CATALOG_N - 1} id=${action.id}" }
@@ -51,7 +50,7 @@ class AiLegalChoiceMapper(
                 pitchActorLin = pitchActorLin,
                 pitchDestLin = pitchDestLin,
                 passingLegal = trainingScenarios.isPassingScenarioMove(action, state),
-                softMaskLegal = action.id in softIds,
+                softMaskLegal = trainingScenarios.isSoftMaskScenarioMove(action, state),
             )
         }
         return AiLegalMenu(menuFamily = head, rows = AiCatalogPickOne.collapse(choices))

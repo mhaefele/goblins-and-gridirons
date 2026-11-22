@@ -179,14 +179,8 @@ Multi-step drills keep their own follow-up overrides.
 
 - Episodes open on **turn 3** (`ChallengeClaimTableau.OPENING_TURN`) — past the turn-1 claim gate, still a full three-action turn.
 - **Forced replace first:** focus (or Clean Sweep keepables) + baits in the tableau; one extra bait (or missing trio title) on deck-top. Soft-mask discards the bait only; PASS stays on the claim line after.
-- Multi-action claims override `expectedBudgetedActions` and follow-up soft-mask.
-  On **TRAIN** claim follow-up player-action menus (`expectedBudgetedActions > 1`, after the
-  first budgeted action), soft-mask prefers root legals from which [DeterministicActionSearch]
-  can still reach PASS before end of turn (adapter [TrainingSolvableMoveSearch]). Opening select
-  keeps scenario heuristic soft-mask (wider, cheaper). Shared apply is `DryRunApply` only —
-  **no** lookahead ranking / prune / focused deepen. Forced replace keeps heuristic bait
-  soft-mask; empty search falls back to heuristic. Non-claim multi-step drills keep scenario
-  soft-mask.
+- Multi-action claims override `expectedBudgetedActions` and follow-up soft-mask /
+  `passingLegal` via scenario heuristics (lesson path ∪ fail distractors).
 - **Emergency Reserves:** sparse claim boards would arm Pre-Turn ER after replace (not the lesson). `TrainingScenarios.parkForcedReplace` raises both ER thresholds to 99 so the engine never queues it — scenario setup only, not a TurnEngine special case.
   - **TODO:** Retire that ER threshold override once claim boards keep dugout below real team ER.
 - **Ball in play:** no-ball claim lessons still open mid-game — setup places a far non-end-zone loose ball before keep-set assembly so Pre-Turn NEW_BALL is a no-op (real “ball already on the pitch”) and Grab It stays out of the bait pool.

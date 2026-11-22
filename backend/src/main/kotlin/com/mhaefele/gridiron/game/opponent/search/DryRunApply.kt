@@ -10,8 +10,7 @@ import org.springframework.stereotype.Component
 /**
  * Shared in-process apply for search dry-runs — takeAction + advance only.
  *
- * No settle policy, no scoring, no candidate ranking, no dice. Tree search that needs menus
- * after apply uses [DeterministicActionSearch] or a private lookahead settle heuristic.
+ * No settle policy, no scoring, no candidate ranking, no dice. Lookahead owns menus after apply.
  */
 @Component
 class DryRunApply(
