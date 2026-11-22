@@ -1596,7 +1596,6 @@ def _train_scenarios_segment(
                 save_stem=save_stem,
                 focus_path=focus_path,
                 peer_scenario=scenario,
-                peer_difficulty=difficulty,
                 levels=levels,
                 gate_failures=gate_failures,
                 drill_stats=drill_stats,
@@ -1647,7 +1646,6 @@ def _probe_stuck_watches_after_peer(
     save_stem: Path,
     focus_path: Path,
     peer_scenario: str,
-    peer_difficulty: int,
     levels: dict[str, int],
     gate_failures: dict[str, dict[str, int]],
     drill_stats: dict[str, dict[str, int]],
@@ -1656,6 +1654,7 @@ def _probe_stuck_watches_after_peer(
     """After ``peer`` trains: eval each stuck-watch drill and attribute the delta to peer.
 
     Peer probes write ``source=peer`` into the shared last-eval file (filtered out of trends).
+    Stdout is only consecutive ``peer-impact:`` lines (rate + wall time) — no eval chatter.
     """
     if args.eval_only:
         return
@@ -1674,7 +1673,6 @@ def _probe_stuck_watches_after_peer(
     for watch, watch_d in watches:
         if watch == peer_scenario:
             continue
-        watch_tag = f"{watch} d{watch_d}"
         prior = _last_watch_probe.get((watch, watch_d))
         if prior is None:
             prior = _prior_scenario_eval(watch, watch_d, save_stem)
@@ -1683,11 +1681,6 @@ def _probe_stuck_watches_after_peer(
             scenario=watch,
             difficulty=watch_d,
             phase="peer-eval",
-        )
-        _scenario_phase_banner(
-            f"peer-eval starting — {watch_tag} after {peer_scenario} d{peer_difficulty} "
-            f"({SCENARIO_EVAL_GAMES}g)",
-            blank_before=True,
         )
         phase_t0 = time.perf_counter()
         after = _eval_one_scenario(
@@ -1708,11 +1701,8 @@ def _probe_stuck_watches_after_peer(
         rate_bit = format_rate_bit(after_rate, before_rate, with_delta=before_rate is not None)
         _section_print(
             f"peer-impact: {catalog.short_name(watch)} d{watch_d} after {peer_short} train — "
-            f"drill_rate {rate_bit}",
+            f"drill_rate {rate_bit} ({_fmt_wall_s(time.perf_counter() - phase_t0)})",
             indent=1,
-        )
-        _scenario_phase_banner(
-            f"peer-eval complete — {watch_tag} ({_fmt_wall_s(time.perf_counter() - phase_t0)})"
         )
 
 
@@ -1893,6 +1883,7 @@ def _eval_segment(
     ``winrate_trail_before``: own-train ``(rate, before|after)`` trail for ``61%(b)→38%(a)``.
     ``train_health``: optional PPO logger scalars (``approx_kl``) from the preceding train segment.
     ``eval_source``: ``before`` / ``after`` / ``peer`` tag for the current trail point + persist.
+    Peer probes (``eval_source=peer``) stay silent — caller prints the ``peer-impact:`` line.
     """
     workers = min(games, DEFAULT_N_ENVS)
     opp_label = opponent_metrics_label(computer_opponent, onnx_profile)
@@ -1908,12 +1899,15 @@ def _eval_segment(
         f"Eval {tagged}: {games} games (deterministic, shaping off, {bias_bit}, "
         f"episode_mode={episode_mode}, n_envs={workers})…"
     )
+    quiet_peer = eval_source == LAST_EVAL_SOURCE_PEER
     quiet_scenario = scenario is not None
-    game_lines: list[str] | None = [] if quiet_scenario else None
-    echo_laps = not quiet_scenario
+    # Buffer game lines for scenario evals (printed unless perfect); peer probes stay silent.
+    game_lines: list[str] | None = [] if quiet_scenario and not quiet_peer else None
+    echo_laps = not quiet_scenario and not quiet_peer
     body_indent = 1 if quiet_scenario else 0
     # One header only — no second reprint with timing after the games.
-    _section_print(header, indent=body_indent)
+    if not quiet_peer:
+        _section_print(header, indent=body_indent)
     clk = _SegmentTimer()
     pool.configure(
         opponent_mode=opponent_mode,
@@ -1952,19 +1946,20 @@ def _eval_segment(
                         _attach_opening_move_scores(
                             model,
                             summary,
-                            verbose=bool(args.verbose),
-                            all_rows=bool(args.super_verbose),
+                            verbose=bool(args.verbose) and not quiet_peer,
+                            all_rows=bool(args.super_verbose) and not quiet_peer,
                         )
                     else:
                         _drop_opening_mispick_snapshot(summary)
-                _log_eval_game(
-                    summary,
-                    game_num=completions,
-                    games=games,
-                    truncated=truncated,
-                    scenario=scenario,
-                    sink=game_lines,
-                )
+                if not quiet_peer:
+                    _log_eval_game(
+                        summary,
+                        game_num=completions,
+                        games=games,
+                        truncated=truncated,
+                        scenario=scenario,
+                        sink=game_lines,
+                    )
                 if summary is not None:
                     episodes.append(summary)
                 if completions >= games:
@@ -1985,14 +1980,16 @@ def _eval_segment(
         decision_steps = aggregate_decision_steps(episodes)
         if decision_steps:
             stats["decision_steps"] = decision_steps
-    quiet_perfect = quiet_scenario and _eval_batch_all_wins(stats, games=games)
+    quiet_perfect = (
+        not quiet_peer and quiet_scenario and _eval_batch_all_wins(stats, games=games)
+    )
     if quiet_perfect:
         _record_scenario_perfect_summary(
             stats,
             scenario=scenario,
             scenario_difficulty=scenario_difficulty,
         )
-    else:
+    elif not quiet_peer:
         if echo_laps:
             _section_print(
                 f"timing: {clk.summary(('configure', configure_s), ('reset', reset_s), ('games', games_s))}",
@@ -2063,7 +2060,8 @@ def _eval_segment(
         out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         write_s = time.perf_counter() - t0
         # Phase banner carries wall time; only note write cost + basename here.
-        _section_print(f"wrote {out.name} (write {_fmt_wall_s(write_s)})", indent=body_indent)
+        if not quiet_peer:
+            _section_print(f"wrote {out.name} (write {_fmt_wall_s(write_s)})", indent=body_indent)
     return stats
 
 
