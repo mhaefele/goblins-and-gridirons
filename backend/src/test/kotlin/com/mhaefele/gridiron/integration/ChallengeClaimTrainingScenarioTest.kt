@@ -3,6 +3,7 @@ package com.mhaefele.gridiron.integration
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimCleanSweepTrainingScenario
+import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.dto.response.LegalAction.PathMovement
 import com.mhaefele.gridiron.api.dto.response.LegalAction.PlayerLegalAction
@@ -10,15 +11,18 @@ import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.PlayerStatus
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PLAY_TO_THE_STANDS
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.SEND_THEM_OFF
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PUSH_FORWARD
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.DROP_THEM
+import com.mhaefele.gridiron.model.catalog.MoveValue
+import com.mhaefele.gridiron.model.catalog.canHoldBall
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.CoachControl
+import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -30,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
+import kotlin.math.abs
 
 /**
  * Claim-drill fixtures and playthroughs.
@@ -230,6 +235,8 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
                     .isNotEmpty()
                 assertThat(passing).allMatch { it.action is LegalAction.ReplaceChallenge }
                 assertFocusClaimActionTypes(scenario, difficulty, response.matchId)
+                ensurePlayerActionSelect(response.matchId)
+                assertClaimOpeningIsolatedFromWrongLessonTd(scenario, difficulty, response.matchId)
             }
             else                -> {
                 // Setup already advanced past replace — assert the live learner seat only.
@@ -243,9 +250,66 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
                     .withFailMessage("$scenario d$difficulty: opening needs PASS lesson moves")
                     .isNotEmpty()
                 assertThat(softMask).noneMatch { it.action is LegalAction.ReplaceChallenge }
+                assertClaimOpeningIsolatedFromWrongLessonTd(scenario, difficulty, response.matchId)
             }
         }
     }
+
+    /**
+     * Eval DISTRACTED draws: opening scoring Run or a trainer-pickupable mid-game loose ball.
+     * Play to the Stands is the TD lesson — skip the scoring-Run ban there. Grab It / Clean Sweep
+     * intentionally place a pickup; they still must not open with a scoring Run.
+     */
+    private fun assertClaimOpeningIsolatedFromWrongLessonTd(
+        scenario: TrainingScenarioEnum,
+        difficulty: Int,
+        matchId: MatchId,
+    ) {
+        val state = loadMatch(matchId)
+        val trainer = state.trainingEpisode!!.trainerSide
+        val legals = legalMovesGenerator.forActingCoach(state)
+        if (scenario != TrainingScenarioEnum.CLAIM_PLAY_TO_THE_STANDS) {
+            val scoringEndZone = trainer.opposite()
+            val scoringRuns = legals.filterIsInstance<LegalAction.Run>().filter { run ->
+                if (!state.board.squareAt(run.path.squares.last()).isEndZone(scoringEndZone)) return@filter false
+                val player = state.board.players[run.playerId] ?: return@filter false
+                if (player.team != trainer) return@filter false
+                if (player.heldBallId != null) return@filter true
+                if (run.ballEncounter == BallEncounter.PICK_UP) return@filter true
+                run.path.squares.any { state.board.squareAt(it).looseBallId != null }
+            }
+            assertThat(scoringRuns)
+                .withFailMessage("$scenario d$difficulty: opening scoring Run(s) leak wrong-lesson TD: $scoringRuns")
+                .isEmpty()
+            assertThat(legals.flatMap { it.potentialChallengeClaims }.map { it.claimCondition })
+                .withFailMessage("$scenario d$difficulty: Play to the Stands annotated on a non-PTTS open")
+                .doesNotContain(PLAY_TO_THE_STANDS)
+        }
+        if (scenario in LOOSE_BALL_LESSON_SCENARIOS) return
+        val looseBallSquares = state.board.allSquares().filter { it.looseBallId != null && it.playerId == null }
+        if (looseBallSquares.isEmpty()) return
+        val hunters = state.board.players.values.filter {
+            it.team == trainer && it.status != PlayerStatus.RESERVES && it.profile.stats.throwStat.canHoldBall()
+        }
+        for (ballSq in looseBallSquares) {
+            for (hunter in hunters) {
+                val reach = when (val move = hunter.profile.stats.move) {
+                    is MoveValue.Fixed -> move.squares
+                    MoveValue.RandomD6 -> 6
+                }
+                val from = state.board.findSquare(hunter.id).coordinate
+                val dist = chebyshev(from, ballSq.coordinate)
+                assertThat(dist)
+                    .withFailMessage(
+                        "$scenario d$difficulty: loose ball at ${ballSq.coordinate} within MA=$reach of ${hunter.id} " +
+                            "at $from (chebyshev=$dist) — pickup→TD draw risk",
+                    )
+                    .isGreaterThan(reach)
+            }
+        }
+    }
+
+    private fun chebyshev(a: Coordinate, b: Coordinate): Int = maxOf(abs(a.x - b.x), abs(a.y - b.y))
 
     /** Typed claim drills: after replace + Pre-Turn drain, focus annotations must be the taught action class. */
     private fun assertFocusClaimActionTypes(scenario: TrainingScenarioEnum, difficulty: Int, matchId: MatchId) {
@@ -298,5 +362,11 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
 
     private companion object {
         const val D4_STABILITY_REPEATS = 5
+
+        /** Lesson places its own loose ball (Grab It / Clean Sweep trio) — ball-reach ban does not apply. */
+        val LOOSE_BALL_LESSON_SCENARIOS = setOf(
+            TrainingScenarioEnum.CLAIM_GRAB_IT,
+            TrainingScenarioEnum.CLAIM_CLEAN_SWEEP,
+        )
     }
 }

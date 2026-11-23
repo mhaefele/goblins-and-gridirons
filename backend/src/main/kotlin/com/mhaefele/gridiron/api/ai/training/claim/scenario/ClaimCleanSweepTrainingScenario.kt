@@ -79,6 +79,7 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
             require(legals.any { action -> action.potentialChallengeClaims.any { it.claimCondition == condition } }) { "${scenario.name}: no opening legal annotated for keepable $condition" }
         }
         require(legals.none { action -> action.potentialChallengeClaims.any { it.claimCondition == bait } }) { "${scenario.name}: bait $bait leaked onto opening legals" }
+        requireNoOpeningTouchdownRun(state, trainerSide, legals)
     }
 
     override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =

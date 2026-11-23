@@ -4,11 +4,13 @@ import com.mhaefele.gridiron.api.ai.training.AbstractTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.TrainingBoardBuilder
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
 import com.mhaefele.gridiron.api.ai.training.TouchdownPassPolicy
+import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PLAY_TO_THE_STANDS
 import com.mhaefele.gridiron.model.pending.ClaimChallenge
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.TeamSide
@@ -156,10 +158,31 @@ abstract class AbstractChallengeClaimTrainingScenario(
      */
     protected open val requireFocusClaimOnOpening: Boolean = true
 
-    /** Focus (optional) + no filler leaks. Subclasses call `super` then add drill-specific requires. */
+    /** Focus (optional) + no filler leaks + no opening TD for non-PTTS drills. Subclasses call `super` then add drill-specific requires. */
     protected open fun validateClaimBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         if (requireFocusClaimOnOpening) requireFocusClaimAnnotated(legals)
         requireNoFillerClaimAnnotated(legals)
+        if (focusCondition != PLAY_TO_THE_STANDS) requireNoOpeningTouchdownRun(state, trainerSide, legals)
+    }
+
+    /**
+     * Wrong-lesson TD on the opening menu → [TrainingDrillStatus.DISTRACTED] via opening-turn score
+     * (claim drills use [TouchdownPassPolicy.NEVER]). Placement / ball-in-play must keep scoring Runs off
+     * non-[PLAY_TO_THE_STANDS] opens; this require fails closed if scatter drifts.
+     */
+    protected fun requireNoOpeningTouchdownRun(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
+        val scoringEndZone = trainerSide.opposite()
+        val scoringRuns = legals.filterIsInstance<LegalAction.Run>().filter { run ->
+            if (!state.board.squareAt(run.path.squares.last()).isEndZone(scoringEndZone)) false
+            else {
+                val player = state.board.players[run.playerId] ?: return@filter false
+                if (player.team != trainerSide) false
+                else if (player.heldBallId != null) true
+                else if (run.ballEncounter == BallEncounter.PICK_UP) true
+                else run.path.squares.any { state.board.squareAt(it).looseBallId != null }
+            }
+        }
+        require(scoringRuns.isEmpty()) { "${scenario.name}: opening scoring Run(s) leak Play to the Stands / wrong-lesson TD: $scoringRuns" }
     }
 
     /**

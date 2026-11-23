@@ -49,7 +49,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 - [ ] [AI2.10](#ai210--legal-move-inputs--obs-dict-shape) — Legal-row inputs beyond mask *(dict-shape half landed)*
 - [ ] [AI2.11](#ai211--action-sampling--factor-space-inventory) — Action sampling inventory → [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)
 - [ ] [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Mid-check scenarios **(prime; obs landed)**
-- [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation
+- [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation · [AI2.17f](#ai217f--scenario-distracted-draws-anti-ptts--ball-in-play) draws
 - [ ] [AI2.18](#ai218--one-bonus-play-action-kind-retrain) — One bonus-play action kind *(bundle with next layout bump)*
 - [ ] [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) — Shared wire kind on `LegalAction` *(investigate)*
 - [x] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(menus done; explicit GUI cue still open)*
@@ -379,6 +379,25 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 
 - [x] **PASS credit anywhere in the turn (one-shot claim throws)** — one-shot claim follow-up PASS/soft-mask now uses live `claimsFocus` (not frozen opening ids). See [`AbstractChallengeClaimTrainingScenario`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/claim/AbstractChallengeClaimTrainingScenario.kt).
 
+#### AI2.17f — Scenario DISTRACTED draws (anti-PTTS / ball-in-play)
+
+| Field | Detail |
+|-------|--------|
+| **Symptom** | Eval `draws` = harness `DISTRACTED` (wrong-lesson score on opening turn). Nov 2026 after-evals: **Grab It ~63%**, Clean Sweep ~51%, Play to the Stands ~37% (mostly wrong replace), Push Forward ~21%, Huddle Up / Keep Running / Fan Out also elevated. |
+| **Fix type** | Scenario geometry + open-menu invariants (not soft-mask / not reward) |
+| **Difficulty** | **S–M** |
+| **Root causes (catalog)** | |
+| | **A. `ensureBallInPlayForClaimEpisode` reachable fallback** — no-ball lessons (Keep Running, Huddle Up, Fan Out, …) place a mid-game loose ball; when the pitch is crowded `unreachable.ifEmpty { playable }` leaves the ball inside MA → pickup→TD → `DISTRACTED`. |
+| | **B. Post-pickup / handoff TD** — Grab It / Push Forward protect the lesson piece with `beyondMoveOf`, but scatter + throw still opens a second-carrier TD. |
+| | **C. Play to the Stands draws** — wrong bait replace then naked TD (policy); placement OK. |
+| | **D. Clean Sweep** — mid-path dice `DISTRACTED` is intentional (`DRAW_OK_ON_PATH_WALK`). |
+| **Suggested fixes** | (1) Ball-in-play: never place a trainer-pickupable loose ball; fail placement or park the ball on opposition. (2) Non-PTTS claim `validateClaimBoard`: reject opening scoring Runs. (3) Integration asserts on [`ChallengeClaimTrainingScenarioTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/ChallengeClaimTrainingScenarioTest.kt). (4) Follow-up: Grab It throw→score isolation. |
+| **Acceptance** | Non-PTTS claim opens at d0–d5 have no trainer-pickupable loose ball and no opening scoring Run; eval draw rate on Keep Running / Huddle Up / Fan Out collapses; Grab It draw rate drops after (4). |
+| **Tests gap (pre-fix)** | Passing-path / open-menu tests prove lesson PASS, not “wrong lesson absent.” LookaheadSolveEval is off for Keep Running / Clean Sweep. |
+
+- [x] **Ball-in-play + opening anti-TD invariants** — `ensureBallInPlayForClaimEpisode` always parks on an opposition holder (never a trainer-pickupable loose ball; d0 deploys one far opp) + claim `validateClaimBoard` / Clean Sweep + [`ChallengeClaimTrainingScenarioTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/ChallengeClaimTrainingScenarioTest.kt) asserts.
+- [ ] **Grab It throw→score isolation** — after pickup, no legal throw/handoff line that scores this turn (scatter / receiver beyond-move).
+
 ### Reward / shaping first
 
 #### AI2.17c — Missed Clean Sweep
@@ -409,7 +428,7 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 
 **Bonus/interrupt** (`bonus-choice`) — fix type mid-check/obs + scenarios; difficulty **M**, blocked on [AI2.12](#ai212--held-dice--mid-check-obs--scenarios). See remediation table in [`BLINDSPOTS.md`](BLINDSPOTS.md).
 
-Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then **17c → 17d** (shaping), then bonus after AI2.12.
+Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then **17c → 17d** (shaping), **17f** when eval draws spike, then bonus after AI2.12.
 
 ---
 

@@ -11,10 +11,7 @@ import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.TurnState
-import com.mhaefele.gridiron.model.board.BoardSquare
-import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.board.PlayerStatus
-import com.mhaefele.gridiron.model.catalog.MoveValue
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.Coordinate
@@ -418,10 +415,13 @@ class TrainingScenarios(
         )
 
     /**
-     * No-ball claim lessons still open mid-game: put a loose ball on the pitch before Pre-Turn so
-     * NEW_BALL does not emerge a trapdoor ball into the teaching lane. Prefer empty non-end-zone
-     * squares **out of Run reach** of every on-pitch trainer who can hold the ball — otherwise
-     * difficulty scatter + a far ball invents a pickup→TD line that outscores the lesson claim.
+     * No-ball claim lessons still open mid-game: put a ball in play before Pre-Turn so NEW_BALL
+     * does not emerge a trapdoor ball into the teaching lane.
+     *
+     * Always park the ball on an **opposition** holder (on-pitch if any, else one far reserve).
+     * Never place a trainer-pickupable loose ball — reachable fallbacks and suffix Runs that walk
+     * toward a “far” loose ball both invent pickup→TD lines that grade
+     * [TrainingDrillStatus.DISTRACTED] (Keep Running / Huddle Up eval draws).
      */
     private fun ensureBallInPlayForClaimEpisode(state: MatchState): MatchState {
         val trainer = requireNotNull(state.trainingEpisode) { "ensureBallInPlayForClaimEpisode requires trainingEpisode" }.trainerSide
@@ -429,26 +429,25 @@ class TrainingScenarios(
         val trainerCoords = state.board.players.values
             .filter { it.team == trainer && it.status != PlayerStatus.RESERVES }
             .map { state.board.findSquare(it.id).coordinate }
-        val hunters = state.board.players.values.filter { it.team == trainer && it.status != PlayerStatus.RESERVES && setup.canHoldBall(it) }
-        fun chebyshev(a: Coordinate, b: Coordinate): Int = maxOf(abs(a.x - b.x), abs(a.y - b.y))
-        fun reachSquares(player: Player): Int =
-            when (val move = player.profile.stats.move) {
-                is MoveValue.Fixed -> move.squares
-                MoveValue.RandomD6 -> 6
-            }
-        fun outOfTrainerPickupReach(sq: BoardSquare): Boolean =
-            hunters.all { hunter ->
-                chebyshev(state.board.findSquare(hunter.id).coordinate, sq.coordinate) > reachSquares(hunter)
-            }
-        val playable = state.board.allSquares()
-            .filter { setup.emptyPlayable(it) && !it.isEndZone(TeamSide.HOME) && !it.isEndZone(TeamSide.AWAY) }
-        val unreachable = playable.filter(::outOfTrainerPickupReach)
-        val pool = unreachable.ifEmpty { playable }
-        val square = pool.maxByOrNull { sq ->
+        fun farthestFromTrainers(coord: Coordinate): Int =
             if (trainerCoords.isEmpty()) 0
-            else trainerCoords.minOf { t -> abs(sq.coordinate.x - t.x) + abs(sq.coordinate.y - t.y) }
-        } ?: return state
-        setup.placeLooseBallAt(square)
+            else trainerCoords.minOf { t -> abs(coord.x - t.x) + abs(coord.y - t.y) }
+        val oppositionHolders = state.board.players.values.filter { it.team == trainer.opposite() && it.status != PlayerStatus.RESERVES && setup.canHoldBall(it) && it.heldBallId == null }
+        if (oppositionHolders.isNotEmpty()) {
+            val carrier = oppositionHolders.maxBy { farthestFromTrainers(state.board.findSquare(it.id).coordinate) }
+            setup.giveBallTo(PlacedPlayer(carrier, setup))
+            return state.copy(board = setup.build())
+        }
+        // d0 sparse boards: deploy one far opposition holder with the ball (not a loose ball).
+        setup.placeRandomPlayerWithBall(
+            trainer.opposite(),
+            playerFilter = setup::canHoldBall,
+            squareFilter = { _ ->
+                { square ->
+                    setup.emptyPlayable(square) && !square.isEndZone(TeamSide.HOME) && !square.isEndZone(TeamSide.AWAY)
+                }
+            },
+        )
         return state.copy(board = setup.build())
     }
 
