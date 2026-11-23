@@ -352,6 +352,7 @@ class ExpertGameExporter(
             // AI pick-one drops twin cells (same actor/dest) before the bot chooses — same menu
             // the policy sees. Prefer this over remapping a GUI twin after the fact for BC labels.
             val legal = aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
+            // TODO(training-episode-on-read): may persist episode before choose — same write-on-observe smell as GET step.
             current = matchGame.ensureOpeningPassingIdsFrozen(current, legal)
             val strategyForSeat = if (acting == TeamSide.HOME) homeStrategy else awayStrategy
             val chosen = strategyForSeat.chooseAction(current, legal)

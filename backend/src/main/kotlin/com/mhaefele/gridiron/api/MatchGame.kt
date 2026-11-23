@@ -266,9 +266,13 @@ class MatchGame(
         legalMenuCache.computeIfAbsent(LegalMenuKey(state.id, state.lastEventId)) { legalMovesGenerator.forActingCoach(state, timer) }
 
     /**
-     * Persist frozen opening PASS ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and
-     * sticky-finalize unfinished grades when the play cutoff has hit.
-     * No-op when unchanged or not a scenario episode.
+     * Applies [TrainingScenarios.applyLessonPathMenuInvariants] and may persist.
+     *
+     * TODO(training-episode-on-read): GET step / packed step / expert export call this and can
+     * **write** trainingEpisode (freeze opening PASS ids, path-dry DISTRACTED, play-end finalize)
+     * on a read/observe path. Do not add more write-on-GET here — move remaining work onto
+     * [MatchActionRunner.play] / explicit mutate APIs. Budget-doom DISTRACTED already sticks in
+     * [com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader] after play.
      */
     fun ensureOpeningPassingIdsFrozen(state: MatchState, legals: List<LegalAction>): MatchState {
         val next = trainingScenarios.applyLessonPathMenuInvariants(state, legals)

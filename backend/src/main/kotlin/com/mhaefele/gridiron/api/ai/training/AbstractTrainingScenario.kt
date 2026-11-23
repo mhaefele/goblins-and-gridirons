@@ -4,12 +4,15 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.neighbors
 import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.board.Board
 import com.mhaefele.gridiron.model.board.BoardSquare
 import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.catalog.TeamCard
+import com.mhaefele.gridiron.model.pending.ClaimChallenge
+import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.TeamSide
 
@@ -90,6 +93,20 @@ abstract class AbstractTrainingScenario {
         if (!hasPassingLessonPath) return 0
         else if (expectedBudgetedActions <= 1) return 1
         else return (expectedBudgetedActions - lessonBudgetedActionsCompleted(state)).coerceAtLeast(0)
+    }
+
+    /**
+     * PASS unreachable this turn: coach-select and ``needed > actionsRemaining``.
+     * Mid-action / Replace / Claim bridges stay live (finish the nest first).
+     * Blanks `passingLegal`; [TrainingDrillGrader] sticky-[TrainingDrillStatus.DISTRACTED]
+     * when still ON_PATH after play.
+     */
+    fun isLessonBudgetDoomed(state: MatchState): Boolean {
+        val turn = state.currentTurnState
+        if (turn.currentPlayerAction != null) return false
+        if (turn.pendingDecision is ReplaceChallenge || turn.pendingDecision is ClaimChallenge) return false
+        val needed = budgetedActionsStillNeededForPass(state)
+        return needed > 0 && needed > turn.actionsRemaining
     }
 
     /**

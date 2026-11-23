@@ -64,6 +64,7 @@ class AiMatchController(
             val acting = waited.actingSeat()
             check(acting == forSeat) { "forSeat=$forSeat but acting=$acting after untilSeatOrTerminal" }
             val menu = matchGame.legalActions(waited)
+            // TODO(training-episode-on-read): GET step may persist episode via ensureOpeningPassingIdsFrozen.
             matchGame.ensureOpeningPassingIdsFrozen(waited, menu) to menu
         }
         return steps.toAiStepDto(state, legals, perspectiveSeat = perspective)
@@ -132,6 +133,7 @@ class AiMatchController(
             val nextActing = latest.actingSeat()
             check(nextActing == seat) { "forSeat=$seat but acting=$nextActing after handoff wait" }
             val menu = timing.nextLegals { timer -> matchGame.legalActions(latest, timer = timer) }
+            // TODO(training-episode-on-read): post-submit step pack may persist episode on this read.
             matchGame.ensureOpeningPassingIdsFrozen(latest, menu) to menu
         }
         val dto = timing.packDto { createHarnessSubmitResult(afterState = afterState, seat = seat, handedOff = afterWait != null, scoring = scoring, chosenLegalActionId = legalActionId, nextLegals = nextLegals, nextState = stepState,) }

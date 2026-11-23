@@ -97,9 +97,8 @@ class TrainingScenarios(
 
     /**
      * Lesson-path (``passingLegal``): episode gates + one-shot frozen-id follow-up, then
-     * [AbstractTrainingScenario.isPassingScenarioMove]. Coach-select menus also require
-     * ``actionsRemaining >=`` [AbstractTrainingScenario.budgetedActionsStillNeededForPass]
-     * so doomed leftovers are not stamped path (claim annotations do not encode budget left).
+     * [AbstractTrainingScenario.isPassingScenarioMove]. Coach-select menus also refuse when
+     * [AbstractTrainingScenario.isLessonBudgetDoomed] so leftovers are not stamped path.
      */
     fun isPassingScenarioMove(action: LegalAction, state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
@@ -108,9 +107,8 @@ class TrainingScenarios(
         else {
             val script = implementation(episode.scenario)
             // Mid-action Skip / ClaimChallenge bridges keep path without a budget check.
-            if (state.currentTurnState.currentPlayerAction == null && action !is LegalAction.ReplaceChallenge && action !is LegalAction.ClaimChallenge) {
-                val needed = script.budgetedActionsStillNeededForPass(state)
-                if (needed > 0 && state.currentTurnState.actionsRemaining < needed) return false
+            if (action !is LegalAction.ReplaceChallenge && action !is LegalAction.ClaimChallenge && script.isLessonBudgetDoomed(state)) {
+                return false
             }
             val isOpeningMove = isOpeningPlayerPick(state)
             // TODO: undo frozen-id follow-up. Lying isOpeningMove=true + id membership is a smell;
@@ -169,8 +167,14 @@ class TrainingScenarios(
     /**
      * Freeze opening path ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and at
      * play-end sticky-finalize unfinished live grades ([TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd]).
+     *
+     * TODO(training-episode-on-read): still invoked from GET step via MatchGame.ensureOpeningPassingIdsFrozen
+     * — mutates persisted episode on a read path. Budget-doom DISTRACTED now sticks in
+     * TrainingDrillGrader after play; remaining read writes are freeze ids + path-dry for
+     * non-budget empties + play-end finalize. Move those onto play / explicit mutate APIs.
      */
     fun applyLessonPathMenuInvariants(state: MatchState, legals: List<LegalAction>): MatchState {
+        if (state.trainingEpisode == null) return state
         var next = freezeOpeningPassingIdsIfNeeded(state, legals)
         next = refreshPathTrackForMenu(next, legals)
         val episode = next.trainingEpisode ?: return next
