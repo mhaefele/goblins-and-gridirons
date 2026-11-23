@@ -13,7 +13,6 @@ class MatchRosterApiTest : BaseApiTest() {
 
     @Test
     fun `roster lists one player card per deployed player`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(dwarvesVsOrcs())
 
         val roster = api.roster(match)
@@ -27,7 +26,6 @@ class MatchRosterApiTest : BaseApiTest() {
 
     @Test
     fun `dwarf and orc linemen expose structured player cards`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(dwarvesVsOrcs())
 
         val roster = api.roster(match)
@@ -60,7 +58,6 @@ class MatchRosterApiTest : BaseApiTest() {
 
     @Test
     fun `specialist player cards expose ability key and description`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(dwarvesVsOrcs())
 
         val bruiser = api.roster(match).players.single { it.playerCard.positionLabel == "Bruiser" }

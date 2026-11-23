@@ -98,9 +98,8 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `forSeat waits through a computer turn`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
@@ -164,9 +163,8 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `handoff submit next obs matches GET step packed obs`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
@@ -187,9 +185,8 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `GET step forSeat waits until that seat must act`() {
-        dice.queueD6(2) // HOME wins toss → AWAY is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,

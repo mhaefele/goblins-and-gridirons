@@ -19,6 +19,12 @@ data class MatchState(
     val cards: CardState,
     /** Curriculum episode metadata — null on regular matches. */
     val trainingEpisode: TrainingEpisodeConfig? = null,
+    /**
+     * Optional match-owned dice script (queues and/or awesome/terrible supply).
+     * Null → Spring [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] leaf (scripted bean / random).
+     * Travels with forks and undo so dice stay aligned with board time.
+     */
+    val dice: MatchDiceScript? = null,
     /** Highest stored `domainId` for this match; `0` when no events have been persisted yet. */
     val lastEventId: Int = 0,
 ) {

@@ -48,6 +48,8 @@ Do **not** extract single-use literals or names that merely restate the literal 
 
 **Default: encode rulebook-fixed facts directly.** Do not add config fields or extension hooks for a shape the base rules fix as one constant. Parameterize only when multiple variants already exist, or a second caller needs a different value **now**. Wrong early abstraction is harder to delete than a literal.
 
+**Always-one-way → bypass the multi-path framework.** If we never script it, never fork it, never A/B it — do not hang it on the port that exists for those cases (session-bound dice, overlays, queues). A direct method on the concrete top-level type beats `d6()` + fake queues + bind glue. Example: coin toss is always true-random → `ContextualDiceRoller.coinTossCoachA()`, not create-time `withMatchMutator` + scripted D6.
+
 ## Example (this repo)
 
 Putting `DomainEventId` on `DomainEvent` at construction sounds like one field; it blows up because events are built in Spring-free `BoardMutator`, IDs belong at `append()`, and 18 variants + tests would churn. **Keep `StoredDomainEvent` at the persistence boundary** unless the user explicitly accepts the refactor.

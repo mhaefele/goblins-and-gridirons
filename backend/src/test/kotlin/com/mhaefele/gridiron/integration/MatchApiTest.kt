@@ -22,7 +22,6 @@ class MatchApiTest : BaseApiTest() {
 
     @Test
     fun `create match returns create response without board`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val response = api.createAndStartMatch(api.defaultCreateMatchRequest())
 
         val matchId = response.matchId
@@ -51,7 +50,6 @@ class MatchApiTest : BaseApiTest() {
 
     @Test
     fun `create match and submit a legal run`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
 
         placeAllInitialPieces(match.matchId)
@@ -66,7 +64,6 @@ class MatchApiTest : BaseApiTest() {
 
     @Test
     fun `delete match frees snapshot and is idempotent`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(
             api.defaultCreateMatchRequest().copy(
                 awayControlledBy = CoachControl.COMPUTER,

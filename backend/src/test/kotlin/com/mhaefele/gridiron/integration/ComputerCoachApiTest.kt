@@ -36,9 +36,8 @@ class ComputerCoachApiTest : BaseApiTest() {
 
     @Test
     fun `computer seat plays when it is the active coach`() {
-        dice.queueD6(2) // HOME wins toss → AWAY is Coach A (loser)
         val match = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
             ),

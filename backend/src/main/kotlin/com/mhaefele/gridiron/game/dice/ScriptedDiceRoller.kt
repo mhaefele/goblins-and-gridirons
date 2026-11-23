@@ -16,6 +16,10 @@ import org.springframework.stereotype.Component
  *
  * [usePassThrough] delegates to [RandomDiceRoller] until [reset] (living playthroughs).
  * Lookahead overlay lives on [ContextualDiceRoller].
+ *
+ * TODO(dice): retire this bean once tests / e2e / placement / WalkDice queue via
+ * [com.mhaefele.gridiron.model.MatchDiceScript] on [com.mhaefele.gridiron.model.MatchState]
+ * (and match-scoped test HTTP) instead of a process-wide roller side-channel.
  */
 @Component
 @Profile("test", "scripted-dice")

@@ -9,7 +9,6 @@ class ChallengeCardSetupApiTest : BaseApiTest() {
 
     @Test
     fun `create match deals three actives and a visible deck top`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createMatch(api.defaultCreateMatchRequest())
         val challenges = created.snapshot.gameState.challenges
         val catalogOrder = ChallengeCardCatalog.allCards().map { it.challenge }

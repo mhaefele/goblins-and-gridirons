@@ -55,6 +55,7 @@ class MatchMutator(
     val trainingEpisode: TrainingEpisodeConfig? get() = _trainingEpisode
     private var _trainingEpisode: TrainingEpisodeConfig? = initial.trainingEpisode
     private var _lastEventId: Int = initial.lastEventId
+    private var _dice: MatchDiceScript? = initial.dice
     var turn = initial.currentTurnState
     private var _progress = initial.progress
     private var cards = initial.cards
@@ -103,6 +104,33 @@ class MatchMutator(
 
     fun replaceTrainingEpisode(episode: TrainingEpisodeConfig) { _trainingEpisode = episode }
 
+    /** Replace or clear the match-owned dice script (null → fall through to Spring roller). */
+    fun replaceDice(script: MatchDiceScript?) { _dice = script }
+
+    /** True when [MatchState.dice] is set — [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] will consume here. */
+    fun hasDiceScript(): Boolean = _dice != null
+
+    fun takeD6(): Int {
+        val script = checkNotNull(_dice) { "takeD6 requires MatchDiceScript" }
+        val (face, next) = script.takeD6()
+        _dice = next
+        return face
+    }
+
+    fun takeD8(): Int {
+        val script = checkNotNull(_dice) { "takeD8 requires MatchDiceScript" }
+        val (face, next) = script.takeD8()
+        _dice = next
+        return face
+    }
+
+    fun takeBlockDice(count: Int): List<com.mhaefele.gridiron.game.dice.dto.BlockDieFace> {
+        val script = checkNotNull(_dice) { "takeBlockDice requires MatchDiceScript" }
+        val (faces, next) = script.takeBlock(count)
+        _dice = next
+        return faces
+    }
+
     fun toMatchState(): MatchState {
         val turnToPersist = turn.currentPlayerAction?.let { current ->
             turn.copy(
@@ -117,6 +145,7 @@ class MatchMutator(
             currentTurnState = turnToPersist,
             progress = _progress,
             cards = cards,
+            dice = _dice,
             lastEventId = _lastEventId,
         )
     }

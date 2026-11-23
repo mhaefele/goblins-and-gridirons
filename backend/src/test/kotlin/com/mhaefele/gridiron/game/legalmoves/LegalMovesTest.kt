@@ -356,7 +356,6 @@ class LegalMovesTest : BaseApiTest() {
 
     @Test
     fun `matchGame legalActions cache hits until submit advances lastEventId`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(created)
 

@@ -3,13 +3,11 @@ package com.mhaefele.gridiron.api.ai.training
 import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.action.PlayerActionExecutor
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.game.dice.DiceRollerContext
 import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
-import com.mhaefele.gridiron.game.turn.MatchMutator
-import com.mhaefele.gridiron.game.turn.TurnEngine
+import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
@@ -41,8 +39,7 @@ import kotlin.math.abs
 @Component
 class TrainingScenarios(
     implementations: List<AbstractTrainingScenario>,
-    private val turnEngine: TurnEngine,
-    private val playerActionExecutor: PlayerActionExecutor,
+    private val matchActionRunner: MatchActionRunner,
     private val diceRollerContext: DiceRollerContext,
     private val dice: DiceRoller,
     private val legalMovesGenerator: LegalMovesGenerator,
@@ -452,15 +449,10 @@ class TrainingScenarios(
         return state.copy(board = setup.build())
     }
 
-    /** [PlayerActionExecutor.takeAction] + [TurnEngine.advance]. */
-    private fun playLegal(session: MatchMutator, action: LegalAction) {
-        playerActionExecutor.takeAction(session, action)
-        turnEngine.advance(session)
-    }
-
-    private fun assertTrainerInput(session: MatchMutator, script: AbstractTrainingScenario, trainerSide: TeamSide, label: String) {
-        check(!session.matchOver && session.needsPlayerInput()) { "${script.scenario.name}: $label lost trainer input" }
-        check(session.activeCoach == trainerSide) { "${script.scenario.name}: trainer lost the turn during $label" }
+    private fun assertTrainerInput(state: MatchState, script: AbstractTrainingScenario, trainerSide: TeamSide, label: String) {
+        val pending = state.currentTurnState.pendingDecision
+        check(!state.isGameEnded() && pending != null && pending.awaitsCoachInput()) { "${script.scenario.name}: $label lost trainer input" }
+        check(state.currentTurnState.activeCoach == trainerSide) { "${script.scenario.name}: trainer lost the turn during $label" }
     }
 
     /** SEED → first trainer decision. */
@@ -469,10 +461,9 @@ class TrainingScenarios(
         script: AbstractTrainingScenario,
         trainerSide: TeamSide,
     ): MatchState {
-        val session = MatchMutator(state)
-        turnEngine.advance(session)
-        assertTrainerInput(session, script, trainerSide, label = "first crank")
-        return session.toMatchState()
+        val next = matchActionRunner.advance(state)
+        assertTrainerInput(next, script, trainerSide, label = "first crank")
+        return next
     }
 
     /** Bind [AbstractTrainingScenario.placementDiceScript] for crank + held-check primes when set. */
@@ -491,15 +482,15 @@ class TrainingScenarios(
         maxSteps: Int,
         pick: (MatchState) -> LegalAction?,
     ): MatchState {
-        val session = MatchMutator(state)
+        var current = state
         var guard = 0
         while (true) {
             check(++guard <= maxSteps) { "${script.scenario.name}: setup advance exceeded $maxSteps steps" }
-            assertTrainerInput(session, script, trainerSide, label = "setup advance")
-            val next = pick(session.toMatchState()) ?: break
-            playLegal(session, next)
+            assertTrainerInput(current, script, trainerSide, label = "setup advance")
+            val next = pick(current) ?: break
+            current = matchActionRunner.play(current, next)
         }
-        return session.toMatchState()
+        return current
     }
 
     /**

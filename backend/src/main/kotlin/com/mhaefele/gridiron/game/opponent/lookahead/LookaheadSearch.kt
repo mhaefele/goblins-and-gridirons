@@ -12,7 +12,7 @@ import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.legalmoves.runPaths
 import com.mhaefele.gridiron.game.legalmoves.throwTeammateLandingMoves
 import com.mhaefele.gridiron.game.legalmoves.toPathFlags
-import com.mhaefele.gridiron.game.opponent.search.DryRunApply
+import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.pending.PendingDecision
 import com.mhaefele.gridiron.model.pending.PlayerSpecificAction
@@ -51,12 +51,12 @@ import com.mhaefele.gridiron.game.action.pending.throwball.OngoingThrow
  * 4. Depth≥2 expands ball-carrier / nearest hunter ([focusedActions]) plus claim-annotated
  *    kids ([deepenKids]) — never full-team fan-out on every ply (swarm teams blow the budget).
  *
- * Uses the injected apply stack (same beans as [com.mhaefele.gridiron.api.MatchGame]). Dice isolation
- * is [DiceRollerContext.withRoller] around [evaluate] — never MatchGame's production roller.
+ * Uses [MatchActionRunner] (same crank as [com.mhaefele.gridiron.api.MatchGame] without persist).
+ * Dice isolation is [DiceRollerContext.withRoller] around [evaluate] — never MatchGame's production roller.
  */
 @Component
 class LookaheadSearch(
-    private val dryRunApply: DryRunApply,
+    private val matchActionRunner: MatchActionRunner,
     private val diceRollerContext: DiceRollerContext,
     private val legalMovesGenerator: LegalMovesGenerator,
     private val regularPlayerActionLegalMovesGenerator: RegularPlayerActionLegalMovesGenerator,
@@ -365,7 +365,7 @@ class LookaheadSearch(
      */
     fun apply(state: MatchState, action: LegalAction): MatchState = play(state, action)
 
-    private fun play(state: MatchState, action: LegalAction): MatchState = dryRunApply.play(state, action)
+    private fun play(state: MatchState, action: LegalAction): MatchState = matchActionRunner.play(state, action)
 
     /**
      * Settle one mid-action hop without full-menu / claim annotate cost.

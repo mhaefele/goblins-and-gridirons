@@ -33,7 +33,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `AI step returns schema version acting seat and LegalAction harness rows`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -62,7 +61,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `perspectiveSeat query overrides relative obs without changing acting seat`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -74,7 +72,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `AWAY perspective flips pitch cells and swaps bench regions`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -117,7 +114,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `AWAY perspective remaps catalogIndex while LegalAction coords stay absolute`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -143,7 +139,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `submit uses LegalAction id from AI step`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -157,7 +152,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `submitting an unknown legalActionId fails closed`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -166,7 +160,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `AI legalRows are a pick-one subset of GUI legal-actions`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -326,7 +319,6 @@ class AiStepApiTest : BaseApiTest() {
 
     @Test
     fun `AI step JSON nests LegalAction on harness rows`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 

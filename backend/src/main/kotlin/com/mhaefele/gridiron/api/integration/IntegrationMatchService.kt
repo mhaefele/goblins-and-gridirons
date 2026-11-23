@@ -36,6 +36,7 @@ class IntegrationMatchService(
             pitchDefinitionId = DEFAULT_PITCH,
             homeControlledBy = seatControl(agentSeat, TeamSide.HOME),
             awayControlledBy = seatControl(agentSeat, TeamSide.AWAY),
+            coachA = agentSeat,
             computerOpponent = DEFAULT_COMPUTER,
         )
         return IntegrationCreateMatchResponse(

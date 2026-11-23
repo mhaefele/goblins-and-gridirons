@@ -1,0 +1,91 @@
+package com.mhaefele.gridiron.model
+
+import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
+import kotlin.random.Random
+
+/**
+ * Match-owned dice script — travels with [MatchState] so undo / fork / bank reload keep the same
+ * upcoming rolls (and awesome/terrible supply) without a parallel roller side-channel.
+ *
+ * Consume order matches [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller]: non-empty queue
+ * heads first, then forever [MatchDiceSupply.AWESOME] / [MatchDiceSupply.TERRIBLE], else
+ * [MatchDiceSupply.QUEUED] errors when that queue is empty.
+ */
+data class MatchDiceScript(
+    /** Forever faces after queues empty; [QUEUED] means no forever fallback. */
+    val supply: MatchDiceSupply = MatchDiceSupply.QUEUED,
+    /** Upcoming D6 faces (1–6), head-first. */
+    val d6: List<Int> = emptyList(),
+    /** Upcoming D8 faces (1–8), head-first. */
+    val d8: List<Int> = emptyList(),
+    /** Upcoming block faces, head-first. */
+    val block: List<BlockDieFace> = emptyList(),
+) {
+    init {
+        d6.forEach { require(it in 1..6) { "MatchDiceScript D6 must be 1–6, got $it" } }
+        d8.forEach { require(it in 1..8) { "MatchDiceScript D8 must be 1–8, got $it" } }
+    }
+
+    fun takeD6(): Pair<Int, MatchDiceScript> {
+        if (d6.isNotEmpty()) return d6.first() to copy(d6 = d6.drop(1))
+        return when (supply) {
+            MatchDiceSupply.AWESOME  -> 6 to this
+            MatchDiceSupply.TERRIBLE -> 1 to this
+            MatchDiceSupply.QUEUED   -> error("MatchDiceScript D6 queue exhausted")
+        }
+    }
+
+    fun takeD8(): Pair<Int, MatchDiceScript> {
+        if (d8.isNotEmpty()) return d8.first() to copy(d8 = d8.drop(1))
+        return when (supply) {
+            MatchDiceSupply.AWESOME  -> 1 to this
+            MatchDiceSupply.TERRIBLE -> 1 to this
+            MatchDiceSupply.QUEUED   -> error("MatchDiceScript D8 queue exhausted")
+        }
+    }
+
+    fun takeBlock(count: Int): Pair<List<BlockDieFace>, MatchDiceScript> {
+        require(count > 0) { "Block dice count must be positive" }
+        if (block.size >= count) {
+            return block.take(count) to copy(block = block.drop(count))
+        }
+        // Partial queue + forever supply: drain queue then pad (same spirit as Scripted per-die).
+        when (supply) {
+            MatchDiceSupply.AWESOME, MatchDiceSupply.TERRIBLE -> {
+                val padFace = if (supply == MatchDiceSupply.AWESOME) BlockDieFace.SMASH else BlockDieFace.MISS
+                val faces = block + List(count - block.size) { padFace }
+                return faces to copy(block = emptyList())
+            }
+            MatchDiceSupply.QUEUED                            -> error("MatchDiceScript block queue exhausted (need $count, have ${block.size})")
+        }
+    }
+
+    companion object {
+        fun awesome(): MatchDiceScript = MatchDiceScript(supply = MatchDiceSupply.AWESOME)
+
+        fun terrible(): MatchDiceScript = MatchDiceScript(supply = MatchDiceSupply.TERRIBLE)
+
+        /** Oversized queued tape from a seed (bank / repeatable play). */
+        fun fromSeed(seed: Long, queueLen: Int = 64): MatchDiceScript {
+            require(queueLen > 0) { "queueLen must be > 0" }
+            val rng = Random(seed)
+            val weighted = BlockDieFace.weightedFaces()
+            return MatchDiceScript(
+                supply = MatchDiceSupply.QUEUED,
+                d6 = List(queueLen) { rng.nextInt(1, 7) },
+                d8 = List(queueLen) { rng.nextInt(1, 9) },
+                block = List(queueLen) { weighted[rng.nextInt(weighted.size)] },
+            )
+        }
+    }
+}
+
+/** How [MatchDiceScript] produces faces. */
+enum class MatchDiceSupply {
+    /** Consume [MatchDiceScript.d6] / [d8] / [block] queues. */
+    QUEUED,
+    /** Forever 6 / bounce-1 / SMASH (same as [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller.useAwesome]). */
+    AWESOME,
+    /** Forever 1 / MISS. */
+    TERRIBLE,
+}

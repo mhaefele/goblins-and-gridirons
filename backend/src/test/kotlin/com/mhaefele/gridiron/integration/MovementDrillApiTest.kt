@@ -13,7 +13,6 @@ class MovementDrillApiTest : BaseApiTest() {
 
     @Test
     fun `create match legal run round trips on GET`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 

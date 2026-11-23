@@ -7,14 +7,13 @@ import com.mhaefele.gridiron.api.stream.MatchEventHub
 import com.mhaefele.gridiron.game.MatchSetup
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.game.action.dto.StoredDomainEvent
-import com.mhaefele.gridiron.game.action.PlayerActionExecutor
-import com.mhaefele.gridiron.game.dice.DiceRoller
+import com.mhaefele.gridiron.game.dice.ContextualDiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesPhaseTimer
 import com.mhaefele.gridiron.game.opponent.ComputerCoachRegistry
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
+import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.game.turn.MatchMutator
-import com.mhaefele.gridiron.game.turn.TurnEngine
 import com.mhaefele.gridiron.model.CardState
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -46,11 +45,11 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Persistence boundary for state-changing match workflows: own a [MatchMutator] session, resolve
- * actions via [PlayerActionExecutor], turn the crank via [TurnEngine], then [persist] (events +
- * lastEventId + state + publish). Also the API façade for legal-move menus on real matches
- * ([legalActions] / [legalActionsForViewer]) — training / lookahead keep calling
- * [LegalMovesGenerator] directly (those forks mutate state without advancing [MatchState.lastEventId]).
+ * Persistence boundary for state-changing match workflows: own a [MatchMutator] session, crank via
+ * [MatchActionRunner], then [persist] (events + lastEventId + state + publish). Also the API façade
+ * for legal-move menus on real matches ([legalActions] / [legalActionsForViewer]) — training /
+ * lookahead keep calling [LegalMovesGenerator] directly (those forks mutate state without advancing
+ * [MatchState.lastEventId]).
  *
  * Per-match write lock serializes load→mutate→save so concurrent writers (human HTTP + computer
  * coach) cannot overwrite each other. SSE publish runs after the lock is released. Legal-move
@@ -67,10 +66,9 @@ import kotlin.concurrent.withLock
 class MatchGame(
     private val repository: InMemoryMatchRepository,
     private val eventRepository: InMemoryDomainEventRepository,
-    private val dice: DiceRoller,
-    private val playerActionExecutor: PlayerActionExecutor,
+    private val dice: ContextualDiceRoller,
+    private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
-    private val turnEngine: TurnEngine,
     private val eventHub: MatchEventHub,
     @Lazy private val computerCoachRegistry: ComputerCoachRegistry,
     @Lazy private val trainingScenarios: TrainingScenarios,
@@ -97,9 +95,10 @@ class MatchGame(
         coachA: TeamSide? = null,
         announceStart: Boolean = true,
     ): MatchState {
+        val resolvedCoachA = coachA ?: dice.coinTossCoachA()
         val state = MatchSetup.setupMatch(
             id = MatchId(UUID.randomUUID().toString()),
-            coachA = coachA ?: coinToss(),
+            coachA = resolvedCoachA,
             homeTeam = TeamCatalog.team(homeTeamId),
             awayTeam = TeamCatalog.team(awayTeamId),
             pitchDefinitionId = pitchDefinitionId,
@@ -244,18 +243,10 @@ class MatchGame(
         }
     }
 
-    /**
-     * Toss **loser** is Coach A (sets up first, acts first). Toss winner chooses pitch
-     * (client [pitchDefinitionId] is the product stand-in). D6 1–3 HOME wins → AWAY is Coach A;
-     * 4–6 AWAY wins → HOME is Coach A.
-     */
-    private fun coinToss(): TeamSide =
-        if (dice.d6() <= 3) TeamSide.AWAY else TeamSide.HOME
-
     /** Turn the crank until player input is required (or the match ends). Regular games only. */
     fun startMatch(matchId: MatchId): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            turnEngine.advance(session)
+            matchActionRunner.advance(session)
         }
 
     /** Acting coach's legal menu for GUI / API — empty menu is an invariant break ([LegalMovesGenerator.forActingCoach]). */
@@ -307,8 +298,7 @@ class MatchGame(
         mutateAndPublish(matchId) { session ->
             val before = session.toMatchState()
             val chosen = legalAction(before, legalActionId)
-            playerActionExecutor.takeAction(session, chosen)
-            turnEngine.advance(session)
+            matchActionRunner.play(session, chosen)
             applyTrainingDrillGrade(session, before, chosen)
         }
 
@@ -316,14 +306,14 @@ class MatchGame(
     fun submitActionOutcome(matchId: MatchId, legalAction: LegalAction): ActionOutcome =
         mutateAndPublish(matchId) { session ->
             val before = session.toMatchState()
-            playerActionExecutor.takeAction(session, legalAction)
-            turnEngine.advance(session)
+            matchActionRunner.play(session, legalAction)
             applyTrainingDrillGrade(session, before, legalAction)
         }
 
     /**
      * Load → mutate → append events → save under the per-match lock; publish after unlock so
      * listeners (e.g. computer coach) never re-enter while holding the write lock.
+     * Dice bind lives in [MatchActionRunner], not around persist.
      */
     private fun mutateAndPublish(matchId: MatchId, mutate: (MatchMutator) -> Unit): ActionOutcome {
         val outcome = writeLock(matchId).withLock {
