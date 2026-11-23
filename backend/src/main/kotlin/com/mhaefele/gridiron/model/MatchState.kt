@@ -21,7 +21,7 @@ data class MatchState(
     val trainingEpisode: TrainingEpisodeConfig? = null,
     /**
      * Optional match-owned dice script (queues and/or awesome/terrible supply).
-     * Null → Spring [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] leaf (scripted bean / random).
+     * Null → Spring [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] leaf (random).
      * Travels with forks and undo so dice stay aligned with board time.
      */
     val dice: MatchDiceScript? = null,

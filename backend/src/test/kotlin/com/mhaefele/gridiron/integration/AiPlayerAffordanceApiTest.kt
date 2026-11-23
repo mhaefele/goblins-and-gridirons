@@ -20,7 +20,7 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
     fun `TD_RUN carrier cell canScoreTouchdown and has reach bbox`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
         matchId = response.matchId
-        dice.queueD6(List(24) { 6 })
+        dice.useAwesome()
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = step.harness.legalRows.first { it.passingLegal }
         val actor = rosterPlayerIndex((passing.action as LegalAction.PlayerLegalAction).playerId)
@@ -40,7 +40,7 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
     fun `LOOSE_BALL_RUN pickup player canReachBall and canPickup`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN))
         matchId = response.matchId
-        dice.queueD6(List(24) { 6 })
+        dice.useAwesome()
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = step.harness.legalRows.first { it.passingLegal }
         val actor = rosterPlayerIndex((passing.action as LegalAction.PlayerLegalAction).playerId)
@@ -56,7 +56,7 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
     fun `CLAIM_GRAB_IT marks mightClaim on pickup actor`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.CLAIM_GRAB_IT))
         matchId = response.matchId
-        dice.queueD6(List(24) { 6 })
+        dice.useAwesome()
         playThroughForcedReplaceToPlayerAction(response.matchId)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val claimRows = step.harness.legalRows.filter { choice ->
@@ -74,7 +74,7 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
     fun `CLAIM_HUDDLE_UP marks certainClaim on actor`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.CLAIM_HUDDLE_UP))
         matchId = response.matchId
-        dice.queueD6(List(24) { 6 })
+        dice.useAwesome()
         playThroughForcedReplaceToPlayerAction(response.matchId)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val claimRows = step.harness.legalRows.filter { choice ->

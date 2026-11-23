@@ -88,7 +88,7 @@ class AiSubmitApiTest : BaseApiTest() {
     fun `same-seat submit next obs matches GET step packed obs`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
         matchId = response.matchId
-        dice.queueD6(List(24) { 6 })
+        dice.useAwesome()
         val before = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = before.harness.legalRows.first { it.passingLegal }
         val submitPacked = api.aiSubmitPacked(response.matchId, passing.action.id, forSeat = TeamSide.HOME)

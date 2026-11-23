@@ -61,8 +61,8 @@ import kotlin.concurrent.withLock
  * Memory stays bounded by live matches (and brief concurrent stale keys), not a wall-clock TTL.
  *
  * Regular games: [createMatch] → [startMatch]. Scenario games: [createScenarioMatch] only (already
- * opened on the first decision — do not call [startMatch]). When [MatchState.trainingEpisode] is
- * set, [submitActionOutcome] grades drill metadata onto the persisted state.
+ * opened on the first decision — do not call [startMatch]). Training drill grading lives on
+ * [MatchActionRunner.play] when [MatchState.trainingEpisode] is set — do not grade again here.
  */
 @Component
 class MatchGame(
@@ -298,18 +298,14 @@ class MatchGame(
 
     fun submitActionOutcome(matchId: MatchId, legalActionId: LegalActionId): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            val before = session.toMatchState()
-            val chosen = legalAction(before, legalActionId)
+            val chosen = legalAction(session.toMatchState(), legalActionId)
             matchActionRunner.play(session, chosen)
-            applyTrainingDrillGrade(session, before, chosen)
         }
 
     /** Caller already holds the legal row (bot / dump) — skip menu lookup. */
     fun submitActionOutcome(matchId: MatchId, legalAction: LegalAction): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            val before = session.toMatchState()
             matchActionRunner.play(session, legalAction)
-            applyTrainingDrillGrade(session, before, legalAction)
         }
 
     /**
@@ -361,11 +357,6 @@ class MatchGame(
         }
         eventHub.publish(matchId, outcome.events)
         return outcome
-    }
-
-    private fun applyTrainingDrillGrade(session: MatchMutator, before: MatchState, action: LegalAction) {
-        if (session.trainingEpisode == null) return
-        session.replaceTrainingEpisode(trainingScenarios.updatedTrainingEpisode(before, session.toMatchState(), action))
     }
 
     private fun writeLock(matchId: MatchId): ReentrantLock =

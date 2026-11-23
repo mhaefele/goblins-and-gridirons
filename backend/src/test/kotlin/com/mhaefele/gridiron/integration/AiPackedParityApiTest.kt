@@ -18,7 +18,7 @@ class AiPackedParityApiTest : BaseApiTest() {
     fun `TD_RUN nested step packs equal to step slash packed`() {
         val created = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
         matchId = created.matchId
-        dice.queueD6(List(48) { 6 })
+        dice.useAwesome()
         val nested = api.aiStep(created.matchId, forSeat = TeamSide.HOME)
         val packed = api.aiStepPacked(created.matchId, forSeat = TeamSide.HOME)
 
