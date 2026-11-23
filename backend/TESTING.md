@@ -40,7 +40,7 @@ Calling Spring beans from tests to exercise product behavior is an anti-pattern 
 - Real HTTP — typed Kotlin in/out; non-2xx throws `HttpStatusCodeException`, not MockMvc
 - Real persistence adapter (`InMemoryMatchRepository` today; **Testcontainers + real DB** when we add a database)
 
-Boundary doubles replace **external systems** only (e.g. `ScriptedDiceRoller` for RNG) — not repositories, validators, or domain resolvers we own.
+Boundary doubles replace **external systems** only (e.g. live RNG — cleared via [MatchTestDice]) — not repositories, validators, or domain resolvers we own.
 
 Most production bugs live **outside** pure domain math (wiring, validation, JSON, persistence). Skipping the HTTP stack misses where issues show up. One shared Spring context keeps the suite fast enough.
 
@@ -76,7 +76,7 @@ Implications:
 - Define boundary test doubles **once at class level** (test profile + `@TestConfiguration`), not per test method.
 - **Never** use `@MockBean` on individual tests or configs that differ per test — that creates a new context and restarts Spring Boot.
 - **Never** use `@DirtiesContext` routinely.
-- Per-test variation (e.g. dice rolls): configure the **same bean instance** before each test (`ScriptedDiceRoller.reset(); queueD6(4, 6, 1)`) — do not swap bean definitions.
+- Per-test variation (e.g. dice rolls): queue on the match under test (`matchId = …; dice.reset(); dice.queueD6(4, 6, 1)`) — do not swap bean definitions.
 
 ## Never: mock-heavy “unit tests”
 
@@ -97,7 +97,7 @@ Full replacement implementations at system edges — registered once in test pro
 
 | OK | Example |
 |----|---------|
-| RNG / dice | `ScriptedDiceRoller` as `DiceRoller`; `reset()` / `queueD6`/`queueD8`/`queueBlockDice` in `@BeforeEach` |
+| RNG / dice | [MatchTestDice] on [BaseApiTest]; `reset()` / `queueD6`/`queueD8`/`queueBlockDice` after `matchId` is set |
 | External HTTP APIs | Fake client in `@TestConfiguration` on base test class |
 
 Not Mockito. Same bean for all tests in the class; reconfigure behavior, don't redefine the bean.
@@ -365,7 +365,7 @@ These complement — do not replace — targeted tests for specific rulebook dri
 | New match from scratch | `POST /api/matches` (directly or via fixture builder) |
 | Reach state through gameplay | HTTP action sequence or fluent `matchViaApi()` builder |
 | Mid-game / arbitrary layout | Test fixture builder → `MatchGame` / `MatchBootstrap` persist, or pure domain build |
-| Dice outcomes | `ScriptedDiceRoller.queueD6` / `queueD8` / `queueBlockDice` — not new API |
+| Dice outcomes | `MatchTestDice.queueD6` / `queueD8` / `queueBlockDice` — not new API |
 
 ## Layout
 

@@ -2,7 +2,7 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.ThrowRulerOffsets
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.BonusPlay
@@ -16,7 +16,7 @@ import kotlin.math.abs
 class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val scenario = TrainingScenarioEnum.HELD_DO_OVER
 
-    override fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? =
+    override fun placementDiceScript(): MatchDiceScript? =
         TrainingScenarioPlacementDice.FAILED_SHORT_THROW
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

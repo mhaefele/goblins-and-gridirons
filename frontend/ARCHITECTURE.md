@@ -297,7 +297,7 @@ flowchart LR
 ```
 
 - **Orchestration:** Playwright `webServer` entries boot both servers (backend jar/`spring-boot:run`, then Vite `preview`), wait for health, run specs, tear down. One `npm run e2e`.
-- **Determinism enabler (backend done — [15.1](../archive/BACKLOG-done.md#task-151--seedable-rng-backend-test-profile-enabler)):** boot with `--spring.profiles.active=scripted-dice`. Uses shared `ScriptedDiceRoller` (default pattern when queues empty); e2e can `POST /api/test/dice/d6|d8|block` with `{ "values": [...] }` to force the next rolls. Unit/API tests activate profile `test` with fallback off (throw if unqueued). Production stays on `RandomDiceRoller`. Where scripts leave randomness, assert **invariants** (occupancy consistent, score non-decreasing except touchdowns, "match reaches GAME_OVER"), not exact squares.
+- **Determinism enabler (backend done — [15.1](../archive/BACKLOG-done.md#task-151--seedable-rng-backend-test-profile-enabler)):** boot with `--spring.profiles.active=scripted-dice`. E2e queues onto a match via `POST /api/matches/{matchId}/test/dice/d6|d8|block` with `{ "values": [...] }` ([MatchState.dice] / [MatchDiceScript]); empty queue → live random. Production stays on [RandomDiceRoller]. Where scripts leave randomness, assert **invariants** (occupancy consistent, score non-decreasing except touchdowns, "match reaches GAME_OVER"), not exact squares.
 - **Black-box only:** specs interact via the real UI (clicks, visible text) and assert visible outcomes — no injected app state, no mocked network. This is the frontend analogue of the backend's whole-stack API tests.
 
 ---

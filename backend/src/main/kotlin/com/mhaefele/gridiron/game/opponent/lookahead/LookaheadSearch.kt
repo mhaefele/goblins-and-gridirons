@@ -1,9 +1,8 @@
 package com.mhaefele.gridiron.game.opponent.lookahead
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.dice.DiceRollerContext
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.action.pending.regular.RegularPlayerActionLegalMovesGenerator
 import com.mhaefele.gridiron.game.cards.ActionAttachedClaims
@@ -52,12 +51,11 @@ import com.mhaefele.gridiron.game.action.pending.throwball.OngoingThrow
  *    kids ([deepenKids]) — never full-team fan-out on every ply (swarm teams blow the budget).
  *
  * Uses [MatchActionRunner] (same crank as [com.mhaefele.gridiron.api.MatchGame] without persist).
- * Dice isolation is [DiceRollerContext.withRoller] around [evaluate] — never MatchGame's production roller.
+ * Dry-run dice live on copied [MatchState.dice] only — never MatchGame's live match tape.
  */
 @Component
 class LookaheadSearch(
     private val matchActionRunner: MatchActionRunner,
-    private val diceRollerContext: DiceRollerContext,
     private val legalMovesGenerator: LegalMovesGenerator,
     private val regularPlayerActionLegalMovesGenerator: RegularPlayerActionLegalMovesGenerator,
 ) {
@@ -79,8 +77,7 @@ class LookaheadSearch(
         deadlineNanos: Long? = null,
     ): List<Evaluation> {
         if (candidates.isEmpty()) return emptyList()
-        val dice = ScriptedDiceRoller(fallbackToDefaultPattern = true)
-        return diceRollerContext.withRoller(dice) { evaluateWithDice(state, candidates, team, deadlineNanos, dice) }
+        return evaluateWithDice(state, candidates, team, deadlineNanos)
     }
 
     private fun evaluateWithDice(
@@ -88,7 +85,6 @@ class LookaheadSearch(
         candidates: List<LegalAction>,
         team: TeamSide,
         deadlineNanos: Long?,
-        dice: ScriptedDiceRoller,
     ): List<Evaluation> {
         val started = System.nanoTime()
         var nodes = 0
@@ -122,7 +118,7 @@ class LookaheadSearch(
                 val roots = ArrayList<Pair<LegalAction, Leaf>>(candidates.size)
                 for (action in candidates) {
                     if (!budget()) break
-                    val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: continue
+                    val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: continue
                     nodes++
                     reachedDepth = 1
                     roots.add(action to leaf)
@@ -143,7 +139,7 @@ class LookaheadSearch(
                         val kids = claimKids.ifEmpty { deepenKids(leaf.state, post, team) }
                         for (child in kids) {
                             if (!budget() || timedOut(deadlineNanos)) break
-                            val childLeaf = dryRun(dice, leaf.state, child, team, baseline, deadlineNanos) ?: continue
+                            val childLeaf = dryRun(leaf.state, child, team, baseline, deadlineNanos) ?: continue
                             nodes++
                             reachedDepth = 2
                             bestForRoot = maxOf(bestForRoot, childLeaf.score)
@@ -159,7 +155,7 @@ class LookaheadSearch(
             if (collapsed.size <= 6) {
                 val evals = collapsed.mapNotNull { action ->
                     if (!budget()) return@mapNotNull null
-                    val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: return@mapNotNull null
+                    val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: return@mapNotNull null
                     nodes++
                     reachedDepth = 1
                     Evaluation(action, leaf.score)
@@ -174,7 +170,7 @@ class LookaheadSearch(
             var rootDecisive = false
             for (action in roots) {
                 if (!budget()) break
-                val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: continue
+                val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: continue
                 nodes++
                 reachedDepth = 1
                 bestScore = maxOf(bestScore, leaf.score)
@@ -237,7 +233,7 @@ class LookaheadSearch(
                     var expanded = false
                     for (child in kids) {
                         if (!budget()) break
-                        val leaf = dryRun(dice, b.state, child, team, baseline, deadlineNanos) ?: continue
+                        val leaf = dryRun(b.state, child, team, baseline, deadlineNanos) ?: continue
                         nodes++
                         reachedDepth = ply
                         expanded = true
@@ -360,8 +356,8 @@ class LookaheadSearch(
     }
 
     /**
-     * Single-action dry-run apply (no follow-up settle). Arena blind-spot forks bind a private
-     * [ScriptedDiceRoller] on [DiceRollerContext] around a sequence of these calls.
+     * Single-action dry-run apply (no follow-up settle). Arena blind-spot forks stamp
+     * [MatchState.dice] on each copied state before calling these.
      */
     fun apply(state: MatchState, action: LegalAction): MatchState = play(state, action)
 
@@ -558,7 +554,6 @@ class LookaheadSearch(
         state.progress.result != null || state.currentTurnState.activeCoach != team || state.currentTurnState.pendingDecision == null
 
     private fun dryRun(
-        dice: ScriptedDiceRoller,
         state: MatchState,
         action: LegalAction,
         team: TeamSide,
@@ -567,10 +562,9 @@ class LookaheadSearch(
     ): Leaf? {
         if (timedOut(deadlineNanos)) return null
         return try {
-            dice.reset()
-            primaryScript(action)?.invoke(dice)
+            val scripted = state.copy(dice = primaryDice(action))
             val next = applyAndSettle(
-                state = state,
+                state = scripted,
                 action = action,
                 team = team,
                 maxAutoSteps = 10,
@@ -581,9 +575,13 @@ class LookaheadSearch(
             // Dicey blocks: blend shove (positional) with smash (knockdown) so we don't overfit one face.
             if (action is LegalAction.Block) {
                 if (!timedOut(deadlineNanos)) {
-                    dice.reset()
-                    dice.queueBlockDice(BlockDieFace.SMASH)
-                    val alt = applyAndSettle(state, action, team, 10, deadlineNanos)
+                    val alt = applyAndSettle(
+                        state.copy(dice = MatchDiceScript(block = listOf(BlockDieFace.SMASH))),
+                        action,
+                        team,
+                        10,
+                        deadlineNanos,
+                    )
                     score = (score + LookaheadScorer.score(alt, team) + claimHint * 45.0) / 2.0
                 }
             }
@@ -596,25 +594,13 @@ class LookaheadSearch(
     }
 
     /** Only script when the action cannot proceed without a primary roll. Blocks blend in [dryRun]. */
-    private fun primaryScript(action: LegalAction): (ScriptedDiceRoller.() -> Unit)? =
+    private fun primaryDice(action: LegalAction): MatchDiceScript? =
         when (action) {
-            is LegalAction.DeclareRun    -> {
-                { queueD6(4) }
-            }
-            is LegalAction.Throw         ->
-                if (action.target.range == ThrowRange.HAND_OFF) null
-                else {
-                    { queueD6(4) }
-                }
-            is LegalAction.ThrowTeammate -> {
-                { queueD6(4) }
-            }
-            is LegalAction.Block         -> {
-                { queueBlockDice(BlockDieFace.SHOVE) }
-            }
-            is LegalAction.Foul          -> {
-                { queueBlockDice(BlockDieFace.SMASH) }
-            }
+            is LegalAction.DeclareRun    -> MatchDiceScript(d6 = listOf(4))
+            is LegalAction.Throw         -> if(action.target.range == ThrowRange.HAND_OFF) null else MatchDiceScript(d6 = listOf(4))
+            is LegalAction.ThrowTeammate -> MatchDiceScript(d6 = listOf(4))
+            is LegalAction.Block         -> MatchDiceScript(block = listOf(BlockDieFace.SHOVE))
+            is LegalAction.Foul          -> MatchDiceScript(block = listOf(BlockDieFace.SMASH))
             else                         -> null
         }
 

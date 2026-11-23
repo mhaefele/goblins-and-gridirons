@@ -645,7 +645,7 @@ interface DiceRoller {
 }
 ```
 
-`ScriptedDiceRoller` (`@Profile("test", "scripted-dice")`) is the shared scripted RNG: profile `test` sets `fallback-to-default-pattern=false` (throw when a queue is empty); `scripted-dice` leaves the default `true` (repeating D6/D8/block patterns) and exposes `POST /api/test/dice/{d6|d8|block}` under `api.testonly`. Production keeps `RandomDiceRoller` only.
+Deterministic rolls queue onto **match state** ([MatchState.dice] / [MatchDiceScript]) via `MatchGame` test helpers or `POST /api/matches/{matchId}/test/dice/{d6|d8|block}`. [ContextualDiceRoller] reads the bound session script when set, else [RandomDiceRoller]. Unit tests use [MatchDiceScriptRoller] for rare overlays; API tests use [MatchTestDice] on [BaseApiTest].
 
 Check thresholds, natural 1/6, modifier cap, and Block Dice faces/effects: [digest](../reference/rulebook-digest.md).
 
@@ -954,7 +954,7 @@ Per [TESTING.md](TESTING.md) / [testing rules](.cursor/rules/testing-strategy.md
 
 **Harness location:** `src/test/.../support/GameScenario.kt` / `BoardScenario.kt` — preferred entry for most tests. Living visual script: `scenario/LivingGamePlaythrough.kt` + excluded `LivingGamePlaythroughTest`.
 
-Boundary double: `ScriptedDiceRoller` (class-level, queue via method calls); never `@MockBean` per test. Task breakdown: [BACKLOG Phase 7](../archive/BACKLOG-done.md#phase-7-testing).
+Boundary double: match-owned [MatchDiceScript] via [MatchTestDice] / HTTP test dice routes; never `@MockBean` per test. Task breakdown: [BACKLOG Phase 7](../archive/BACKLOG-done.md#phase-7-testing).
 
 ---
 

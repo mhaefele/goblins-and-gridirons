@@ -2,7 +2,7 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.ThrowRulerOffsets
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
@@ -20,7 +20,7 @@ class HeldPpRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val trainerTeamFilter: (TeamCard) -> Boolean =
         { TrainingScenarioTeamPicker.rosterHasAbility(it, PlayerAbility.`Pinpoint Passer`) }
 
-    override fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? =
+    override fun placementDiceScript(): MatchDiceScript? =
         TrainingScenarioPlacementDice.FAILED_SHORT_THROW
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

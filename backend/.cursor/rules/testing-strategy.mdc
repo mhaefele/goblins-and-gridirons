@@ -14,7 +14,7 @@ Full guide: [backend/TESTING.md](../../TESTING.md). Harness notes: [ARCHITECTURE
 2. **API test mandatory** for anything reachable over HTTP. Seed with `seedMatch` / `match { }` + `api.play`, not bean crank.
 3. **No `@Autowired` / bean-direct orchestrator tests** without an explicit agreed exception in chat first (`TurnEngine`, `PlayerActionExecutor`, `RegularPlayerActionResolver`, `MatchGame`, …).
 4. **Never hand-wire Spring beans** in tests (`Foo(Bar(), Baz())` for `@Component` types).
-5. **Spring boots once** — one `@SpringBootTest` on [BaseApiTest](../../src/test/kotlin/com/mhaefele/gridiron/integration/support/BaseApiTest.kt); no `@MockBean` / `@DirtiesContext` per test; reconfigure the same boundary double (`ScriptedDiceRoller`).
+5. **Spring boots once** — one `@SpringBootTest` on [BaseApiTest](../../src/test/kotlin/com/mhaefele/gridiron/integration/support/BaseApiTest.kt); no `@MockBean` / `@DirtiesContext` per test; queue dice on the match via [MatchTestDice](../../src/test/kotlin/com/mhaefele/gridiron/integration/support/MatchTestDice.kt).
 6. **No mock-heavy suites** — assert HTTP/persisted outcomes, not `verify(mock)`.
 
 ### Start here for fixtures

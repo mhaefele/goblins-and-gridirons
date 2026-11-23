@@ -18,8 +18,9 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
 
     @Test
     fun `TD_RUN carrier cell canScoreTouchdown and has reach bbox`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
+        matchId = response.matchId
+        dice.queueD6(List(24) { 6 })
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = step.harness.legalRows.first { it.passingLegal }
         val actor = rosterPlayerIndex((passing.action as LegalAction.PlayerLegalAction).playerId)
@@ -37,8 +38,9 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
 
     @Test
     fun `LOOSE_BALL_RUN pickup player canReachBall and canPickup`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN))
+        matchId = response.matchId
+        dice.queueD6(List(24) { 6 })
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = step.harness.legalRows.first { it.passingLegal }
         val actor = rosterPlayerIndex((passing.action as LegalAction.PlayerLegalAction).playerId)
@@ -52,8 +54,9 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
 
     @Test
     fun `CLAIM_GRAB_IT marks mightClaim on pickup actor`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.CLAIM_GRAB_IT))
+        matchId = response.matchId
+        dice.queueD6(List(24) { 6 })
         playThroughForcedReplaceToPlayerAction(response.matchId)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val claimRows = step.harness.legalRows.filter { choice ->
@@ -69,8 +72,9 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
 
     @Test
     fun `CLAIM_HUDDLE_UP marks certainClaim on actor`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.CLAIM_HUDDLE_UP))
+        matchId = response.matchId
+        dice.queueD6(List(24) { 6 })
         playThroughForcedReplaceToPlayerAction(response.matchId)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val claimRows = step.harness.legalRows.filter { choice ->

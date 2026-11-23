@@ -2,7 +2,7 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.neighbors
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -66,10 +66,10 @@ abstract class AbstractTrainingScenario {
     open fun pickPlacementAdvanceMove(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction? = null
 
     /**
-     * When non-null, [TrainingScenarios] binds a fresh [ScriptedDiceRoller] on [DiceRollerContext]
-     * while cranking and advancing so held-check windows open reliably (production + export).
+     * When non-null, [TrainingScenarios] stamps this onto [MatchState.dice] for crank + held-check
+     * primes so those windows open reliably (production + export).
      */
-    open fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? = null
+    open fun placementDiceScript(): MatchDiceScript? = null
 
     abstract fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int)
 

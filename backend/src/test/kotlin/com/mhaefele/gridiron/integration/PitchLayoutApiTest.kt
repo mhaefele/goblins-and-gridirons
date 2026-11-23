@@ -14,10 +14,11 @@ class PitchLayoutApiTest : BaseApiTest() {
     @ParameterizedTest
     @CsvSource("default", "barricade")
     fun `pitch layout matches catalog definition`(pitchId: String) {
-        if (pitchId == PitchCatalog.BARRICADE_ID.value) dice.queueD6(1) // trapdoor pick
         val match = api.createAndStartMatch(
             api.defaultCreateMatchRequest().copy(pitchDefinitionId = PitchDefinitionId(pitchId)),
         )
+        matchId = match.matchId
+        if (pitchId == PitchCatalog.BARRICADE_ID.value) dice.queueD6(1) // trapdoor pick
 
         val layout = api.pitch(match)
         val definition = PitchCatalog.definition(pitchId)
@@ -44,12 +45,13 @@ class PitchLayoutApiTest : BaseApiTest() {
 
     @Test
     fun `barricade pitch exposes two trapdoors and barricade squares`() {
-        dice.queueD6(4, 1) // HOME Coach A; trapdoor pick unused until placement
         val match = api.createAndStartMatch(
             api.defaultCreateMatchRequest().copy(
                 pitchDefinitionId = PitchCatalog.BARRICADE_ID,
             ),
         )
+        matchId = match.matchId
+        dice.queueD6(4, 1) // HOME Coach A; trapdoor pick unused until placement
 
         val layout = api.pitch(match)
 

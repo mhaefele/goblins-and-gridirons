@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.training
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.pending.block.OngoingBlock
 import com.mhaefele.gridiron.game.cards.DoOverRoll
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
@@ -20,7 +20,7 @@ class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val trainerTeamFilter: (TeamCard) -> Boolean =
         { TrainingScenarioTeamPicker.rosterHasAbility(it, PlayerAbility.`Second Swing`) }
 
-    override fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? =
+    override fun placementDiceScript(): MatchDiceScript? =
         TrainingScenarioPlacementDice.SECOND_SWING_BLOCK
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

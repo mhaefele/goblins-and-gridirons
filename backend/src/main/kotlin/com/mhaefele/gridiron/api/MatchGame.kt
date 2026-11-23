@@ -14,7 +14,9 @@ import com.mhaefele.gridiron.game.opponent.ComputerCoachRegistry
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
 import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.game.turn.MatchMutator
+import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.model.CardState
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeCardCatalog
@@ -309,6 +311,42 @@ class MatchGame(
             matchActionRunner.play(session, legalAction)
             applyTrainingDrillGrade(session, before, legalAction)
         }
+
+    /**
+     * Test / e2e: replace or clear [MatchState.dice]. Does not publish events.
+     */
+    fun replaceTestDice(matchId: MatchId, script: MatchDiceScript?) {
+        writeLock(matchId).withLock {
+            val state = repository.findById(matchId)
+            repository.save(state.copy(dice = script))
+        }
+    }
+
+    fun clearTestDice(matchId: MatchId) = replaceTestDice(matchId, null)
+
+    /** Append faces onto [MatchState.dice] (creates a QUEUED script when null). */
+    fun enqueueTestDiceD6(matchId: MatchId, values: List<Int>) {
+        require(values.isNotEmpty()) { "D6 queue must include at least one value" }
+        mutateDice(matchId) { it.appendD6(values) }
+    }
+
+    fun enqueueTestDiceD8(matchId: MatchId, values: List<Int>) {
+        require(values.isNotEmpty()) { "D8 queue must include at least one value" }
+        mutateDice(matchId) { it.appendD8(values) }
+    }
+
+    fun enqueueTestDiceBlock(matchId: MatchId, faces: List<BlockDieFace>) {
+        require(faces.isNotEmpty()) { "Block queue must include at least one face" }
+        mutateDice(matchId) { it.appendBlock(faces) }
+    }
+
+    private fun mutateDice(matchId: MatchId, transform: (MatchDiceScript) -> MatchDiceScript) {
+        writeLock(matchId).withLock {
+            val state = repository.findById(matchId)
+            val next = transform(state.dice ?: MatchDiceScript())
+            repository.save(state.copy(dice = next))
+        }
+    }
 
     /**
      * Load → mutate → append events → save under the per-match lock; publish after unlock so

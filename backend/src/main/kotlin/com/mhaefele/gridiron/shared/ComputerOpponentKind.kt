@@ -13,7 +13,7 @@ enum class ComputerOpponentKind(
     LOOKAHEAD(
         title = "Lookahead",
         description =
-            "Shallow beam search (width 6, depth 2) over mostly-deterministic legals — path/mark/" + "handoff/claim — dry-run on a private ScriptedDiceRoller. Dicey blocks/bombs and " + "bonus/do-over prompts fall through to the heuristic. Think budget ~300ms vs human, " + "~100ms computer-vs-computer.",),
+            "Shallow beam search (width 6, depth 2) over mostly-deterministic legals — path/mark/" + "handoff/claim — dry-run with ephemeral match dice scripts. Dicey blocks/bombs and " + "bonus/do-over prompts fall through to the heuristic. Think budget ~300ms vs human, " + "~100ms computer-vs-computer.",),
     HEURISTIC(
         title = "Heuristic",
         description =

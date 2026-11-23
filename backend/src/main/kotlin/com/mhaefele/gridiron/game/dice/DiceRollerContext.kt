@@ -4,28 +4,12 @@ import com.mhaefele.gridiron.game.turn.MatchMutator
 import org.springframework.stereotype.Component
 
 /**
- * Thread-local dice binding for in-process work.
- *
- * 1. [withRoller] — explicit overlay (lookahead scripted tape) that must not touch the leaf.
- * 2. [withMatchMutator] — required for every [ContextualDiceRoller] d6/d8/block; faces come from
- *    [com.mhaefele.gridiron.model.MatchDiceScript] when set, else the leaf. Nested bind throws.
- *
- * Overlay ([withRoller]) still wins over match script once a session is bound.
+ * Thread-local [MatchMutator] bind so [ContextualDiceRoller] can read [MatchState.dice]
+ * without threading the session through every roll site.
  */
 @Component
 class DiceRollerContext {
-    private val current = ThreadLocal<DiceRoller>()
     private val matchSession = ThreadLocal<MatchMutator>()
-
-    fun <T> withRoller(roller: DiceRoller, block: () -> T): T {
-        val previous = current.get()
-        current.set(roller)
-        return try {
-            block()
-        } finally {
-            if (previous == null) current.remove() else current.set(previous)
-        }
-    }
 
     /**
      * Glue: [DiceRoller] is a Spring singleton; [MatchMutator] is a per-call session that owns
@@ -44,15 +28,6 @@ class DiceRollerContext {
         } finally {
             matchSession.remove()
         }
-    }
-
-    /**
-     * Overlay for [self] to forward to. Null when unbound, or when [self] *is* the overlay
-     * (the leaf must serve its own queues / RNG).
-     */
-    fun delegate(self: DiceRoller): DiceRoller? {
-        val overlay = current.get()
-        return if (overlay != null && overlay !== self) overlay else null
     }
 
     /** Bound session — required for every d6/d8/block through [ContextualDiceRoller]. */

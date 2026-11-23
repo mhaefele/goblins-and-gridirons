@@ -59,8 +59,8 @@ class ComputerCoachRegistry(
     }
 
     /**
-     * Shared Spring `@Component` strategies — not constructed per match. Search dice is a
-     * [com.mhaefele.gridiron.game.dice.DiceRollerContext] overlay per evaluate, not MatchGame's roller.
+     * Shared Spring `@Component` strategies — not constructed per match. Lookahead dry-runs stamp
+     * ephemeral [com.mhaefele.gridiron.model.MatchState.dice] on forked state.
      * ONNX strategies are per-profile instances from [OnnxOpponentFactory].
      */
     fun strategyFor(

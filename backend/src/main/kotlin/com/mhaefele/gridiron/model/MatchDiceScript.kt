@@ -7,9 +7,8 @@ import kotlin.random.Random
  * Match-owned dice script — travels with [MatchState] so undo / fork / bank reload keep the same
  * upcoming rolls (and awesome/terrible supply) without a parallel roller side-channel.
  *
- * Consume order matches [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller]: non-empty queue
- * heads first, then forever [MatchDiceSupply.AWESOME] / [MatchDiceSupply.TERRIBLE], else
- * [MatchDiceSupply.QUEUED] errors when that queue is empty.
+ * Consume order: non-empty queue heads first, then forever [MatchDiceSupply.AWESOME] /
+ * [MatchDiceSupply.TERRIBLE], else [MatchDiceSupply.QUEUED] errors when that queue is empty.
  */
 data class MatchDiceScript(
     /** Forever faces after queues empty; [QUEUED] means no forever fallback. */
@@ -60,6 +59,13 @@ data class MatchDiceScript(
         }
     }
 
+    /** Append upcoming faces (head still consumed first). */
+    fun appendD6(values: List<Int>): MatchDiceScript = copy(d6 = d6 + values)
+
+    fun appendD8(values: List<Int>): MatchDiceScript = copy(d8 = d8 + values)
+
+    fun appendBlock(faces: List<BlockDieFace>): MatchDiceScript = copy(block = block + faces)
+
     companion object {
         fun awesome(): MatchDiceScript = MatchDiceScript(supply = MatchDiceSupply.AWESOME)
 
@@ -84,7 +90,7 @@ data class MatchDiceScript(
 enum class MatchDiceSupply {
     /** Consume [MatchDiceScript.d6] / [d8] / [block] queues. */
     QUEUED,
-    /** Forever 6 / bounce-1 / SMASH (same as [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller.useAwesome]). */
+    /** Forever 6 / bounce-1 / SMASH. */
     AWESOME,
     /** Forever 1 / MISS. */
     TERRIBLE,

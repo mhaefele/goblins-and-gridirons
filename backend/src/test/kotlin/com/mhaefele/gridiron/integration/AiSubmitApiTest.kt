@@ -86,8 +86,9 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `same-seat submit next obs matches GET step packed obs`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
+        matchId = response.matchId
+        dice.queueD6(List(24) { 6 })
         val before = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = before.harness.legalRows.first { it.passingLegal }
         val submitPacked = api.aiSubmitPacked(response.matchId, passing.action.id, forSeat = TeamSide.HOME)
@@ -105,6 +106,7 @@ class AiSubmitApiTest : BaseApiTest() {
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
         placeWhenHuman(created.matchId)
         waitUntilSeat(created.matchId, TeamSide.HOME)
@@ -170,6 +172,7 @@ class AiSubmitApiTest : BaseApiTest() {
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
         placeWhenHuman(created.matchId)
         waitUntilSeat(created.matchId, TeamSide.HOME)
@@ -192,6 +195,7 @@ class AiSubmitApiTest : BaseApiTest() {
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
 
         val step = api.aiStep(created, forSeat = TeamSide.HOME)

@@ -1,8 +1,8 @@
 package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.integration.support.BaseApiTest
+import com.mhaefele.gridiron.integration.support.MatchTestDice
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.CoachControl
@@ -158,13 +158,13 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
     }
 }
 
-/** Forever-supply for the path walk only — [ScriptedDiceRoller.useAwesome] / [ScriptedDiceRoller.useTerrible]. */
+/** Forever-supply for the path walk only — [MatchTestDice.useAwesome] / [MatchTestDice.useTerrible]. */
 enum class WalkDice {
     AWESOME,
     TERRIBLE,
     ;
 
-    fun arm(dice: ScriptedDiceRoller) = when (this) {
+    fun arm(dice: MatchTestDice) = when (this) {
         AWESOME  -> dice.useAwesome()
         TERRIBLE -> dice.useTerrible()
     }

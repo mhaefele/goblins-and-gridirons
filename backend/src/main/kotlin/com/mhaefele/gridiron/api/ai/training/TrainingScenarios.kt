@@ -4,8 +4,6 @@ import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainin
 import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
-import com.mhaefele.gridiron.game.dice.DiceRollerContext
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.model.MatchState
@@ -40,7 +38,6 @@ import kotlin.math.abs
 class TrainingScenarios(
     implementations: List<AbstractTrainingScenario>,
     private val matchActionRunner: MatchActionRunner,
-    private val diceRollerContext: DiceRollerContext,
     private val dice: DiceRoller,
     private val legalMovesGenerator: LegalMovesGenerator,
 ) {
@@ -315,7 +312,8 @@ class TrainingScenarios(
         // TODO(placement-pipeline): crank + held prime as one "open decision surface" step owned
         // outside tryPlacement (HeldCheckOpener?), so this method is not dice-aware.
         // SEED → first decision, then held-check primes. Claim stays on PLAYER_ACTION for the probe.
-        state = withPlacementDice(script) {
+        script.placementDiceScript()?.let { state = state.copy(dice = it) }
+        state = run {
             val atDecision = crankToFirstTrainerDecision(state, script, trainerSide)
             advanceByPicking(atDecision, script, trainerSide, maxSteps = 16) { current ->
                 script.pickPlacementAdvanceMove(current, trainerSide, annotatedLegals(current))
@@ -464,14 +462,6 @@ class TrainingScenarios(
         val next = matchActionRunner.advance(state)
         assertTrainerInput(next, script, trainerSide, label = "first crank")
         return next
-    }
-
-    /** Bind [AbstractTrainingScenario.placementDiceScript] for crank + held-check primes when set. */
-    private fun <T> withPlacementDice(script: AbstractTrainingScenario, block: () -> T): T {
-        val placementDice = script.placementDiceScript() ?: return block()
-        val roller = ScriptedDiceRoller(fallbackToDefaultPattern = false)
-        placementDice(roller)
-        return diceRollerContext.withRoller(roller, block)
     }
 
     /** [state] is already on a trainer decision — play [pick] until null. */

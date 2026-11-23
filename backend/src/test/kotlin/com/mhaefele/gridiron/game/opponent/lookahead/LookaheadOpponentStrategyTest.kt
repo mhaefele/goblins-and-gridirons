@@ -1,12 +1,11 @@
 package com.mhaefele.gridiron.game.opponent.lookahead
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.dice.DiceRollerContext
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.CardState
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.catalog.ChallengeCardCatalog
 import com.mhaefele.gridiron.model.catalog.MoveValue
 import com.mhaefele.gridiron.model.catalog.TeamCatalog
@@ -31,9 +30,6 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
 
     @Autowired
     private lateinit var search: LookaheadSearch
-
-    @Autowired
-    private lateinit var diceRollerContext: DiceRollerContext
 
     @Test
     fun `search scores run onto loose ball above run away from ball`() {
@@ -100,11 +96,10 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
         val state = matchState(board = scenario.board, activeCoach = TeamSide.HOME)
         val block = legalMovesGenerator.forActingCoach(state).filterIsInstance<LegalAction.Block>().single()
 
-        val overlay = ScriptedDiceRoller(fallbackToDefaultPattern = true).also {
-            it.queueBlockDice(BlockDieFace.SMASH)
-            it.queueD6(6)
-        }
-        val next = diceRollerContext.withRoller(overlay) { search.applyAndSettle(state, block) }
+        val next = search.applyAndSettle(
+            state.copy(dice = MatchDiceScript(block = listOf(BlockDieFace.SMASH), d6 = listOf(6))),
+            block,
+        )
 
         assertThat(next.board.players.values.any { it.team == TeamSide.AWAY }).isTrue()
         assertThat(next.id).isEqualTo(state.id)
@@ -119,8 +114,7 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
         val state = matchState(board = scenario.board, activeCoach = TeamSide.HOME)
         val declare = legalMovesGenerator.forActingCoach(state).filterIsInstance<LegalAction.DeclareRun>().single()
 
-        val overlay = ScriptedDiceRoller(fallbackToDefaultPattern = false).also { it.queueD6(3) }
-        val next = diceRollerContext.withRoller(overlay) { search.applyAndSettle(state, declare, maxAutoSteps = 0) }
+        val next = search.applyAndSettle(state.copy(dice = MatchDiceScript(d6 = listOf(3))), declare, maxAutoSteps = 0)
 
         // AWAITING_PATH after a 3 on the move die — three 1-square Run legs from (5,6).
         val runs = legalMovesGenerator.forSettle(next).filterIsInstance<LegalAction.Run>()
@@ -141,8 +135,7 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
         val throwAction = legalMovesGenerator.forActingCoach(state).filterIsInstance<LegalAction.Throw>()
             .first { it.target.destination == Coordinate(5, 4) }
 
-        val overlay = ScriptedDiceRoller(fallbackToDefaultPattern = false).also { it.queueD6(6) }
-        val next = diceRollerContext.withRoller(overlay) { search.applyAndSettle(state, throwAction) }
+        val next = search.applyAndSettle(state.copy(dice = MatchDiceScript(d6 = listOf(6))), throwAction)
 
         assertThat(next.board.player(catcher.player.id).holdsBall()).isTrue()
         assertThat(next.id).isEqualTo(state.id)
@@ -159,8 +152,7 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
         val state = matchState(board = scenario.board, activeCoach = TeamSide.HOME)
         val block = legalMovesGenerator.forActingCoach(state).filterIsInstance<LegalAction.Block>().single()
 
-        val overlay = ScriptedDiceRoller(fallbackToDefaultPattern = true).also { it.queueBlockDice(BlockDieFace.MISS) }
-        val mid = diceRollerContext.withRoller(overlay) { search.applyAndSettle(state, block, maxAutoSteps = 0) }
+        val mid = search.applyAndSettle(state.copy(dice = MatchDiceScript(block = listOf(BlockDieFace.MISS))), block, maxAutoSteps = 0)
         val front = mid.currentTurnState.pendingDecision ?: return
         val legals = legalMovesGenerator.forSettle(mid)
         val pick = search.fastFollowUp(mid, front, legals) ?: return

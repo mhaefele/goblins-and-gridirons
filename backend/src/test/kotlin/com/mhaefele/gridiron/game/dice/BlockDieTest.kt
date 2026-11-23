@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.game.dice
 
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.game.dice.dto.bestBlockFace
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.dice.dto.blockDiceCount
@@ -65,8 +66,7 @@ class BlockDieTest {
 
     @Test
     fun `roll block pool picks best of queued dice`() {
-        val roller = ScriptedDiceRoller()
-        roller.queueBlockDice(BlockDieFace.MISS, BlockDieFace.FLATTEN, BlockDieFace.SHOVE)
+        val roller = MatchDiceScriptRoller(MatchDiceScript(block = listOf(BlockDieFace.MISS, BlockDieFace.FLATTEN, BlockDieFace.SHOVE)))
 
         assertThat(rollBlockPool(roller, blockStat = 2, assisted = true))
             .isEqualTo(BlockDieFace.FLATTEN)

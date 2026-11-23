@@ -20,9 +20,8 @@ import org.springframework.stereotype.Component
 /**
  * AI1.6 — lookahead on mostly-deterministic actions; dicey blocks/bombs stay with the heuristic.
  *
- * Prompt handling still defers to [ScriptedOpponentStrategy]. Search uses the injected apply stack
- * with a private [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller] bound on
- * [com.mhaefele.gridiron.game.dice.DiceRollerContext] — never MatchGame's production roller.
+ * Prompt handling still defers to [ScriptedOpponentStrategy]. Search dry-runs stamp ephemeral
+ * [com.mhaefele.gridiron.model.MatchDiceScript] on copied state — never MatchGame's live tape.
  *
  * Think budget: ~300ms when facing a human seat, ~100ms for computer-vs-computer (arena / AI v AI),
  * ~150ms when [com.mhaefele.gridiron.api.ai.export.ExpertGameExporter] pins [EXPERT_EXPORT_THINK_NANOS].

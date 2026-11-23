@@ -3,7 +3,5 @@ server:
   shutdown: immediate
 
 gridiron:
-  dice:
-    fallback-to-default-pattern: false
   match:
     delete-grace-seconds: 0

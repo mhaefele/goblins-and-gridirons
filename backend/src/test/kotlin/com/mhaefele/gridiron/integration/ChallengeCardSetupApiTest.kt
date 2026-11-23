@@ -13,7 +13,7 @@ class ChallengeCardSetupApiTest : BaseApiTest() {
         val challenges = created.snapshot.gameState.challenges
         val catalogOrder = ChallengeCardCatalog.allCards().map { it.challenge }
 
-        // ScriptedDiceRoller identity-shuffles → catalog deal order
+        // Match-scoped scripts identity-shuffle → catalog deal order
         assertThat(challenges.activeSlots.map { it!!.challengeCondition })
             .containsExactly(catalogOrder[0], catalogOrder[1], catalogOrder[2])
         assertThat(challenges.deckTop!!.challengeCondition).isEqualTo(catalogOrder[3])
