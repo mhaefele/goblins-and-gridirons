@@ -1,0 +1,26 @@
+---
+description: Capture Mike’s feedback into AGENT_FEEDBACK.md — do not wait to be asked
+alwaysApply: true
+---
+
+# Capture agent feedback
+
+When Mike gives durable feedback (code review taste, repeated quality misses,
+meta “how you should work”, process complaints) — **update
+[`.cursor/AGENT_FEEDBACK.md`](../AGENT_FEEDBACK.md) in the same turn**.
+
+## Do
+
+- Generalize from the specific diff/review; keep a short example when useful.
+- Merge into an existing entry when the concept is already covered (sharper
+  wording / better example) — do not add a twin.
+- Add a new dated section only when it is a real new theme.
+- Just do it — do not ask where it should live or whether to capture it.
+- One short clause in the reply that it was captured is enough.
+
+## Do not
+
+- Grow always-on `.mdc` rules with novel-length taste — mine the digest later.
+- Skip capture because “it’s obvious” or already said in chat.
+- Treat “don’t write a novel” as a reason to discard precise feedback — that
+  constraint is for rules; the digest is allowed to be vast.
