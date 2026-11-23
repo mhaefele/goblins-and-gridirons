@@ -686,13 +686,16 @@ def test_fmt_warnings_section_shouts_stuck() -> None:
     assert "  ! STUCK! baseline approx_kl=0.00005" in text
 
 
-def test_collect_scenario_warnings_gate_fails(monkeypatch, tmp_path: Path) -> None:
+def test_collect_scenario_warnings_catchup_train_units(monkeypatch, tmp_path: Path) -> None:
+    """Scenario STUCK! follows the train-× catch-up band (≥2×), not legacy shout tags."""
     from gridiron_ai.train.training_phases import PHASE_SCENARIO_B
 
     ckpt = tmp_path / "checkpoints" / PHASE_SCENARIO_B
     ckpt.mkdir(parents=True)
     stem = ckpt / "maskable_ppo_selfplay_final"
-    levels = {name: 0 for name in BOARD_NAMES}
+    # One failing board at pack min → 8×; others healthy at d5 → not stuck.
+    levels = {name: 5 for name in BOARD_NAMES}
+    levels[BOARD_NAMES[0]] = 0
     (tmp_path / "evals" / "baseline").mkdir(parents=True)
     monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", tmp_path / "checkpoints")
     monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
@@ -704,7 +707,7 @@ def test_collect_scenario_warnings_gate_fails(monkeypatch, tmp_path: Path) -> No
     save_levels(path_for_stem(stem), levels)
     save_gate_failures(
         path_for_gate_failures(stem),
-        {BOARD_NAMES[0]: {"0": 6}},
+        {BOARD_NAMES[0]: {"0": 2}},
     )
     save_drill_stats(
         path_for_drill_stats(stem),
@@ -716,61 +719,32 @@ def test_collect_scenario_warnings_gate_fails(monkeypatch, tmp_path: Path) -> No
         reward_profile="baseline",
     )
     warnings = _collect_scenario_warnings([target])
-    stuck = next(w for w in warnings if "STUCK!" in w and "gate_fails=6" in w)
-    assert "boards never auto-waive" in stuck
-    assert "claims auto-waive" not in stuck
+    stuck = [w for w in warnings if "STUCK!" in w]
+    assert len(stuck) == 1
+    assert "8×" in stuck[0]
+    assert "gate_fails=2" in stuck[0]
+    assert "catch-up train budget" in stuck[0]
 
 
-def test_collect_scenario_warnings_combines_drill_and_opening_stuck(monkeypatch, tmp_path: Path) -> None:
+def test_collect_scenario_warnings_soft_d5_not_stuck(monkeypatch, tmp_path: Path) -> None:
+    """Soft d5 (1× maintenance) is past the finish line — not STUCK!."""
     from gridiron_ai.train.training_phases import PHASE_SCENARIO_B
-    from gridiron_ai.train.scenario_curriculum import path_for_stem, path_for_last_eval, save_last_eval, save_levels
-    from gridiron_ai.train.persistence.scenario_drill_stats import save_drill_stats, path_for_drill_stats
 
     ckpt = tmp_path / "checkpoints" / PHASE_SCENARIO_B
-    eval_dir = tmp_path / "evals" / "baseline"
     ckpt.mkdir(parents=True)
-    eval_dir.mkdir(parents=True)
     stem = ckpt / "maskable_ppo_selfplay_final"
-    scenario = BOARD_NAMES[0]
+    levels = {name: 5 for name in FULL_NAMES}
+    (tmp_path / "evals" / "baseline").mkdir(parents=True)
     monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", tmp_path / "checkpoints")
     monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
 
-    save_levels(path_for_stem(stem), {name: 4 for name in BOARD_NAMES})
-    save_drill_stats(path_for_drill_stats(stem), {scenario: {"cycles": 8, "d5_demotes": 0}})
-    save_last_eval(
-        path_for_last_eval(stem),
-        {
-            scenario: {
-                "4": {
-                    "history": [
-                        {
-                            "winrate": 0.35,
-                            "opening_expected_rank_best_mean": 38.2,
-                            "source": "after",
-                        }
-                    ],
-                    "current": {
-                        "winrate": 0.35,
-                        "opening_expected_rank_best_mean": 38.2,
-                        "source": "after",
-                    },
-                    "prior": None,
-                }
-            }
-        },
-    )
-    slug = scenario.lower()
-    (eval_dir / f"eval_vs-lookahead-scenario-{slug}-d4.json").write_text(
-        json.dumps(
-            {
-                "scenario_difficulty": 4,
-                "winrate": 0.35,
-                "wins": 7,
-                "episodes": 20,
-            }
-        ),
-        encoding="utf-8",
+    from gridiron_ai.train.scenario_curriculum import path_for_stem, save_gate_failures, save_levels
+
+    save_levels(path_for_stem(stem), levels)
+    save_gate_failures(
+        path_for_gate_failures(stem),
+        {BOARD_NAMES[0]: {"5": 6}},
     )
     target = TrainTarget(
         phase=PHASE_SCENARIO_B,
@@ -778,13 +752,7 @@ def test_collect_scenario_warnings_combines_drill_and_opening_stuck(monkeypatch,
         reward_profile="baseline",
     )
     warnings = _collect_scenario_warnings([target])
-    stuck = [w for w in warnings if "STUCK!" in w and scenario.lower() in w]
-    assert len(stuck) == 1
-    assert "drill_rate=35%" in stuck[0]
-    assert "W7/20" in stuck[0]
-    assert "expected_best_rank=38.2" in stuck[0]
-    assert "not reaching pass bar" in stuck[0]
-    assert "opening still not ranking" in stuck[0]
+    assert not any("STUCK!" in w for w in warnings)
 
 
 def test_collect_train_warnings_from_stuck_cells(monkeypatch) -> None:

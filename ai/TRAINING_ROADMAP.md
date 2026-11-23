@@ -255,7 +255,7 @@ cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold wher
 |------|--------|--------|
 | Scenario learning (below d5) | `scenario_curriculum` — 3840 ts/drill/cycle (1×3840 rollout) | Contiguous train → after-eval |
 | Scenario mastered (d=5) | `scenario_curriculum` — 0 ts | Healthy d5 never rehearse; soft-d5 uses maintenance |
-| Scenario soft-d5 maintenance | `scenario_curriculum` — 3840 ts/drill/cycle | Imperfect after-eval at MAX (climbing + game phase) |
+| Scenario soft-d5 maintenance | `scenario_curriculum` — 3840 ts/drill/cycle | Imperfect after-eval at MAX (15–17/20); pass (≥18) clears soft → healthy 0× |
 | Healthy d5 drift-eval | `train_mix.HEALTHY_D5_EVAL_EVERY_CYCLES` (2) | scenario_a / scenario_b climbing only; demote/gate-fail still apply; game phase evals all each cycle |
 | vs HEURISTIC / LOOKAHEAD / ONNX train | `train_mix.TrainMix` — 20k ts each per cycle (ONNX × `FULL_GAME_ONNX_OPPONENT_PROFILES`: general, defense) | 0 until full-game unlock (all drills d5) |
 | vs HEURISTIC / LOOKAHEAD / ONNX eval | `train_mix.TrainMix` — 200 games each seat, every 4 visits per profile (`FULL_GAME_EVAL_EVERY_CYCLES`; eval-only each pass) | Shaping off, `deterministic=True`; ONNX seats use reward-profile ids as `onnxProfile`; multi-wave up to `n_envs` |
@@ -273,10 +273,11 @@ cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold wher
 | Full-game unlock d5 | `scenario_curriculum.FULL_GAME_UNLOCK_DIFFICULTY` | After all drills mastered |
 | Gate-fail double run | `scenario_curriculum.SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER` | 2× when gating drill has current-difficulty `gate_fails` > 0 below d5; optional drills never multiply; d5 fails excluded |
 | Behind-pack / bottleneck / demote run | `SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER` / `SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD` | 2× below pack max (no claim-unlock door) or current-level fail; 8× current fail at pack **min**, or below-d4 while boards are not yet d4+, or + `d5_demotes` ≥ 5 once boards are d4+; 8× only multiplies timesteps (+ 100-game after-eval) — same LR / soft-mask / curriculum ± as 1× |
-| Progress waive / recover | `scenario_curriculum.GATE_PROGRESS_WAIVE_FAILURES` (40) | Gating **claims** only — stop blocking gates; boards never waive; perfect at level clears current fails only |
+| Catch-up / peer-impact / scenario STUCK! | `SCENARIO_CATCHUP_TRAIN_UNITS` (= 2×) | One scale with train multipliers — peer-eval + summarize STUCK! only for ≥2×; soft d5 (1×) / healthy d5 (0×) are not catch-up |
+| Progress waive / recover | `scenario_curriculum.GATE_PROGRESS_WAIVE_FAILURES` (40) | Gating **claims** only — stop blocking gates; boards never waive; pass at level clears current fails + restores gating |
 | Scenario eval games | `scenario_curriculum.SCENARIO_EVAL_GAMES` | 20 games per drill after-eval (8× still 100); `n_envs` = game count |
-| Scenario pass / demote | `SCENARIO_EVAL_PASS_MIN_WINS` (18) / `DEMOTE_FROM_MAX_MAX_WINS` (14) | Pass 18–20/20 to bump; ≤14/20 at d5 demotes; 15–17/20 is gate-fail only |
-| d5 demotion / gate failures | `DEMOTE_FROM_MAX_MAX_WINS` + `.scenario_gate_failures.json` / `.scenario_drill_stats.json` | ≤14 wins/20 at d5 demotes on train sandwich after-eval; per-level fails kept (all-time sum); per-phase `cycles` files; summary sums scenario_a→current; `--eval-only` does not mutate curriculum |
+| Scenario pass / demote | `SCENARIO_EVAL_PASS_MIN_WINS` (18) / `DEMOTE_FROM_MAX_MAX_WINS` (14) | Pass 18–20/20 to bump (or clear soft at d5); ≤14/20 at d5 demotes; 15–17/20 is gate-fail / soft-d5 only |
+| d5 demotion / gate failures | `DEMOTE_FROM_MAX_MAX_WINS` + `.scenario_gate_failures.json` / `.scenario_drill_stats.json` | ≤14 wins/20 at d5 demotes; 15–17 soft; ≥18 clears current d5 fails → healthy 0×; historical lower-level fails kept; per-phase `cycles`; summary sums scenario_a→current; `--eval-only` does not mutate curriculum |
 | Phase routing | `training_phases.resolve_targets` / `active_targets` | Defers shaped profiles until scenario_b; never auto-wipes |
 | Destructive rollback | `./start_over.sh --phase …` | Explicit only |
 | Profile presets | `reward.PROFILE_SHAPING` / `SHAPED_PROFILES` | Eval uses empty shaping |

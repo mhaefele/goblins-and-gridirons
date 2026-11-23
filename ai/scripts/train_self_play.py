@@ -1322,7 +1322,7 @@ def _apply_scenario_after_eval(
         return levels, gate_failures, drill_stats
     if action in ("bump", "demote"):
         save_levels(curriculum_path, levels)
-    if action in ("demote", "fail", "waive", "recover"):
+    if action in ("demote", "fail", "waive", "recover", "clear"):
         save_gate_failures(gate_failures_path, gate_failures)
     if action == "demote":
         save_drill_stats(drill_stats_path, drill_stats)
@@ -1349,6 +1349,12 @@ def _apply_scenario_after_eval(
         _section_print(
             f"curriculum: {scenario} passed at d{difficulty} — progress gating restored "
             f"({curriculum_path.name})",
+            indent=1,
+        )
+    elif action == "clear":
+        _section_print(
+            f"curriculum: {scenario} passed at d{difficulty} — soft cleared (healthy d5) "
+            f"({gate_failures_path.name})",
             indent=1,
         )
     elif action == "fail":
@@ -1586,7 +1592,7 @@ def _train_scenarios_segment(
                     f"after-eval complete — {tag} ({_fmt_wall_s(time.perf_counter() - phase_t0)})"
                 )
 
-            # Stuck watches: probe each after this peer trained (attrs impact to this drill).
+            # Catch-up (≥2×) drills: peer-impact after this peer trained.
             _probe_stuck_watches_after_peer(
                 model,
                 args=args,
@@ -1600,6 +1606,7 @@ def _train_scenarios_segment(
                 gate_failures=gate_failures,
                 drill_stats=drill_stats,
                 scenario_names=scenarios,
+                game_phase=game_phase,
             )
             _eval_section_break()
     finally:
@@ -1650,27 +1657,28 @@ def _probe_stuck_watches_after_peer(
     gate_failures: dict[str, dict[str, int]],
     drill_stats: dict[str, dict[str, int]],
     scenario_names: list[str],
+    game_phase: bool,
 ) -> None:
-    """After ``peer`` trains: eval each stuck-watch drill and attribute the delta to peer.
+    """After ``peer`` trains: eval each catch-up (≥2×) drill and attribute the delta to peer.
 
+    Same train-× scale as the multiplier listing / summarize STUCK!. Soft/healthy d5 stay out.
     Peer probes write ``source=peer`` into the shared last-eval file (filtered out of trends).
     Stdout is only consecutive ``peer-impact:`` lines (rate + wall time) — no eval chatter.
     """
     if args.eval_only:
         return
-    last_eval = load_last_eval(path_for_last_eval(save_stem))
     watches = stuck_watch_scenarios(
         scenario_names,
         levels=levels,
         gate_failures=gate_failures,
         drill_stats=drill_stats,
-        last_eval=last_eval,
+        game_phase=game_phase,
     )
     if not watches:
         return
     catalog = require_catalog()
     peer_short = catalog.short_name(peer_scenario)
-    for watch, watch_d in watches:
+    for watch, watch_d, units in watches:
         if watch == peer_scenario:
             continue
         prior = _last_watch_probe.get((watch, watch_d))
@@ -1700,7 +1708,7 @@ def _probe_stuck_watches_after_peer(
         after_rate = float(after.get("winrate") or 0.0)
         rate_bit = format_rate_bit(after_rate, before_rate, with_delta=before_rate is not None)
         _section_print(
-            f"peer-impact: {catalog.short_name(watch)} d{watch_d} after {peer_short} train — "
+            f"peer-impact: {catalog.short_name(watch)} d{watch_d} [{units}×] after {peer_short} train — "
             f"drill_rate {rate_bit} ({_fmt_wall_s(time.perf_counter() - phase_t0)})",
             indent=1,
         )

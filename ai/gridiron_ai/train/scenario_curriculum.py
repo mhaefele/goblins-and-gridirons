@@ -8,9 +8,10 @@ Writes via ``gridiron_ai.train.persistence`` (one module per sidecar). Does **no
 
 Sidecars beside the stem: ``.scenario_difficulty.json`` (name → level; bump after perfect
 after-eval; demote when a drill labeled d5 fails after-eval with ``DEMOTE_FROM_MAX_MAX_WINS``
-or fewer wins — default 14/20; 15–17/20 is a gate fail only); ``.scenario_gate_failures.json``
-(imperfect after-evals per difficulty level; all-time = sum; current level cleared on waive
-recover); ``.scenario_drill_stats.json`` (per-phase ``cycles`` / ``d5_demotes``; summary uses
+or fewer wins — default 14/20; 15–17/20 is a gate fail only / soft-d5); ``.scenario_gate_failures.json``
+(imperfect after-evals per difficulty level; all-time = sum; current level cleared on pass —
+soft→healthy or waive recover; historical levels kept); ``.scenario_drill_stats.json`` (per-phase
+``cycles`` / ``d5_demotes``; summary uses
 ``training_phases.load_drill_stats_cumulative``); ``.scenario_last_eval.json`` (up to 4 slim
 snapshots per drill@d — ``history`` plus ``current``/``prior`` mirrors — for deltas / rank trails).
 Phases (scenario_a board→d4 / scenario_b all→d5 / profiles games): ``training_phases``.
@@ -23,10 +24,12 @@ current-level fail — no claim-unlock door, so stuck openings catch up while th
 the pack **min** (bottleneck), still below claim-unlock difficulty while boards are not yet
 d4+, or ``d5_demotes`` ≥ ``SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD`` after every gating board is
 d4+ (demote grinding must not outspend unfinished openings).
+Catch-up / peer-impact / summarize scenario STUCK! share that train-× scale
+(``SCENARIO_CATCHUP_TRAIN_UNITS`` = 2×+); soft d5 (1×) and healthy d5 (0×) are not catch-up.
 After ``GATE_PROGRESS_WAIVE_FAILURES`` imperfect after-evals at the current level,
 a gating **claim** drill stops blocking progress (still trains); board drills never waive.
-A perfect after-eval at that level clears **current-level** fails and restores gating
-(historical levels kept).
+A pass after-eval at the current level (incl. d5) clears **current-level** fails — soft d5
+returns to healthy 0×; waived claims restore gating (historical levels kept).
 Proxy drills (catalog ``difficultyProxy``) train but skip scenario-specific after-eval;
 difficulty tracks the proxy target and ``gatesProgress`` is always false. Other drills with
 ``gatesProgress=false`` still eval and climb d0→d5 on perfect eval, but do not affect claim
@@ -107,11 +110,9 @@ SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER = 2
 SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER = 8
 # d5_demotes at or above this → 8× with a current-level fail only once boards are d4+.
 SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD = 5
-# Stuck-watch / summarize STUCK! thresholds (shared — train peer-probes use the same predicate).
-SCENARIO_GATE_FAIL_SHOUT = 5
-SCENARIO_CYCLES_BEFORE_DRILL_STUCK = 8
-SCENARIO_CYCLES_BEFORE_OPENING_STUCK = 5
-SCENARIO_OPENING_RANK_STUCK = 8.0
+# Catch-up / peer-impact / summarize STUCK! = same band as train × (≥ gate-fail 2×).
+# Soft d5 (1× maintenance) and healthy d5 (0×) are past the finish line — not catch-up.
+SCENARIO_CATCHUP_TRAIN_UNITS = SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER
 
 
 def scenario_eval_games(train_units: int = 1) -> int:
@@ -331,88 +332,56 @@ def gate_failure_count(
     return sum(int(count) for count in by_level.values())
 
 
-def scenario_stuck_watch_reasons(
+def scenario_catchup_train_units(
     scenario: ScenarioName,
-    *,
     levels: dict[str, int],
+    scenario_names: list[str],
+    *,
     gate_failures: dict[str, dict[str, int]],
-    drill_stats: dict[str, dict[str, int]],
-    last_eval: LastEvalStore,
-    latest_eval_stats: dict[str, Any] | None = None,
-    latest_eval_difficulty: int | None = None,
-) -> list[str]:
-    """Machine reasons a drill is on the stuck watch list (same bars as summarize STUCK!).
+    drill_stats: dict[str, dict[str, int]] | None = None,
+    game_phase: bool = False,
+) -> int:
+    """Train × when this drill is on the catch-up band (≥ ``SCENARIO_CATCHUP_TRAIN_UNITS``).
 
-    Empty → not watched. Proxy drills never watch (no trusted after-eval).
-    ``latest_eval_stats`` is the newest on-disk eval JSON for drill-rate stuck (optional).
+    Same scale as the train-multiplier listing / peer-impact / summarize STUCK!.
+    Soft d5 (1×) and healthy d5 (0×) return 0 — finished, not catch-up.
     """
     catalog = require_catalog()
     if scenario in catalog.proxy_sources():
-        return []
-    difficulty = get_difficulty(levels, scenario)
-    reasons: list[str] = []
-    cycles = drill_stat_count(drill_stats, scenario, "cycles")
-    demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
-    fails = gate_failure_count(gate_failures, scenario, difficulty=difficulty)
-
-    if is_progress_waived(gate_failures, scenario, levels):
-        reasons.append("progress_waived")
-    elif fails >= SCENARIO_GATE_FAIL_SHOUT:
-        reasons.append("gate_fails")
-
-    if demotes >= SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD:
-        reasons.append("d5_demotes")
-
-    if (
-        latest_eval_stats is not None
-        and latest_eval_difficulty == difficulty
-        and cycles >= SCENARIO_CYCLES_BEFORE_DRILL_STUCK
-        and difficulty < MAX_DIFFICULTY
-    ):
-        wins = int(latest_eval_stats.get("wins") or 0)
-        games = int(latest_eval_stats.get("episodes") or 0)
-        if games > 0 and wins < eval_pass_min_wins(games):
-            reasons.append("drill_rate")
-
-    opening = last_eval_metrics(last_eval, scenario, difficulty)
-    rank = None
-    if opening is not None:
-        raw_rank = opening.get("opening_expected_rank_best_mean")
-        try:
-            rank = float(raw_rank) if raw_rank is not None else None
-        except (TypeError, ValueError):
-            rank = None
-    if (
-        rank is not None
-        and rank >= SCENARIO_OPENING_RANK_STUCK
-        and cycles >= SCENARIO_CYCLES_BEFORE_OPENING_STUCK
-        and difficulty < MAX_DIFFICULTY
-    ):
-        reasons.append("opening_rank")
-    return reasons
+        return 0
+    units = scenario_train_budget_units(
+        scenario,
+        levels,
+        scenario_names,
+        game_phase=game_phase,
+        gate_failures=gate_failures,
+        drill_stats=drill_stats,
+    )
+    if units < SCENARIO_CATCHUP_TRAIN_UNITS:
+        return 0
+    return units
 
 
 def scenario_is_stuck_watch(
     scenario: ScenarioName,
-    *,
     levels: dict[str, int],
+    scenario_names: list[str],
+    *,
     gate_failures: dict[str, dict[str, int]],
-    drill_stats: dict[str, dict[str, int]],
-    last_eval: LastEvalStore,
-    latest_eval_stats: dict[str, Any] | None = None,
-    latest_eval_difficulty: int | None = None,
+    drill_stats: dict[str, dict[str, int]] | None = None,
+    game_phase: bool = False,
 ) -> bool:
-    """True when [scenario_stuck_watch_reasons] is non-empty."""
-    return bool(
-        scenario_stuck_watch_reasons(
+    """True when train × is in the catch-up band (same as peer-impact)."""
+    return (
+        scenario_catchup_train_units(
             scenario,
-            levels=levels,
+            levels,
+            scenario_names,
             gate_failures=gate_failures,
             drill_stats=drill_stats,
-            last_eval=last_eval,
-            latest_eval_stats=latest_eval_stats,
-            latest_eval_difficulty=latest_eval_difficulty,
+            game_phase=game_phase,
         )
+        >= SCENARIO_CATCHUP_TRAIN_UNITS
     )
 
 
@@ -422,26 +391,28 @@ def stuck_watch_scenarios(
     levels: dict[str, int],
     gate_failures: dict[str, dict[str, int]],
     drill_stats: dict[str, dict[str, int]],
-    last_eval: LastEvalStore,
-) -> list[tuple[ScenarioName, int]]:
-    """``(scenario, difficulty)`` pairs on the stuck watch list (catalog order).
+    game_phase: bool = False,
+) -> list[tuple[ScenarioName, int, int]]:
+    """Catch-up drills: ``(scenario, difficulty, train_units)`` with units ≥ 2× (catalog order).
 
-    Train uses this without on-disk eval JSON — gate_fails / opening_rank / demotes /
-    waived are enough to catch LBR-style thrash; drill_rate stuck still needs summarize.
+    One scale with the train-multiplier listing — peer-impact and summarize STUCK! use this.
     """
     catalog = require_catalog()
-    out: list[tuple[ScenarioName, int]] = []
+    out: list[tuple[ScenarioName, int, int]] = []
     for name in scenario_names:
         if catalog.is_claim(name) and not claims_unlocked(levels, scenario_names, gate_failures):
             continue
-        if scenario_is_stuck_watch(
+        units = scenario_catchup_train_units(
             name,
-            levels=levels,
+            levels,
+            scenario_names,
             gate_failures=gate_failures,
             drill_stats=drill_stats,
-            last_eval=last_eval,
-        ):
-            out.append((name, get_difficulty(levels, name)))
+            game_phase=game_phase,
+        )
+        if units < SCENARIO_CATCHUP_TRAIN_UNITS:
+            continue
+        out.append((name, get_difficulty(levels, name), units))
     return out
 
 
@@ -742,7 +713,10 @@ def scenario_needs_maintenance(
     difficulty: int,
     gate_failures: dict[str, dict[str, int]] | None = None,
 ) -> bool:
-    """True for soft d5: imperfect after-evals at MAX while the drill is still labeled d5."""
+    """True for soft d5: imperfect after-evals at MAX while still labeled d5.
+
+    Cleared when a later after-eval passes at d5 (``apply_after_eval_curriculum`` ``clear``).
+    """
     if _clamp(difficulty) < MAX_DIFFICULTY:
         return False
     failures = gate_failures if gate_failures is not None else {}
@@ -1239,9 +1213,11 @@ def apply_after_eval_curriculum(
     """After-eval curriculum: bump, demote false max, or count a gate failure.
 
     Returns ``(levels, gate_failures, drill_stats, action)`` where ``action`` is ``"bump"``,
-    ``"demote"``, ``"fail"``, ``"waive"``, ``"recover"``, or ``None`` when the eval batch
-    was too short. Demotes from d5 increment ``d5_demotes``. Train ``cycles`` are recorded
-    separately when the drill actually trains (see ``record_train_cycles``).
+    ``"demote"``, ``"fail"``, ``"waive"``, ``"recover"``, ``"clear"``, or ``None`` when the
+    eval batch was too short. Pass at current level (no bump) clears current-level fails —
+    soft d5 → healthy (``clear``) or waived claim → gating restored (``recover``). Demotes
+    from d5 increment ``d5_demotes``. Train ``cycles`` are recorded separately when the drill
+    actually trains (see ``record_train_cycles``).
     """
     counters = {} if drill_stats is None else drill_stats
     if int(stats.get("episodes") or 0) < expected_games:
@@ -1255,11 +1231,13 @@ def apply_after_eval_curriculum(
         if bumped:
             # Historical per-level fails stay (all-time); new difficulty starts at 0.
             return levels, gate_failures, counters, "bump"
-        if was_waived:
+        # Pass at MAX (or waived still at level): clear soft / restore gating.
+        had_fails = gate_failure_count(gate_failures, scenario, difficulty=difficulty) > 0
+        if was_waived or had_fails:
             gate_failures = clear_gate_failures_at_difficulty(
                 gate_failures, scenario, difficulty
             )
-            return levels, gate_failures, counters, "recover"
+            return levels, gate_failures, counters, "recover" if was_waived else "clear"
         return levels, gate_failures, counters, None
     difficulty = get_difficulty(levels, scenario)
     prior_waived = is_progress_waived(gate_failures, scenario, levels)

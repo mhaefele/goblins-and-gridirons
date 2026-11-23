@@ -9,6 +9,7 @@ from gridiron_ai.train.scenario_curriculum import (
     SCENARIO_EVAL_GAMES,
     SCENARIO_EVAL_GAMES_HEAVY,
     SCENARIO_EVAL_PASS_MIN_WINS,
+    SCENARIO_CATCHUP_TRAIN_UNITS,
     SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER,
     SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER,
     SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD,
@@ -47,9 +48,11 @@ from gridiron_ai.train.scenario_curriculum import (
     scenarios_for_cycle,
     scenarios_for_eval,
     scenarios_for_healthy_d5_eval,
+    scenario_catchup_train_units,
     scenario_needs_maintenance,
     scenario_train_budget_units,
     format_train_multiplier_lines,
+    stuck_watch_scenarios,
     train_multiplier_groups,
     train_multiplier_summary_lines,
     train_timesteps_for_difficulty,
@@ -683,6 +686,35 @@ def test_perfect_eval_restores_progress_gating() -> None:
     assert drill_stat_count(drill_stats, "CLAIM_GRAB_IT", "cycles") == 0
 
 
+def test_pass_at_d5_clears_soft_gate_fails() -> None:
+    """≥ pass-min at d5 clears soft (current-level fails); lower-level history stays."""
+    levels = {name: MAX_DIFFICULTY for name in _CATALOG}
+    failures = record_gate_failure({}, "TD_RUN", MAX_DIFFICULTY)
+    failures = record_gate_failure(failures, "TD_RUN", MAX_DIFFICULTY)
+    failures = record_gate_failure(failures, "TD_RUN", 4)
+    assert scenario_needs_maintenance(
+        "TD_RUN", difficulty=MAX_DIFFICULTY, gate_failures=failures
+    )
+    # Bare pass bar (18/20) — soft clear, not only a perfect 20/20.
+    stats = {
+        "episodes": _EVAL,
+        "wins": eval_pass_min_wins(_EVAL),
+        "losses": _EVAL - eval_pass_min_wins(_EVAL),
+        "draws": 0,
+    }
+    levels, failures, drill_stats, action = apply_after_eval_curriculum(
+        levels, failures, "TD_RUN", stats, expected_games=_EVAL
+    )
+    assert action == "clear"
+    assert not scenario_needs_maintenance(
+        "TD_RUN", difficulty=MAX_DIFFICULTY, gate_failures=failures
+    )
+    assert gate_failure_count(failures, "TD_RUN", difficulty=MAX_DIFFICULTY) == 0
+    assert gate_failure_count(failures, "TD_RUN", difficulty=4) == 1
+    assert train_timesteps_for_scenario("TD_RUN", levels, _CATALOG, gate_failures=failures) == 0
+    assert drill_stat_count(drill_stats, "TD_RUN", "cycles") == 0
+
+
 def test_gating_pack_max_difficulty() -> None:
     levels = {"TD_RUN": 5, "LOOSE_BALL_RUN": 4, "MARKED_RUN": 5}
     assert gating_pack_max_difficulty(levels, _CATALOG) == 5
@@ -815,6 +847,30 @@ def test_train_timesteps_game_phase_no_multipliers() -> None:
         )
         == DEFAULT_SCENARIO_TRAIN_LEARNING
     )
+
+
+def test_stuck_watch_matches_catchup_train_units() -> None:
+    """Peer/STUCK catch-up band == train × ≥ 2; soft d5 stays out."""
+    assert SCENARIO_CATCHUP_TRAIN_UNITS == SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER == 2
+    levels = {"TD_RUN": 0, "LOOSE_BALL_RUN": 5, "MARKED_RUN": 5}
+    failures = record_gate_failure({}, "TD_RUN", 0)
+    soft = record_gate_failure({}, "LOOSE_BALL_RUN", MAX_DIFFICULTY)
+    assert scenario_catchup_train_units(
+        "TD_RUN", levels, _CATALOG, gate_failures=failures
+    ) == 8
+    assert scenario_catchup_train_units(
+        "LOOSE_BALL_RUN",
+        {"TD_RUN": 5, "LOOSE_BALL_RUN": 5, "MARKED_RUN": 5},
+        _CATALOG,
+        gate_failures=soft,
+    ) == 0
+    watches = stuck_watch_scenarios(
+        _CATALOG,
+        levels=levels,
+        gate_failures=failures,
+        drill_stats={},
+    )
+    assert watches == [("TD_RUN", 0, 8)]
 
 
 def test_train_timesteps_double_below_pack_when_healthy() -> None:

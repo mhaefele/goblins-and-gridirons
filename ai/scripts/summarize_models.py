@@ -40,11 +40,7 @@ from gridiron_ai.train.scenario_curriculum import (
     CLAIM_UNLOCK_BOARD_DIFFICULTY,
     GATE_PROGRESS_WAIVE_FAILURES,
     MAX_DIFFICULTY,
-    SCENARIO_CYCLES_BEFORE_DRILL_STUCK,
-    SCENARIO_CYCLES_BEFORE_OPENING_STUCK,
-    SCENARIO_GATE_FAIL_SHOUT,
-    SCENARIO_OPENING_RANK_STUCK,
-    SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD,
+    SCENARIO_CATCHUP_TRAIN_UNITS,
     all_scenarios_mastered,
     board_scenarios_in_catalog,
     claims_unlocked,
@@ -63,6 +59,7 @@ from gridiron_ai.train.scenario_curriculum import (
     path_for_gate_failures,
     path_for_last_eval,
     path_for_stem,
+    scenario_catchup_train_units,
     scenario_train_budget_units,
     scenarios_for_cycle,
     train_multiplier_summary_lines,
@@ -773,7 +770,7 @@ _TRAIN_HEALTH_FIELDS = (
 )
 
 # Scenario shout thresholds — loud when curriculum is spinning without progress.
-# Stuck thresholds live on scenario_curriculum (train peer-probes share them).
+# Scenario STUCK! = catch-up train × (≥2×); same band as peer-impact / multiplier listing.
 
 
 def _collect_train_warnings(targets: list[TrainTarget], *, trend_steps: int) -> list[str]:
@@ -816,94 +813,41 @@ def _collect_scenario_warnings(targets: list[TrainTarget]) -> list[str]:
         if not levels:
             continue
         gate_failures = load_gate_failures(path_for_gate_failures(target.save_stem()))
-        last_eval = load_last_eval(path_for_last_eval(target.save_stem()))
         drill_stats = target.load_drill_stats_cumulative()
-        eval_dir = target.eval_dir()
-        claims_on = claims_unlocked(levels, catalog.names(), gate_failures)
-        for scenario in catalog.names():
+        scenario_names = catalog.names()
+        claims_on = claims_unlocked(levels, scenario_names, gate_failures)
+        game_phase = game_phase_unlocked(target.checkpoint_key)
+        for scenario in scenario_names:
             if catalog.is_claim(scenario) and not claims_on:
+                continue
+            if scenario in catalog.proxy_sources():
+                continue
+            units = scenario_catchup_train_units(
+                scenario,
+                levels,
+                scenario_names,
+                gate_failures=gate_failures,
+                drill_stats=drill_stats,
+                game_phase=game_phase,
+            )
+            if units < SCENARIO_CATCHUP_TRAIN_UNITS:
                 continue
             level = get_difficulty(levels, scenario)
             short = catalog.short_name(scenario)
             tag = f"{short} d{level} [{target.checkpoint_key}]"
-            cycles = drill_stat_count(drill_stats, scenario, "cycles")
-            demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
             fails = gate_failure_count(gate_failures, scenario, difficulty=level)
-
-            # Proxy drills skip after-eval — their gate_fails (if any) are noise.
-            if scenario in catalog.proxy_sources():
-                continue
-
+            demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
+            bits = [f"{units}×"]
+            if fails:
+                bits.append(f"gate_fails={fails}")
+            if demotes:
+                bits.append(f"d5_demotes={demotes}")
             if is_progress_waived(gate_failures, scenario, levels):
-                warnings.append(
-                    f"STUCK! {tag} progress waived "
-                    f"(claim; ≥{GATE_PROGRESS_WAIVE_FAILURES} gate fails at this level) — "
-                    "drill is no longer blocking gates but is not learning"
-                )
-            elif fails >= SCENARIO_GATE_FAIL_SHOUT:
-                if catalog.is_claim(scenario):
-                    waive_bit = f"; claims auto-waive at {GATE_PROGRESS_WAIVE_FAILURES}"
-                else:
-                    waive_bit = "; boards never auto-waive"
-                warnings.append(
-                    f"STUCK! {tag} gate_fails={fails} at current level "
-                    f"(shout ≥{SCENARIO_GATE_FAIL_SHOUT}{waive_bit}) — "
-                    "burning scenario train without clearing"
-                )
-
-            if demotes >= SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD:
-                warnings.append(
-                    f"STUCK! {tag} d5_demotes={demotes} "
-                    f"(≥{SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD}) — repeatedly falling off d5"
-                )
-
-            opening = last_eval_metrics(last_eval, scenario, level)
-            eval_path, stats = _latest_scenario_eval(eval_dir, scenario)
-            eval_d = _scenario_eval_difficulty(eval_path, stats)
-            drill_stuck = False
-            drill_bit = ""
-            if (
-                stats is not None
-                and eval_d == level
-                and cycles >= SCENARIO_CYCLES_BEFORE_DRILL_STUCK
-                and level < MAX_DIFFICULTY
-            ):
-                wins = int(stats.get("wins") or 0)
-                games = int(stats.get("episodes") or 0)
-                if games > 0 and wins < eval_pass_min_wins(games):
-                    drill_stuck = True
-                    drill_bit = (
-                        f"drill_rate={_pct(float(stats['winrate']))} W{wins}/{games}"
-                    )
-
-            rank = None
-            if opening is not None:
-                raw_rank = opening.get("opening_expected_rank_best_mean")
-                try:
-                    rank = float(raw_rank) if raw_rank is not None else None
-                except (TypeError, ValueError):
-                    rank = None
-            opening_stuck = (
-                rank is not None
-                and rank >= SCENARIO_OPENING_RANK_STUCK
-                and cycles >= SCENARIO_CYCLES_BEFORE_OPENING_STUCK
-                and level < MAX_DIFFICULTY
+                bits.append(f"waived(≥{GATE_PROGRESS_WAIVE_FAILURES})")
+            warnings.append(
+                f"STUCK! {tag} {', '.join(bits)} — "
+                "catch-up train budget (same band as train multipliers / peer-impact)"
             )
-            if drill_stuck or opening_stuck:
-                bits: list[str] = []
-                if drill_stuck:
-                    bits.append(drill_bit)
-                if opening_stuck:
-                    bits.append(f"expected_best_rank={rank:.1f}")
-                if drill_stuck and opening_stuck:
-                    why = "not reaching pass bar; opening still not ranking expected row"
-                elif drill_stuck:
-                    why = "not reaching pass bar"
-                else:
-                    why = "opening policy still not ranking the expected row"
-                warnings.append(
-                    f"STUCK! {tag} {', '.join(bits)} after {cycles} cycles — {why}"
-                )
     return warnings
 
 
@@ -1068,6 +1012,8 @@ def _legend() -> str:
             "whose latest eval_*.json at the current curriculum d failed "
             "(skips just-promoted: pass at previous d)",
             f"  train 1×/2×/8×         next-cycle PPO budget multiplier (gating drills; see criteria under drill lists)",
+            f"  STUCK! (scenario)     catch-up band only (≥{SCENARIO_CATCHUP_TRAIN_UNITS}×) — same scale as train "
+            "multipliers / peer-impact; soft d5 (1×) and healthy d5 (0×) are not stuck",
             "  cycles                 train sandwich units cumulative (scenario_a→current; 2× gate fails / behind pack; 8× fail at pack min / below-d4 opening / ≥5 demotes after board d4+)",
             "  d5_demotes             times this drill was demoted from d5",
             "  policy_entropy         −train/entropy_loss — high = exploratory, low = peaked policy",
