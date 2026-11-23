@@ -24,9 +24,9 @@ data class AiHarnessStepDto(
             require(resultKind == null) { "trainingEpisodeEnded must not combine with match resultKind=$resultKind" }
             require(trainingOutcome != null) { "trainingEpisodeEnded requires trainingOutcome" }
         }
-        // US / DISTRACTED may precede window end (sticky finals — path-dry draw, wrong-lesson score).
-        // THEM only at episode close (coach window *or* match end). Match-end keeps
-        // trainingEpisodeEnded=false (window-only flag) and sets resultKind instead.
+        // US / DISTRACTED may precede window end (sticky finals). CLOSED may stick mid-window with
+        // trainingOutcome still null; THEM only at episode close (coach window *or* match end).
+        // Match-end keeps trainingEpisodeEnded=false (window-only flag) and sets resultKind instead.
         if (trainingOutcome == AiTrainingOutcome.THEM) {
             require(trainingEpisodeEnded || resultKind != null) { "trainingOutcome=$trainingOutcome requires trainingEpisodeEnded or match resultKind" }
         }

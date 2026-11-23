@@ -34,8 +34,8 @@ class OpeningTurnDrillStatusTest {
         val action = LegalAction.Run(PlayerId("home-1"), Path(listOf(Coordinate(9, 14), Coordinate(9, 15))))
 
         assertThat(isTrainerOpeningTurn(before)).isFalse()
-        assertThat(gradeDrillStatus(markedRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
-        assertThat(gradeDrillStatus(tdRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
+        assertThat(gradeAfterPlay(markedRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.CLOSED)
+        assertThat(gradeAfterPlay(tdRun, before, after, action, episode)).isEqualTo(TrainingDrillStatus.CLOSED)
     }
 
     @Test
@@ -96,25 +96,25 @@ class OpeningTurnDrillStatusTest {
         val action = LegalAction.Block(PlayerId("home-1"), Coordinate(3, 3), blockDiceCount = 1)
 
         assertThat(isTrainerOpeningTurn(before)).isFalse()
-        assertThat(gradeDrillStatus(stripAndScore, before, before, action, episode)).isEqualTo(TrainingDrillStatus.ON_PATH)
+        assertThat(gradeAfterPlay(stripAndScore, before, before, action, episode)).isEqualTo(TrainingDrillStatus.CLOSED)
     }
 
-    /** Mirrors [TrainingScenarios.updatedTrainingEpisode] opening-turn gate. */
-    private fun gradeDrillStatus(
+    /** Mirrors TrainingDrillGrader: submit grade gate, then finalizeIfLessonClosed. */
+    private fun gradeAfterPlay(
         script: AbstractTrainingScenario,
         before: MatchState,
         after: MatchState,
         action: LegalAction,
         episode: TrainingEpisodeConfig,
     ): TrainingDrillStatus {
-        if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) return episode.drillStatus
-        else return TrainingScenarioGrading.finalDrillStatus(script, before, after, action, pathPassing = false)
-            ?: episode.drillStatus
+        val graded = if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) {
+            episode.drillStatus
+        } else {
+            TrainingScenarioGrading.finalDrillStatus(script, before, after, action, pathPassing = false)
+                ?: episode.drillStatus
+        }
+        return TrainingEpisodeEnd.finalizeIfLessonClosed(after.copy(trainingEpisode = episode.copy(drillStatus = graded))).drillStatus
     }
 
-    private fun isTrainerOpeningTurn(state: MatchState): Boolean {
-        val episode = state.trainingEpisode
-        if (episode == null) return false
-        else return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
-    }
+    private fun isTrainerOpeningTurn(state: MatchState): Boolean = TrainingEpisodeEnd.isLessonGradeOpen(state)
 }

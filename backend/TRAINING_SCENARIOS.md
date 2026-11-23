@@ -171,7 +171,7 @@ coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
 **One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
 player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the
 opening soft-mask / PASS predicate still holds (throw-then-ball-less EZ run keeps the id but
-fails). Soft-mask / path packing skips once `drillStatus` is final (`PASS` / `DISTRACTED` / `FAIL`).
+fails). Soft-mask / path packing skips once `drillStatus` is final (`PASS` / `DISTRACTED` / `CLOSED`).
 Live path track: `ON_PATH` / `OFF_PATH` (exposure boards use `EXPOSURE`). When the menu has
 0 `passingLegal` after only path clicks, status sticky-finalizes to `DISTRACTED` (draw)
 immediately — not a loss, and not a deferred `PATH_DRIED` wait for play-end.

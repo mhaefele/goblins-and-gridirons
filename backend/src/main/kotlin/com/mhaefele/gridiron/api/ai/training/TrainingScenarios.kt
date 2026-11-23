@@ -65,11 +65,8 @@ class TrainingScenarios(
             )
         }
 
-    /** Episode opening coach turn — training soft-mask / PASS gates live here. */
-    fun isTrainerOpeningTurn(state: MatchState): Boolean {
-        val episode = state.trainingEpisode ?: return false
-        return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
-    }
+    /** Episode opening coach turn — soft-mask / PASS only while [TrainingEpisodeEnd.isLessonGradeOpen]. */
+    fun isTrainerOpeningTurn(state: MatchState): Boolean = TrainingEpisodeEnd.isLessonGradeOpen(state)
 
     /**
      * Soft-mask (``softMaskLegal``): lesson path ∪ [AbstractTrainingScenario.isAdditionalSoftMaskMove].
@@ -165,49 +162,53 @@ class TrainingScenarios(
     }
 
     /**
-     * Freeze opening path ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and at
-     * play-end sticky-finalize unfinished live grades ([TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd]).
+     * Freeze opening path ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and
+     * [TrainingEpisodeEnd.finalizeIfLessonClosed] if status is somehow still live on a read.
      *
      * TODO(training-episode-on-read): still invoked from GET step via MatchGame.ensureOpeningPassingIdsFrozen
-     * — mutates persisted episode on a read path. Budget-doom DISTRACTED now sticks in
+     * — mutates persisted episode on a read path. CLOSED / budget-doom DISTRACTED stick in
      * TrainingDrillGrader after play; remaining read writes are freeze ids + path-dry for
-     * non-budget empties + play-end finalize. Move those onto play / explicit mutate APIs.
+     * non-budget empties + belt finalize. Move those onto play / explicit mutate APIs.
      */
     fun applyLessonPathMenuInvariants(state: MatchState, legals: List<LegalAction>): MatchState {
         if (state.trainingEpisode == null) return state
         var next = freezeOpeningPassingIdsIfNeeded(state, legals)
         next = refreshPathTrackForMenu(next, legals)
-        val episode = next.trainingEpisode ?: return next
-        if (episode.drillStatus.isFinal) return next
-        if (!TrainingEpisodeEnd.trainingEpisodeEnded(next) && !next.isGameEnded()) return next
-        val finalized = TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd(episode)
-        if (finalized === episode) return next
+        val finalized = TrainingEpisodeEnd.finalizeIfLessonClosed(next)
+        if (finalized === next.trainingEpisode) return next
         return next.copy(trainingEpisode = finalized)
     }
 
     /**
-     * Apply path-track + scenario final grade after one submit.
+     * Apply path-track + scenario final grade after one submit, then budget-doom DISTRACTED.
      * Caller must only invoke when [MatchState.trainingEpisode] is set.
+     * [TrainingDrillGrader] then runs [TrainingEpisodeEnd.finalizeIfLessonClosed] on the after state.
      */
     fun updatedTrainingEpisode(before: MatchState, after: MatchState, action: LegalAction): TrainingEpisodeConfig {
         val episode = requireNotNull(after.trainingEpisode) { "updatedTrainingEpisode requires trainingEpisode" }
         val script = implementation(episode.scenario)
+        // Grade only on opening-turn submits; experience turns should already be isFinal (CLOSED/…).
         if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) {
             return TrainingScenarioGrading.afterDrillStatusUpdate(script, after, episode)
-        } else {
-            val wasPassing = isPassingScenarioMove(action, before)
-            val afterTrack = episode.copy(drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath))
-            val afterForGrade = after.copy(trainingEpisode = afterTrack)
-            val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, afterForGrade, action, pathPassing = wasPassing)
-            val graded = when (finalGrade) {
-                TrainingDrillStatus.PASS,
-                TrainingDrillStatus.DISTRACTED,
-                TrainingDrillStatus.FAIL,
-                     -> afterTrack.copy(drillStatus = finalGrade)
-                else -> afterTrack
-            }
-            return TrainingScenarioGrading.afterDrillStatusUpdate(script, after, graded)
         }
+        val wasPassing = isPassingScenarioMove(action, before)
+        val afterTrack = episode.copy(drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath))
+        val afterForGrade = after.copy(trainingEpisode = afterTrack)
+        val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, afterForGrade, action, pathPassing = wasPassing)
+        val graded = when (finalGrade) {
+            TrainingDrillStatus.PASS,
+            TrainingDrillStatus.DISTRACTED,
+                 -> afterTrack.copy(drillStatus = finalGrade)
+            else -> afterTrack
+        }
+        val withScore = TrainingScenarioGrading.afterDrillStatusUpdate(script, after, graded)
+        return distractIfLessonBudgetDoomed(after.copy(trainingEpisode = withScore), withScore)
+    }
+
+    private fun distractIfLessonBudgetDoomed(after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
+        if (episode.drillStatus != TrainingDrillStatus.ON_PATH) return episode
+        if (!implementation(episode.scenario).isLessonBudgetDoomed(after)) return episode
+        return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
     }
 
     /**

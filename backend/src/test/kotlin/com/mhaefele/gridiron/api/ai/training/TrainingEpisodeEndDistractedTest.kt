@@ -49,21 +49,37 @@ class TrainingEpisodeEndDistractedTest {
     }
 
     @Test
-    fun `ON_PATH stays null until window closes then THEM`() {
+    fun `ON_PATH stays null while lesson open`() {
         val open = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         assertThat(TrainingEpisodeEnd.trainingOutcome(open)).isNull()
         assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(open)).isFalse()
+        assertThat(TrainingEpisodeEnd.isLessonGradeOpen(open)).isTrue()
     }
 
     @Test
-    fun `PATH_DRIED at window end maps to DISTRACTED not THEM`() {
+    fun `opening turn over sticks CLOSED without THEM until window end`() {
+        val afterOpening = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH, difficulty = 4)
+            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        assertThat(TrainingEpisodeEnd.isLessonGradeOpen(afterOpening)).isFalse()
+        val closed = TrainingEpisodeEnd.finalizeIfLessonClosed(afterOpening)
+        assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        val midWindow = afterOpening.copy(trainingEpisode = closed)
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(midWindow)).isFalse()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(midWindow)).isNull()
+        val windowEnd = midWindow.withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 6)
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(windowEnd)).isTrue()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
+    }
+
+    @Test
+    fun `PATH_DRIED at lesson close maps to DISTRACTED not CLOSED`() {
         val dried = scenarioState(drillStatus = TrainingDrillStatus.PATH_DRIED, difficulty = 0)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
-        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(dried)).isTrue()
-        assertThat(TrainingEpisodeEnd.trainingOutcome(dried)).isEqualTo(AiTrainingOutcome.DISTRACTED)
-        assertThat(TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd(dried.trainingEpisode!!).drillStatus)
+        assertThat(TrainingEpisodeEnd.finalizeIfLessonClosed(dried).drillStatus)
             .isEqualTo(TrainingDrillStatus.DISTRACTED)
+        assertThat(TrainingEpisodeEnd.trainingOutcome(dried.copy(trainingEpisode = dried.trainingEpisode!!.copy(drillStatus = TrainingDrillStatus.DISTRACTED))))
+            .isEqualTo(AiTrainingOutcome.DISTRACTED)
     }
 
     @Test
@@ -110,10 +126,10 @@ class TrainingEpisodeEndDistractedTest {
         val episode = before.trainingEpisode!!
         val graded = TrainingScenarioGrading.afterDrillStatusUpdate(pushForward, after, episode)
         assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.ON_PATH)
-        val windowEnd = after.copy(trainingEpisode = graded).withTurnNumber(7)
+        val closedEp = TrainingEpisodeEnd.finalizeIfLessonClosed(after.copy(trainingEpisode = graded))
+        assertThat(closedEp.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        val windowEnd = after.copy(trainingEpisode = closedEp).withTurnNumber(7)
         assertThat(TrainingEpisodeEnd.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
-        assertThat(TrainingEpisodeEnd.finalizeDrillStatusAtPlayEnd(graded).drillStatus)
-            .isEqualTo(TrainingDrillStatus.FAIL)
     }
 
     @Test

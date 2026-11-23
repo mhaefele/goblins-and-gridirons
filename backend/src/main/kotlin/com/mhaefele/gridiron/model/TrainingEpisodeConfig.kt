@@ -166,7 +166,7 @@ data class TrainingEpisodeConfig(
     val openingTurnNumber: Int = 1,
     /**
      * Path-track / curriculum grade. Live states ([TrainingDrillStatus.isInProgress]) keep updating;
-     * finals ([PASS] / [DISTRACTED] / [FAIL]) stick for the rest of the episode.
+     * finals ([PASS] / [DISTRACTED] / [CLOSED]) stick for the rest of the episode.
      * Default [ON_PATH] is overwritten at open for exposure boards ([EXPOSURE]).
      */
     val drillStatus: TrainingDrillStatus = TrainingDrillStatus.ON_PATH,

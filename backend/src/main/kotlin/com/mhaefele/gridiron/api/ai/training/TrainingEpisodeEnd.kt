@@ -12,6 +12,17 @@ object TrainingEpisodeEnd {
         return state.progress.turnNumber >= episode.openingTurnNumber + scenarioCoachTurnWindow(episode.difficulty)
     }
 
+    /**
+     * Lesson grade still open: trainer’s opening coach turn and match live.
+     * When this becomes false, [finalizeIfLessonClosed] must stick a final on [TrainingDrillStatus]
+     * ([CLOSED] / [DISTRACTED] / already [PASS]) — do not leave a lying live status.
+     */
+    fun isLessonGradeOpen(state: MatchState): Boolean {
+        val episode = state.trainingEpisode ?: return false
+        if (state.isGameEnded()) return false
+        return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
+    }
+
     /** Synthetic coach-window end while the match is still live (play cutoff — not grade cutoff). */
     fun trainingEpisodeEnded(state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
@@ -20,53 +31,55 @@ object TrainingEpisodeEnd {
     }
 
     /**
-     * Curriculum grade on the harness (grade clock).
+     * Harness grade clock — reads [TrainingDrillStatus] only.
      *
-     * - [AiTrainingOutcome.US] / [AiTrainingOutcome.DISTRACTED] as soon as those finals stick.
-     * - [AiTrainingOutcome.THEM] when [TrainingDrillStatus.FAIL] sticks.
-     * - Null while [TrainingDrillStatus.isInProgress] and play has not ended.
-     * - At play end, unfinished live states finalize: [TrainingDrillStatus.PATH_DRIED] → DISTRACTED;
-     *   [ON_PATH] / [OFF_PATH] / [EXPOSURE] → THEM.
+     * - [PASS] / [DISTRACTED] → immediate US / DISTRACTED
+     * - [CLOSED] → THEM when play cutoff or match ended; null while experience turns continue
+     * - Live → null (lesson must still be open; callers finalize before leaving the opening turn)
      */
     fun trainingOutcome(state: MatchState): AiTrainingOutcome? {
         val episode = state.trainingEpisode ?: return null
-        outcomeForStatus(episode.drillStatus)?.let { return it }
-        if (!state.isGameEnded() && !trainingEpisodeEnded(state)) return null
         return when (episode.drillStatus) {
-            TrainingDrillStatus.PATH_DRIED -> AiTrainingOutcome.DISTRACTED
-            TrainingDrillStatus.ON_PATH,
-            TrainingDrillStatus.OFF_PATH,
-            TrainingDrillStatus.EXPOSURE,
-                                           -> AiTrainingOutcome.THEM
             TrainingDrillStatus.PASS       -> AiTrainingOutcome.US
             TrainingDrillStatus.DISTRACTED -> AiTrainingOutcome.DISTRACTED
-            TrainingDrillStatus.FAIL       -> AiTrainingOutcome.THEM
+            TrainingDrillStatus.CLOSED     -> if (state.isGameEnded() || trainingEpisodeEnded(state)) {
+                AiTrainingOutcome.THEM
+            } else {
+                null
+            }
+            TrainingDrillStatus.ON_PATH,
+            TrainingDrillStatus.PATH_DRIED,
+            TrainingDrillStatus.OFF_PATH,
+            TrainingDrillStatus.EXPOSURE,
+                                           -> null
         }
     }
 
     /**
-     * Persist play-end finalize into [TrainingEpisodeConfig.drillStatus] when the coach window /
-     * match end hits while still live (so status matches [trainingOutcome]).
+     * When [isLessonGradeOpen] is false and status is still live, stick the lesson-closed final:
+     * [PATH_DRIED] → [DISTRACTED]; other live → [CLOSED]. Idempotent if already final or still open.
      */
-    fun finalizeDrillStatusAtPlayEnd(episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
-        if (episode.drillStatus.isFinal) return episode
-        else {
-            val final = when (episode.drillStatus) {
-                TrainingDrillStatus.PATH_DRIED -> TrainingDrillStatus.DISTRACTED
-                TrainingDrillStatus.ON_PATH,
-                TrainingDrillStatus.OFF_PATH,
-                TrainingDrillStatus.EXPOSURE,
-                     -> TrainingDrillStatus.FAIL
-                else -> return episode
-            }
-            return episode.copy(drillStatus = final)
-        }
+    fun finalizeIfLessonClosed(state: MatchState): TrainingEpisodeConfig {
+        val episode = requireNotNull(state.trainingEpisode) { "finalizeIfLessonClosed requires trainingEpisode" }
+        if (!episode.drillStatus.isInProgress) return episode
+        if (isLessonGradeOpen(state)) return episode
+        return closeIncompleteDrill(episode)
     }
 
-    private fun outcomeForStatus(status: TrainingDrillStatus): AiTrainingOutcome? = when (status) {
-        TrainingDrillStatus.PASS       -> AiTrainingOutcome.US
-        TrainingDrillStatus.DISTRACTED -> AiTrainingOutcome.DISTRACTED
-        TrainingDrillStatus.FAIL       -> AiTrainingOutcome.THEM
-        else                           -> null
+    /** @deprecated Prefer [finalizeIfLessonClosed]; kept for tests that pass episode alone. */
+    fun finalizeDrillStatusAtPlayEnd(episode: TrainingEpisodeConfig): TrainingEpisodeConfig =
+        closeIncompleteDrill(episode)
+
+    private fun closeIncompleteDrill(episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
+        if (episode.drillStatus.isFinal) return episode
+        val final = when (episode.drillStatus) {
+            TrainingDrillStatus.PATH_DRIED -> TrainingDrillStatus.DISTRACTED
+            TrainingDrillStatus.ON_PATH,
+            TrainingDrillStatus.OFF_PATH,
+            TrainingDrillStatus.EXPOSURE,
+                 -> TrainingDrillStatus.CLOSED
+            else -> return episode
+        }
+        return episode.copy(drillStatus = final)
     }
 }

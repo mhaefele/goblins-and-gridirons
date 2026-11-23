@@ -269,9 +269,9 @@ class MatchGame(
      * Applies [TrainingScenarios.applyLessonPathMenuInvariants] and may persist.
      *
      * TODO(training-episode-on-read): GET step / packed step / expert export call this and can
-     * **write** trainingEpisode (freeze opening PASS ids, path-dry DISTRACTED, play-end finalize)
+     * **write** trainingEpisode (freeze opening PASS ids, path-dry DISTRACTED, belt CLOSED)
      * on a read/observe path. Do not add more write-on-GET here — move remaining work onto
-     * [MatchActionRunner.play] / explicit mutate APIs. Budget-doom DISTRACTED already sticks in
+     * [MatchActionRunner.play] / explicit mutate APIs. CLOSED / budget-doom DISTRACTED stick in
      * [com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader] after play.
      */
     fun ensureOpeningPassingIdsFrozen(state: MatchState, legals: List<LegalAction>): MatchState {
