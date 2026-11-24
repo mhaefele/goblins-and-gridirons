@@ -481,6 +481,7 @@ class SegmentEnvConfig:
     reward_config: RewardConfig
     scenario: str | None
     scenario_difficulty: int
+    scenario_train_units: int
     episode_mode: str
     soft_mask_bias: bool
     verbose: bool
@@ -523,6 +524,7 @@ class WorkerPool:
         reward_config: RewardConfig,
         scenario: str | None,
         scenario_difficulty: int,
+        scenario_train_units: int = 1,
         episode_mode: str,
         soft_mask_bias: bool,
         verbose: bool = False,
@@ -535,6 +537,7 @@ class WorkerPool:
             reward_config=reward_config,
             scenario=scenario,
             scenario_difficulty=scenario_difficulty,
+            scenario_train_units=max(1, int(scenario_train_units)),
             episode_mode=episode_mode,
             soft_mask_bias=soft_mask_bias,
             verbose=verbose,
@@ -550,6 +553,7 @@ class WorkerPool:
             reward_config=reward_config,
             scenario=scenario,
             scenario_difficulty=scenario_difficulty,
+            scenario_train_units=config.scenario_train_units,
             episode_mode=episode_mode,
             soft_mask_bias=soft_mask_bias,
             verbose=verbose,
@@ -1138,6 +1142,7 @@ def _train_segment(
     runs_key: str,
     scenario: str | None = None,
     scenario_difficulty: int = 0,
+    scenario_train_units: int = 1,
     kl_early_stop: KlEarlyStopStats | None = None,
 ) -> dict[str, Any]:
     """One ``learn()`` block; swaps vec-env to the requested opponent mode."""
@@ -1164,6 +1169,7 @@ def _train_segment(
         reward_config=reward_config,
         scenario=scenario,
         scenario_difficulty=scenario_difficulty,
+        scenario_train_units=scenario_train_units,
         episode_mode="TRAIN",
         soft_mask_bias=True,
         verbose=bool(args.verbose),
@@ -1496,7 +1502,8 @@ def _train_scenarios_segment(
                 if prior is not None:
                     before = prior
 
-            # 8× = more timesteps (+ 100-game after-eval); soft-mask stays stock.
+            # 8× = more timesteps (+ 100-game after-eval) + louder follow-up mispick slap;
+            # soft-mask / LR stay stock.
             # Proxies: score-margin (+ shaping) only — no curriculum ± / terminals.
             is_proxy = scenario in proxy_sources
             live_lr = float(model.learning_rate)
@@ -1532,6 +1539,7 @@ def _train_scenarios_segment(
                 runs_key=runs_key,
                 scenario=scenario,
                 scenario_difficulty=difficulty,
+                scenario_train_units=units,
                 kl_early_stop=kl_early_stop,
             )
             did_train = True

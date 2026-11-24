@@ -230,26 +230,27 @@ action types by one player, in whatever order the board allows.”
 That is exactly the failure mode of **variance that lies**: placement looked varied, but
 the training signal was a single ritual.
 
-### Current compromise
+### Current mix (finishable chains)
 
-- Soft-mask **and** PASS flag the star’s unused action types on **every** budgeted step
-  (opening + follow-ups), from `SHOW_THEM_PLAYER_ACTIONS` (any order among distinct types).
-- Curriculum placement pins `StarTurnVariant.ADJACENT` (opens Marked). Perfect-dice lesson
-  path is **Sidestep → Run → Mark** (Block off-path: MISS ends activation). Path rows must
-  keep that finish available — Runs that land Marked (Mark not offered) or with no Mark
-  reach are not `passingLegal`. Other variants remain for experiments.
+Placement randomly picks a cast; soft-mask / `passingLegal` light the chain that opens:
 
-Better than a fixed script, still imperfect: the allowed-type set is hard-coded, and each
-variant only makes some action types legal — so the model still sees a narrow menu, not
-“all legal ways to spend your third distinct type.”
+| Cast | Chain | Why |
+|------|-------|-----|
+| **ADJACENT** | **Sidestep → Run → Mark** | Perfect-dice; MA-1 Marked stars cannot Run→Open in one step |
+| **IN_RUN_RANGE** | **Run → Mark → Block** | Block only as the **third** click so a MISS still spends the type |
+
+Follow-ups stay on the chain the learner started (no mid-turn ritual switch).
+
+Still not full “any unused legal type” dynamic narrowing — that stays the target if the mix
+is still too scripted.
 
 ### Target shape
 
 - **Dynamic narrowing:** at each step, flag every legal star move whose action type is not
-  already used this turn; do not maintain a parallel checklist the board did not create.
-- **Or split scenarios:** one drill per intended action triple (or per first action type),
-  with placement that reliably opens the others — instead of one drill × random geometry ×
-  implicit sequence bias.
+  already used this turn **and** still admits a 3-type finish; do not maintain a parallel
+  checklist the board did not create.
+- **Or split scenarios:** one drill per intended action triple — instead of one drill ×
+  random geometry × implicit sequence bias.
 
 See **Why scenarios exist** for the general variance-vs-signal tension.
 
@@ -268,7 +269,7 @@ See **Why scenarios exist** for the general variance-vs-signal tension.
 | Item | Notes |
 |------|-------|
 | Unify scatter order | Board vs claim (see Difficulty) |
-| Show Them How | Fixed Run→Mark→Block script (v1); now any-order distinct types but hard-coded menu — needs dynamic legals or per-sequence scenarios |
+| Show Them How | Two finishable chains (SRM + RMB); still not full dynamic “any unused type” narrowing |
 | Negative-response drills | End zone blocked / unreachable for stated reasons (marks, range, guards) |
 | `succeedsOnAttempt` claim grading | `ChallengeClaimDrillStatusTest` TODO — restore API-level dice test or delete if trivial |
 | Per-variant Show Them How coverage | Five placement variants; integration tests rely on random placement + retries (no production test hooks) |

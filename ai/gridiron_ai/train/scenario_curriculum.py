@@ -22,12 +22,12 @@ fails do not double). Gating drills below the pack max (not waived) get the same
 current-level fail — no claim-unlock door, so stuck openings catch up while the pack is ahead.
 ``SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER``× requires a current-level fail plus either being at
 the pack **min** (bottleneck), still below claim-unlock difficulty while boards are not yet
-d4+, or ``d5_demotes`` ≥ ``SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD`` after every gating board is
-d4+ (demote grinding must not outspend unfinished openings).
+d4+, waived claim with current fails, or ``d5_demotes`` ≥ ``SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD``
+after every gating board is d4+ (demote grinding must not outspend unfinished openings).
 Catch-up / peer-impact / summarize scenario STUCK! share that train-× scale
 (``SCENARIO_CATCHUP_TRAIN_UNITS`` = 2×+); soft d5 (1×) and healthy d5 (0×) are not catch-up.
 After ``GATE_PROGRESS_WAIVE_FAILURES`` imperfect after-evals at the current level,
-a gating **claim** drill stops blocking progress (still trains); board drills never waive.
+a gating **claim** drill stops blocking progress but keeps 8× train; board drills never waive.
 A pass after-eval at the current level (incl. d5) clears **current-level** fails — soft d5
 returns to healthy 0×; waived claims restore gating (historical levels kept).
 Proxy drills (catalog ``difficultyProxy``) train but skip scenario-specific after-eval;
@@ -678,8 +678,9 @@ def scenario_train_multiplier(
     ) > 0
     if has_current_fail:
         multiplier = max(multiplier, SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER)
-    if is_progress_waived(gate_failures, scenario, levels):
-        return multiplier
+    # Waived claims drop out of pack_min / phase gates, but still get bottleneck 8× train —
+    # otherwise the worst stuck claim trains at 2× while a healthier pack-min gets 8×.
+    waived = is_progress_waived(gate_failures, scenario, levels)
     pack_max = gating_pack_max_difficulty(levels, scenario_names, gate_failures)
     pack_min = gating_pack_min_difficulty(levels, scenario_names, gate_failures)
     behind_pack = pack_max is not None and difficulty < pack_max
@@ -695,14 +696,14 @@ def scenario_train_multiplier(
     opening_straggler = (
         not boards_ready and difficulty < CLAIM_UNLOCK_BOARD_DIFFICULTY
     )
-    if behind_pack and not has_current_fail:
+    if behind_pack and not has_current_fail and not waived:
         multiplier = max(multiplier, SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER)
     stats = drill_stats if drill_stats is not None else {}
     high_demotes = (
         drill_stat_count(stats, scenario, "d5_demotes") >= SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD
         and boards_ready
     )
-    if has_current_fail and (at_bottleneck or opening_straggler or high_demotes):
+    if has_current_fail and (at_bottleneck or opening_straggler or high_demotes or waived):
         multiplier = max(multiplier, SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER)
     return multiplier
 

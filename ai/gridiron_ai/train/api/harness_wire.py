@@ -174,15 +174,24 @@ class AiLegalChoiceDict(TypedDict, total=False):
     softMaskLegal: bool
 
 
+class AiOwnChallengeClaimDict(TypedDict):
+    """Kotlin ``AiOwnChallengeClaimDto`` — own claim (challenge + bonus enums by name)."""
+
+    challenge: str
+    bonusPlay: str
+
+
 class AiScoringDeltaDict(TypedDict):
-    """Kotlin ``AiScoringDeltaDto`` — per-submit TD / challenge-card deltas + claim titles."""
+    """Kotlin ``AiScoringDeltaDto`` — per-submit TD / claim / bonus-play diffs (enums by name)."""
 
     touchdownsUs: int
     touchdownsThem: int
-    challengeCardsUs: int
-    challengeCardsThem: int
-    challengeClaimsUs: list[str]
+    challengeClaimsUs: list[AiOwnChallengeClaimDict]
     challengeClaimsThem: list[str]
+    bonusPlaysUs: list[str]
+    bonusPlaysThem: list[str]
+    bonusHandDeltaUs: int
+    bonusHandDeltaThem: int
 
 
 class SubmitTerminalMetaDict(TypedDict):

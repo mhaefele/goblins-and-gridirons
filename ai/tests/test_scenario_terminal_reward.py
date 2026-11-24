@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from gridiron_ai.model.reward import (
     SCENARIO_FOLLOWUP_NON_PASSING_PENALTY,
+    SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK,
     SCENARIO_OPENING_NON_PASSING_PENALTY,
     SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2,
     SCENARIO_PASSING_MOVE_BONUS,
@@ -41,6 +42,7 @@ def _reward(*, before: dict, after: dict, config: RewardConfig | None = None, **
         scenario_opening_non_passing=bool(terminal.get("scenario_opening_non_passing")),
         scenario_followup_non_passing=bool(terminal.get("scenario_followup_non_passing")),
         scenario_difficulty=terminal.get("scenario_difficulty"),  # type: ignore[arg-type]
+        scenario_bottleneck_train=bool(terminal.get("scenario_bottleneck_train")),
         legal_choice=terminal.get("legal_choice"),  # type: ignore[arg-type]
         config=config,
     )
@@ -210,6 +212,20 @@ def test_followup_non_passing_flat_slap() -> None:
     assert (
         _reward(before=before, after=after, scenario_followup_non_passing=True)
         == -SCENARIO_FOLLOWUP_NON_PASSING_PENALTY
+    )
+
+
+def test_followup_non_passing_bottleneck_louder() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert (
+        _reward(
+            before=before,
+            after=after,
+            scenario_followup_non_passing=True,
+            scenario_bottleneck_train=True,
+        )
+        == -SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK
     )
 
 

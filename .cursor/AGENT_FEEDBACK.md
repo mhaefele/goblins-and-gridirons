@@ -119,6 +119,10 @@ Do not add methods that only rename an obvious one-liner. Do not create a new
 file for a three-line coordinator that belongs next to the existing scenario
 dispatcher. Delete when spotted.
 
+### C6b — No cryptic abbrev locals (`srmOpens`, `rmbOpens`, …)
+Read like Kotlin neighbors: `sidestepRunMarkOpeners`, not puzzle initials. If Mike
+has to expand the acronym from chat context, the name failed.
+
 ### C7 — Errors: throw / hard-fail, don’t soft-null the failure
 When a path is an invariant break, throw or `error(...)` — do not return `null`
 and quietly skip unless the API’s honest meaning is absence.
@@ -406,6 +410,18 @@ circular — search ≡ heuristic, no corrections. Trim on domain eligibility on
 (used player, used action type, claimable trio, star id, …), then **compare** to
 the heuristic. (When eligibility *is* the whole heuristic today — Keep Running /
 All Hands — say that in the filter KDoc; still don’t call `isPassingScenarioMove`.)
+
+### A7 — Don’t invent rulebook consequences for curriculum
+Before teaching a path filter off a board feature (trapdoor, Marked, …), check
+[`reference/rulebook-digest.md`](../reference/rulebook-digest.md) / engine behavior.
+Example (2026-11-24): Keep Running “exclude trapdoor Runs — burns activation” was
+wrong — trapdoors do **not** end movement; injury is only New Ball! emerging onto
+an occupied trapdoor. Invented rules → bogus soft-mask / passingLegal.
+
+### A8 — Model does not see CERTAIN / POTENTIAL on flat obs
+Action claim certainty / nested affordance is **not** in the schema-25+ flat pack
+the policy trains on. Don’t diagnose eval misses as “model ignored CERTAIN.” Soft-mask,
+active-challenge slots, and reward are the real channels.
 
 ---
 

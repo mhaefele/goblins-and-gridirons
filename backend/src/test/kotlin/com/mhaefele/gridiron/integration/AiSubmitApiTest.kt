@@ -37,7 +37,7 @@ class AiSubmitApiTest : BaseApiTest() {
         assertThat(result.afterSubmitRewards).isNull()
         assertThat(result.next.harness.rewards.scoreUs).isEqualTo(before.policy.obs.scoreUs)
         assertThat(result.scoring.touchdownsUs).isEqualTo(0)
-        assertThat(result.scoring.challengeCardsUs).isEqualTo(0)
+        assertThat(result.scoring.challengeClaimsUs).isEmpty()
         assertThat(result.next.harness.actingSeat).isEqualTo(TeamSide.HOME)
         assertThat(result.next.policy.obs.actionsRemaining).isEqualTo(before.policy.obs.actionsRemaining - 1)
         assertThat(result.next.harness.legalRows).isNotEmpty()

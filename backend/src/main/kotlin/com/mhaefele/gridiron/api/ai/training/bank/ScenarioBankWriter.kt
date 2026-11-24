@@ -4,6 +4,7 @@ import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,7 +13,7 @@ import java.nio.file.StandardOpenOption
 /**
  * Append-only **JSON Lines** writer — one file per scenario/difficulty.
  * Each line is a full JSON object ([ScenarioBankOpeningRecord]); the file is not one JSON array.
- * [force] after each line so Ctrl-C keeps every finished opening.
+ * [FileChannel.force] after each line so Ctrl-C keeps every finished opening.
  */
 @Component
 class ScenarioBankWriter(
@@ -23,7 +24,7 @@ class ScenarioBankWriter(
         Files.createDirectories(outDir)
         val file = fileFor(outDir, episode.scenario, episode.difficulty)
         val line = jsonMapper.writeValueAsString(record) + "\n"
-        Files.newByteChannel(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND).use { channel ->
+        FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.APPEND).use { channel ->
             channel.write(ByteBuffer.wrap(line.toByteArray(StandardCharsets.UTF_8)))
             channel.force(true)
         }

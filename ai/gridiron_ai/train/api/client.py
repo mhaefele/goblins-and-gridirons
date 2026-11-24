@@ -61,8 +61,10 @@ _REWARDS_KEYS = (
 )
 
 
-_SCORING_COUNT_KEYS = ("touchdownsUs", "touchdownsThem", "challengeCardsUs", "challengeCardsThem")
-_SCORING_CLAIM_LIST_KEYS = ("challengeClaimsUs", "challengeClaimsThem")
+_SCORING_TD_KEYS = ("touchdownsUs", "touchdownsThem")
+_SCORING_DELTA_KEYS = ("bonusHandDeltaUs", "bonusHandDeltaThem")
+_SCORING_OWN_CLAIM_KEYS = ("challenge", "bonusPlay")
+_SCORING_BONUS_PLAY_LIST_KEYS = ("bonusPlaysUs", "bonusPlaysThem")
 
 _HARNESS_META_KEYS = (
     "actingSeat",
@@ -341,29 +343,50 @@ def _is_episode_ended_state(state: PackedStepDict) -> bool:
 
 
 def submit_scoring(result: PackedSubmitDict) -> AiScoringDeltaDict:
-    """Per-submit TD / challenge-card deltas (counts + claim display titles)."""
+    """Per-submit TD deltas + claim/play rows + precomputed bonus-hand deltas."""
     scoring = result["scoring"]
     if not isinstance(scoring, dict):
         raise GridironApiError("Packed submit scoring must be an object")
-    for key in _SCORING_COUNT_KEYS:
+    for key in _SCORING_TD_KEYS:
         _require_key(scoring, key, label="Packed submit scoring")
-    for key in _SCORING_CLAIM_LIST_KEYS:
+    for key in _SCORING_DELTA_KEYS:
         _require_key(scoring, key, label="Packed submit scoring")
-        titles = scoring[key]
-        if not isinstance(titles, list) or any(not isinstance(t, str) for t in titles):
-            raise GridironApiError(f"Packed submit scoring {key} must be a list of strings")
-    cards_us = scoring["challengeCardsUs"]
+    _require_key(scoring, "challengeClaimsUs", label="Packed submit scoring")
+    _require_key(scoring, "challengeClaimsThem", label="Packed submit scoring")
     claims_us = scoring["challengeClaimsUs"]
-    if isinstance(cards_us, int) and isinstance(claims_us, list) and len(claims_us) != cards_us:
-        raise GridironApiError(
-            f"Packed submit scoring challengeClaimsUs length {len(claims_us)} != challengeCardsUs {cards_us}"
-        )
-    cards_them = scoring["challengeCardsThem"]
+    if not isinstance(claims_us, list):
+        raise GridironApiError("Packed submit scoring challengeClaimsUs must be a list")
+    for i, claim in enumerate(claims_us):
+        if not isinstance(claim, dict):
+            raise GridironApiError(f"Packed submit scoring challengeClaimsUs[{i}] must be an object")
+        for key in _SCORING_OWN_CLAIM_KEYS:
+            value = claim.get(key)
+            if not isinstance(value, str) or not value:
+                raise GridironApiError(
+                    f"Packed submit scoring challengeClaimsUs[{i}] missing string {key}"
+                )
     claims_them = scoring["challengeClaimsThem"]
-    if isinstance(cards_them, int) and isinstance(claims_them, list) and len(claims_them) != cards_them:
+    if not isinstance(claims_them, list) or any(not isinstance(t, str) or not t for t in claims_them):
         raise GridironApiError(
-            f"Packed submit scoring challengeClaimsThem length {len(claims_them)} "
-            f"!= challengeCardsThem {cards_them}"
+            "Packed submit scoring challengeClaimsThem must be a list of challenge enum names"
+        )
+    for key in _SCORING_BONUS_PLAY_LIST_KEYS:
+        _require_key(scoring, key, label="Packed submit scoring")
+        plays = scoring[key]
+        if not isinstance(plays, list) or any(not isinstance(t, str) or not t for t in plays):
+            raise GridironApiError(
+                f"Packed submit scoring {key} must be a list of BonusPlay enum names"
+            )
+    delta_us = scoring["bonusHandDeltaUs"]
+    delta_them = scoring["bonusHandDeltaThem"]
+    if not isinstance(delta_us, int) or delta_us != len(claims_us) - len(scoring["bonusPlaysUs"]):
+        raise GridironApiError(
+            "Packed submit scoring bonusHandDeltaUs must equal len(challengeClaimsUs) - len(bonusPlaysUs)"
+        )
+    if not isinstance(delta_them, int) or delta_them != len(claims_them) - len(scoring["bonusPlaysThem"]):
+        raise GridironApiError(
+            "Packed submit scoring bonusHandDeltaThem must equal "
+            "len(challengeClaimsThem) - len(bonusPlaysThem)"
         )
     return scoring
 

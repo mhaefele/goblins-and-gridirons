@@ -98,18 +98,43 @@ def _run_choice(x: int, y: int, *, actor: int = 1) -> dict:
     }
 
 
+def _empty_scoring(**overrides) -> dict:
+    scoring = {
+        "touchdownsUs": 0,
+        "touchdownsThem": 0,
+        "challengeClaimsUs": [],
+        "challengeClaimsThem": [],
+        "bonusPlaysUs": [],
+        "bonusPlaysThem": [],
+        "bonusHandDeltaUs": 0,
+        "bonusHandDeltaThem": 0,
+    }
+    scoring.update(overrides)
+    claims_us = scoring["challengeClaimsUs"]
+    plays_us = scoring["bonusPlaysUs"]
+    claims_them = scoring["challengeClaimsThem"]
+    plays_them = scoring["bonusPlaysThem"]
+    if "bonusHandDeltaUs" not in overrides:
+        scoring["bonusHandDeltaUs"] = len(claims_us) - len(plays_us)
+    if "bonusHandDeltaThem" not in overrides:
+        scoring["bonusHandDeltaThem"] = len(claims_them) - len(plays_them)
+    return scoring
+
+
 def _delta(
     before: dict,
     after: dict,
     choice: dict,
     *,
     shaping,
+    scoring: dict | None = None,
 ) -> float:
     return shaping_reward(
         rewards_before=before,
         rewards_after=after,
         turn_start_score_us=0,
         shaping=shaping,
+        scoring=scoring,
         legal_choice=choice,
         perspective_seat="HOME",
     )
@@ -117,12 +142,27 @@ def _delta(
 
 def test_bonus_hand_delta_shared_on_shaped_profiles() -> None:
     shaping = PROFILE_SHAPING["general"]
-    before = {**_obs(), "bonusHandUs": 1}
-    after_gain = {**_obs(), "bonusHandUs": 2}
-    after_spend = {**_obs(), "bonusHandUs": 0}
+    before = _obs()
+    after = _obs()
     choice = _run_choice(5, 5)
-    assert _delta(before, after_gain, choice, shaping=shaping) == shaping.bonus_hand_delta_bonus
-    assert _delta(before, after_spend, choice, shaping=shaping) == -shaping.bonus_hand_delta_bonus
+    v = shaping.bonus_hand_delta_bonus
+    gain = _empty_scoring(
+        challengeClaimsUs=[{"challenge": "GRAB_IT", "bonusPlay": "Stick Close"}]
+    )
+    spend = _empty_scoring(bonusPlaysUs=["Sprint"])
+    them_gain = _empty_scoring(challengeClaimsThem=["GRAB_IT"])
+    them_spend = _empty_scoring(bonusPlaysThem=["Sprint"])
+    assert _delta(before, after, choice, shaping=shaping, scoring=gain) == v
+    assert _delta(before, after, choice, shaping=shaping, scoring=spend) == -v
+    assert _delta(before, after, choice, shaping=shaping, scoring=them_gain) == -v
+    assert _delta(before, after, choice, shaping=shaping, scoring=them_spend) == v
+    # (us − them) * v; claim+play same submit nets 0 on that side.
+    both = _empty_scoring(
+        challengeClaimsUs=[{"challenge": "GRAB_IT", "bonusPlay": "Stick Close"}],
+        bonusPlaysUs=["Sprint"],
+        challengeClaimsThem=["STRIP_IT"],
+    )
+    assert _delta(before, after, choice, shaping=shaping, scoring=both) == -v
     assert PROFILE_SHAPING["baseline"].bonus_hand_delta_bonus == 0.0
 
 

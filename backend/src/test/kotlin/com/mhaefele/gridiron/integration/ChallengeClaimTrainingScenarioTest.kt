@@ -14,6 +14,7 @@ import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.GRAB_IT
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PLAY_TO_THE_STANDS
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.SEND_THEM_OFF
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PUSH_FORWARD
@@ -146,7 +147,8 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
 
     @Test
     fun `All Hands passingLegal is a fresh player and action type`() {
-        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_ALL_HANDS, difficulty = 1)
+        // d2 → scriptedPrefixLength 0 so the learner still sees the full three-type cast.
+        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_ALL_HANDS, difficulty = 2)
         matchId = response.matchId
         ensurePlayerActionSelect(matchId)
         val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
@@ -158,6 +160,21 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         val types = passing.map { it.action.actionType }.toSet()
         assertThat(players.size).isGreaterThanOrEqualTo(3)
         assertThat(types.size).isGreaterThanOrEqualTo(3)
+    }
+
+    @Test
+    fun `Grab It keep-set never baits Push Forward or Play to the Stands`() {
+        withRandomDiceRetries {
+            repeat(D4_STABILITY_REPEATS) {
+                val response = createClaimMatch(TrainingScenarioEnum.CLAIM_GRAB_IT, difficulty = 4)
+                val state = loadMatch(response.matchId)
+                val tableauBaits = state.cards.activeChallengeClaims().filter { it != GRAB_IT }
+                val deckTop = state.cards.deck.first().challenge
+                assertThat(tableauBaits + deckTop)
+                    .withFailMessage("Grab It d4 baits leaked ball-steal titles: tableau=$tableauBaits deckTop=$deckTop")
+                    .doesNotContain(PUSH_FORWARD, PLAY_TO_THE_STANDS)
+            }
+        }
     }
 
     @Test
@@ -205,6 +222,19 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(loadMatch(matchId).progress.homeChallengeCards).isZero()
         assertThat(second.harness.legalRows.filter { it.passingLegal && it.action is LegalAction.Run })
             .isNotEmpty()
+    }
+
+    @Test
+    fun `Show Them How opening path offers a finishable star chain`() {
+        withRandomDiceRetries {
+            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_STAR_TURN, difficulty = 2)
+            matchId = response.matchId
+            ensurePlayerActionSelect(matchId)
+            val openingPass = api.aiStep(matchId, forSeat = TeamSide.HOME).harness.legalRows.filter { it.passingLegal }
+            assertThat(openingPass.map { it.action })
+                .withFailMessage("Show Them How: need Sidestep→Run→Mark and/or Run→Mark→Block opener")
+                .anyMatch { it is LegalAction.Sidestep || it is LegalAction.Run }
+        }
     }
 
     @Test

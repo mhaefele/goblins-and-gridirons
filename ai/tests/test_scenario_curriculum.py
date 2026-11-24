@@ -958,7 +958,7 @@ def test_train_timesteps_optional_no_double_on_current_fails() -> None:
     install_fixture_catalog()
 
 
-def test_train_timesteps_waived_still_doubles_on_current_fails() -> None:
+def test_train_timesteps_waived_still_gets_bottleneck_eight() -> None:
     catalog = ["TD_RUN", "LOOSE_BALL_RUN", "MARKED_RUN", "CLAIM_GRAB_IT"]
     levels = {
         "TD_RUN": MAX_DIFFICULTY,
@@ -970,7 +970,8 @@ def test_train_timesteps_waived_still_doubles_on_current_fails() -> None:
     for _ in range(GATE_PROGRESS_WAIVE_FAILURES):
         failures = record_gate_failure(failures, "CLAIM_GRAB_IT", 4)
     assert is_progress_waived(failures, "CLAIM_GRAB_IT", levels)
+    # Waived drops pack gates but keeps 8× train so the stuck claim is not under-trained.
     assert (
         train_timesteps_for_scenario("CLAIM_GRAB_IT", levels, catalog, gate_failures=failures)
-        == DEFAULT_SCENARIO_TRAIN_LEARNING * 2
+        == DEFAULT_SCENARIO_TRAIN_LEARNING * SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER
     )

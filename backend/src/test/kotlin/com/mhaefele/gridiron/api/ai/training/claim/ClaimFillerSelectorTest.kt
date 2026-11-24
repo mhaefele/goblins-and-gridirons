@@ -3,6 +3,9 @@ package com.mhaefele.gridiron.api.ai.training.claim
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.GRAB_IT
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PLAY_TO_THE_STANDS
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PUSH_FORWARD
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.SEND_THEM_OFF
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.DROP_THEM
 import com.mhaefele.gridiron.support.defaultMatchConfig
@@ -63,5 +66,16 @@ class ClaimFillerSelectorTest : BaseApiTest() {
 
         val allowed = ClaimFillerSelector.allowedFillerConditions(openingMoves, state, focus)
         assertThat(allowed).doesNotContain(DROP_THEM, SEND_THEM_OFF)
+    }
+
+    @Test
+    fun `NEVER_BAIT blocks Grab It Push Forward and Play to the Stands`() {
+        // Mid-turn ball (Grab It pickup / throw) makes Push Forward + PTTS claimable — they must
+        // never sit as baits or they steal the ClaimChallenge menu from the lesson.
+        assertThat(ClaimFillerSelector.NEVER_BAIT).containsExactlyInAnyOrder(
+            GRAB_IT,
+            PUSH_FORWARD,
+            PLAY_TO_THE_STANDS,
+        )
     }
 }

@@ -39,10 +39,12 @@ def _scoring_view() -> dict:
     return {
         "touchdownsUs": 0,
         "touchdownsThem": 0,
-        "challengeCardsUs": 0,
-        "challengeCardsThem": 0,
         "challengeClaimsUs": [],
         "challengeClaimsThem": [],
+        "bonusPlaysUs": [],
+        "bonusPlaysThem": [],
+        "bonusHandDeltaUs": 0,
+        "bonusHandDeltaThem": 0,
     }
 
 
@@ -171,23 +173,22 @@ def test_assert_packed_submit_requires_after_submit_rewards_fields() -> None:
 
 def test_assert_packed_submit_requires_scoring() -> None:
     result = _minimal_submit()
-    del result["scoring"]["challengeCardsUs"]
-    with pytest.raises(GridironApiError, match="missing challengeCardsUs"):
-        _assert_packed_submit(result)
-
-
-def test_assert_packed_submit_requires_scoring_claim_titles() -> None:
-    result = _minimal_submit()
     del result["scoring"]["challengeClaimsUs"]
     with pytest.raises(GridironApiError, match="missing challengeClaimsUs"):
         _assert_packed_submit(result)
 
 
-def test_assert_packed_submit_rejects_claim_title_count_mismatch() -> None:
+def test_assert_packed_submit_requires_scoring_claim_rows() -> None:
     result = _minimal_submit()
-    result["scoring"]["challengeCardsUs"] = 1
-    result["scoring"]["challengeClaimsUs"] = []
-    with pytest.raises(GridironApiError, match="challengeClaimsUs length"):
+    result["scoring"]["challengeClaimsUs"] = [{"challenge": "GRAB_IT"}]
+    with pytest.raises(GridironApiError, match="missing string bonusPlay"):
+        _assert_packed_submit(result)
+
+
+def test_assert_packed_submit_rejects_them_claims_without_names() -> None:
+    result = _minimal_submit()
+    result["scoring"]["challengeClaimsThem"] = [""]
+    with pytest.raises(GridironApiError, match="challengeClaimsThem must be a list"):
         _assert_packed_submit(result)
 
 

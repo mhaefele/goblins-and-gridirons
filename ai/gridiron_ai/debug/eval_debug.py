@@ -35,6 +35,53 @@ from gridiron_ai.model.reward import (
 # Throw-family kinds: targetCoordinate is the catch destination; ball may bounce elsewhere.
 _THROW_KINDS = frozenset({"throw", "throwTeammate", "quickReleaseThrow"})
 
+# ChallengeClaimCondition enum names the drill is allowed to bank (Clean Sweep = trio).
+# Used only for draw-log ``off_lesson_claims=`` — not a reward / soft-mask signal.
+_SCENARIO_LESSON_CLAIM_TITLES: dict[str, frozenset[str]] = {
+    "CLAIM_GRAB_IT": frozenset({"GRAB_IT"}),
+    "CLAIM_PUSH_FORWARD": frozenset({"PUSH_FORWARD"}),
+    "CLAIM_PLAY_TO_THE_STANDS": frozenset({"PLAY_TO_THE_STANDS"}),
+    "CLAIM_FAN_OUT": frozenset({"FAN_OUT"}),
+    "CLAIM_KEEP_RUNNING": frozenset({"KEEP_RUNNING"}),
+    "CLAIM_ALL_HANDS": frozenset({"ALL_HANDS"}),
+    "CLAIM_STAR_TURN": frozenset({"STAR_TURN"}),
+    "CLAIM_HUDDLE_UP": frozenset({"HUDDLE_UP"}),
+    "CLAIM_CLEAN_SWEEP": frozenset({"GRAB_IT", "DROP_THEM", "HUDDLE_UP"}),
+    "CLAIM_DROP_THEM": frozenset({"DROP_THEM"}),
+    "CLAIM_SEND_THEM_OFF": frozenset({"SEND_THEM_OFF"}),
+    "CLAIM_SEND_THEM_OFF_FOUL": frozenset({"SEND_THEM_OFF"}),
+    "CLAIM_STRIP_IT": frozenset({"STRIP_IT"}),
+    "CLAIM_CONNECT": frozenset({"CONNECT"}),
+    "CLAIM_THREAD_THE_NEEDLE": frozenset({"THREAD_THE_NEEDLE"}),
+    "CLAIM_LOCK_THEM_DOWN": frozenset({"LOCK_THEM_DOWN"}),
+    "CLAIM_HOLD_THE_PIT": frozenset({"HOLD_THE_PIT"}),
+}
+
+
+def _claimed_title(label: str) -> str:
+    """``Push Forward!@slot0(...)`` / ``Grab It!(run...)`` → display title before ``@`` / ``(``."""
+    head = label.split("@", 1)[0]
+    return head.split("(", 1)[0].strip()
+
+
+def _title_key(title: str) -> str:
+    """Compare catalog titles with/without trailing ``!`` (compact logs omit it)."""
+    return title.rstrip("!").strip().casefold()
+
+
+def off_lesson_claim_titles(scenario: str, claimed: list[str]) -> list[str]:
+    """Claimed titles outside the drill keep-set (e.g. Push Forward on a Grab It episode)."""
+    lesson = _SCENARIO_LESSON_CLAIM_TITLES.get(scenario)
+    if lesson is None or not claimed:
+        return []
+    lesson_keys = {_title_key(t) for t in lesson}
+    out: list[str] = []
+    for raw in claimed:
+        title = _claimed_title(raw)
+        if title and _title_key(title) not in lesson_keys:
+            out.append(title)
+    return out
+
 def _scoring_endzone_row_y(*, policy_seat: TeamSide) -> int:
     """Perspective-relative row y (`1..PLAY_HEIGHT`) of the end zone the policy seat scores in."""
     if policy_seat == TeamSide.HOME:
@@ -224,6 +271,9 @@ class ScenarioEvalDebug:
         claimed = summary.get("scenario_satisfied_claims") or []
         if claimed:
             lines.append(f"{indent}claimed=" + " ".join(claimed))
+            off = off_lesson_claim_titles(str(scenario), list(claimed))
+            if off:
+                lines.append(f"{indent}off_lesson_claims=" + " ".join(off))
         return "\n".join(lines) + "\n"
 
     def episode_fields(self) -> dict[str, Any]:
@@ -602,7 +652,7 @@ def _describe_satisfied_claim(
     """Which challenge card this action banked — prefer scoring DTO titles, else menu hints."""
     slot = _challenge_slot(legal_choice)
     slot_bit = f"@slot{slot}" if slot is not None else ""
-    # Honest owner: submit scoring.challengeClaimsUs (hand diff on the server).
+    # Honest owner: submit scoring.challengeClaimsUs[].challenge (enum name on the server).
     if claim_titles:
         if len(claim_titles) == 1:
             return f"{claim_titles[0]}{slot_bit}({action_label})"

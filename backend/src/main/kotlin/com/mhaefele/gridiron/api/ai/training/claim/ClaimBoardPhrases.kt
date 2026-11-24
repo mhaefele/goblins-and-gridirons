@@ -419,17 +419,17 @@ internal object ClaimBoardPhrases {
     }
 
     /**
-     * Show Them How: one focus star and one opposition player. Picks a variant generator
-     * (adjacent, in run range, star prone, foul, throw) — each self-contained, shared helpers below.
+     * Show Them How: one focus star and one opposition player.
+     * Live drill picks ADJACENT / IN_RUN_RANGE only; other enum arms remain for bank expanders.
      */
     fun placeStarTurnCast(setup: TrainingBoardBuilder, trainerSide: TeamSide) =
-        placeStarTurnCast(setup, trainerSide, StarTurnVariant.entries.random())
+        placeStarTurnCast(setup, trainerSide, listOf(StarTurnVariant.ADJACENT, StarTurnVariant.IN_RUN_RANGE).random())
 
     internal fun placeStarTurnCast(setup: TrainingBoardBuilder, trainerSide: TeamSide, variant: StarTurnVariant, starHoldsBall: Boolean = false) {
         placeStarTurn(setup, trainerSide, variant, starHoldsBall)
     }
 
-    /** Opening geometry — one variant picked at random by [placeStarTurnCast]. */
+    /** Opening geometry — live lesson uses [ADJACENT] / [IN_RUN_RANGE]; others for bank / probes. */
     internal enum class StarTurnVariant(
         val opponentStanding: Boolean,
         val starProne: Boolean,

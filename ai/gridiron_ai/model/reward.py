@@ -20,7 +20,8 @@ from the wire (submitter perspective after the move).
   5. **Scenario non-passing slap** — TRAIN only, env-gated when a ``passingLegal`` row
      was available and the chosen row was not: opening (first submit) louder on d0–d2
      ([SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2]); follow-up submits
-     [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY] (−1).
+     [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY] (−1), or
+     [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK] (−2.5) on 8× train segments.
   6. **Failure clawback** — env: when the drill ends non-US, if episode return is still
      ``> 0``, subtract that remainder so failed drills sum to ≤ 0.
   7. **Profile shaping** ([RewardShaping]) — possession / approach / TD amp / defense
@@ -78,6 +79,8 @@ SCENARIO_OPENING_NON_PASSING_PENALTY = 1.0
 SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2 = 2.5
 # Later TRAIN submits: same gate (passing available, non-passing chosen) — flat slap.
 SCENARIO_FOLLOWUP_NON_PASSING_PENALTY = 1.0
+# Bottleneck (8×) train segments: match opening d0–d2 loudness on follow-up mispicks.
+SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK = SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2
 
 
 def scenario_passing_move_bonus(difficulty: int | None) -> float:
@@ -92,6 +95,13 @@ def scenario_opening_non_passing_penalty(difficulty: int | None) -> float:
     if difficulty is not None and difficulty <= 2:
         return SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2
     return SCENARIO_OPENING_NON_PASSING_PENALTY
+
+
+def scenario_followup_non_passing_penalty(*, bottleneck_train: bool = False) -> float:
+    """Follow-up mispick slap; louder on 8× bottleneck train segments."""
+    if bottleneck_train:
+        return SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK
+    return SCENARIO_FOLLOWUP_NON_PASSING_PENALTY
 
 
 def is_skip_legal_choice(legal_choice: LegalActionDict | None) -> bool:
@@ -156,7 +166,7 @@ class RewardShaping:
     # Signed Δ covering radius: max over pitch of min Manhattan dist to any US player
     # (lower = more spread). Symmetric so peel-out then walk-back nets ~0.
     covering_radius_delta_bonus: float = 0.0
-    # Per-card Δ of our bonus hand: +gain / −spend (or trim). Same magnitude both ways.
+    # Per-card from scoring.bonusHandDelta*: +our claims/−plays; reverse for them (same magnitude).
     bonus_hand_delta_bonus: float = 0.0
 
     @property
@@ -196,7 +206,7 @@ _SHARED_BLOCK_BALL_CARRIER = 0.05
 _SHARED_ANY_BLOCK = 0.02
 _SHARED_BALL_CARRIER_ACTION = 0.02
 _SHARED_EMPTY_SCORING_ENDZONE = 0.2
-# Per card gained (+) / spent (−). Score-margin is 1.0 per point — 0.25 ≈ four cards ≈ one point.
+# Per bonusHandDeltaUs (+) / bonusHandDeltaThem (−). Score-margin is 1.0 per point — 0.25 ≈ four cards ≈ one point.
 _SHARED_BONUS_HAND_DELTA = 0.25
 
 PROFILE_SHAPING: dict[RewardProfileName, RewardShaping] = {
@@ -642,10 +652,11 @@ def shaping_reward(
         if prone_delta > 0:
             extra += shaping.opponent_prone_delta_bonus * prone_delta
 
-    if shaping.bonus_hand_delta_bonus > 0.0:
-        hand_delta = int(next_observation["bonusHandUs"]) - int(observation_before_move["bonusHandUs"])
-        if hand_delta != 0:
-            extra += shaping.bonus_hand_delta_bonus * hand_delta
+    if shaping.bonus_hand_delta_bonus > 0.0 and scoring:
+        # (bonusHandDeltaUs - bonusHandDeltaThem) * reward — server nets claims−plays per side.
+        net = int(scoring.get("bonusHandDeltaUs") or 0) - int(scoring.get("bonusHandDeltaThem") or 0)
+        if net != 0:
+            extra += shaping.bonus_hand_delta_bonus * net
 
     return float(extra)
 
@@ -689,6 +700,7 @@ def step_reward(
         scenario_opening_non_passing: bool = False,
         scenario_followup_non_passing: bool = False,
         scenario_difficulty: int | None = None,
+        scenario_bottleneck_train: bool = False,
 ) -> float:
     """Reward for the seat that just moved.
 
@@ -697,7 +709,8 @@ def step_reward(
     ``passing_legal_move`` is True when the submitted harness row had ``passingLegal``.
     Path pay skips ``skip`` kinds and failing coach-window closes (THEM / DISTRACTED).
     ``scenario_opening_non_passing`` / ``scenario_followup_non_passing`` are env-gated
-    (TRAIN, passing available, non-passing chosen) → opening or −1 follow-up slap.
+    (TRAIN, passing available, non-passing chosen) → opening or follow-up slap.
+    ``scenario_bottleneck_train`` (8× segment) loudens the follow-up slap.
     ``scenario_difficulty`` selects d0–d2 vs milder d3+ opening knobs.
     ``config`` owns shaping + curriculum scale + terminal gates ([RewardConfig]);
     proxy drills use [RewardConfig.score_only].
@@ -727,7 +740,7 @@ def step_reward(
     if scenario_opening_non_passing:
         reward -= scenario_opening_non_passing_penalty(scenario_difficulty) * scale
     if scenario_followup_non_passing:
-        reward -= SCENARIO_FOLLOWUP_NON_PASSING_PENALTY * scale
+        reward -= scenario_followup_non_passing_penalty(bottleneck_train=scenario_bottleneck_train) * scale
     # PASS may land mid coach-window; credit here so chaff after the lesson is not the carrier.
     if (
         cfg.include_terminal

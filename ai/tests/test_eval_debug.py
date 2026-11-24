@@ -422,7 +422,7 @@ def test_maybe_record_action_claim_challenge_names_card() -> None:
 
 
 def test_maybe_record_action_prefers_scoring_claim_titles() -> None:
-    """Submit scoring.challengeClaimsUs is the honest owner — beats menu / unknown."""
+    """Submit scoring.challengeClaimsUs[].challenge is the honest owner — beats menu / unknown."""
     debug = ScenarioEvalDebug()
     debug.on_scenario_start(
         turn_number=3,
@@ -435,10 +435,10 @@ def test_maybe_record_action_prefers_scoring_claim_titles() -> None:
         rewards={"turnNumber": 3, "players": [], "ballCoordinate": None},
         legal_choice={"kind": "skip", "playerId": "h1"},
         acquired_card=True,
-        acquired_claim_titles=["Grab It!"],
+        acquired_claim_titles=["GRAB_IT"],
         expected_move=True,
     )
-    assert debug.episode_fields()["scenario_satisfied_claims"] == ["Grab It!(skip*+)"]
+    assert debug.episode_fields()["scenario_satisfied_claims"] == ["GRAB_IT(skip*+)"]
 
 
 def test_format_scenario_draw_log_block() -> None:
@@ -451,7 +451,7 @@ def test_format_scenario_draw_log_block() -> None:
         "scenario_us_positions": "2,3",
         "scenario_available_cards": "Grab It(2pts) slot1=empty slot2=empty",
         "first_turn_actions": ["R(2,3->3,4)+"],
-        "scenario_satisfied_claims": ["Push Forward(R(2,3->3,4)+)"],
+        "scenario_satisfied_claims": ["PUSH_FORWARD(R(2,3->3,4)+)"],
     }
     block = debug.format_scenario_draw_log(
         scenario="CLAIM_PUSH_FORWARD",
@@ -463,4 +463,30 @@ def test_format_scenario_draw_log_block() -> None:
     assert "ball=4,7 us=2,3" in block
     assert "cards=Grab It(2pts)" in block
     assert "turn1=R(2,3->3,4)+" in block
-    assert "claimed=Push Forward(R(2,3->3,4)+)" in block
+    assert "claimed=PUSH_FORWARD(R(2,3->3,4)+)" in block
+    assert "off_lesson_claims=" not in block
+
+
+def test_format_scenario_draw_log_flags_off_lesson_claims() -> None:
+    from gridiron_ai.debug.eval_debug import ScenarioEvalDebug, off_lesson_claim_titles
+
+    claimed = [
+        "PUSH_FORWARD@slot0(claimChallenge(0)*+)",
+        "PLAY_TO_THE_STANDS(run(8,15->9,15)!+)",
+    ]
+    assert off_lesson_claim_titles("CLAIM_GRAB_IT", claimed) == [
+        "PUSH_FORWARD",
+        "PLAY_TO_THE_STANDS",
+    ]
+    block = ScenarioEvalDebug().format_scenario_draw_log(
+        scenario="CLAIM_GRAB_IT",
+        difficulty=4,
+        episode_mode="EVAL",
+        summary={
+            "result_winner_rel": "DRAW",
+            "score_us": 1,
+            "score_them": 0,
+            "scenario_satisfied_claims": claimed,
+        },
+    )
+    assert "off_lesson_claims=PUSH_FORWARD PLAY_TO_THE_STANDS" in block

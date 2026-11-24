@@ -196,20 +196,30 @@ abstract class AbstractChallengeClaimTrainingScenario(
     final override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         // Claim banks in maybeClaimAfterAction only after the budgeted action closes. A 1-square
         // Grab It pickup with leftover MA parks RUN_CONTINUE — path must stay lit on Skip /
-        // ClaimChallenge or walkers stall before the card can bank.
+        // lesson ClaimChallenge or walkers stall before the card can bank.
         if (state.currentTurnState.currentPlayerAction != null) {
-            if (state.currentTurnState.pendingDecision is ClaimChallenge) return action is LegalAction.ClaimChallenge
+            if (state.currentTurnState.pendingDecision is ClaimChallenge) return isLessonClaimChallenge(action, state)
             else return action is LegalAction.Skip && focusStillActive(state)
         } else if (isReplacePending(state)) {
             // Bait discard is on the lesson path (required before the claim line).
             return isBaitReplaceDiscard(action, state)
         } else if (state.currentTurnState.pendingDecision is ClaimChallenge) {
-            return action is LegalAction.ClaimChallenge
+            return isLessonClaimChallenge(action, state)
         } else if (!focusStillActive(state)) {
             return false
         } else {
             return isPassingClaimLessonMove(action, state, trainerSide, isOpeningMove)
         }
+    }
+
+    /**
+     * ClaimChallenge menu can list every eligible active card. Lesson path is only titles that
+     * still count for this drill ([keepConditionsForReplace] / Clean Sweep trio) — banking a
+     * bait (e.g. Push Forward after Grab It pickup) is off-path, not ``passingLegal``.
+     */
+    protected fun isLessonClaimChallenge(action: LegalAction, state: MatchState): Boolean {
+        if (action !is LegalAction.ClaimChallenge) return false
+        else return action.claimCondition in keepConditionsForReplace() && focusStillActive(state)
     }
 
     /**

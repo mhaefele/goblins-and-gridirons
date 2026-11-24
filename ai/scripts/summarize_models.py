@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from gridiron_ai.debug.eval_debug import format_eval_game_line
+from gridiron_ai.debug.scenario_draws import format_imperfect_draws_section
 from gridiron_ai.train.metrics import format_scenario_eval_headline
 from gridiron_ai.train.paths import EVAL_DIR
 from gridiron_ai.model.reward import FULL_GAME_ONNX_OPPONENT_PROFILES, REWARD_PROFILES, SHAPED_PROFILES
@@ -65,6 +66,7 @@ from gridiron_ai.train.scenario_curriculum import (
     train_multiplier_summary_lines,
 )
 from gridiron_ai.train.api.scenarios import (
+    ScenarioCatalog,
     load_cached_catalog,
     require_catalog,
     scenario_phase_order,
@@ -1011,6 +1013,9 @@ def _legend() -> str:
             "(expected= / turn1=) for active drills (same as train sandwich) "
             "whose latest eval_*.json at the current curriculum d failed "
             "(skips just-promoted: pass at previous d)",
+            "  scenario draws         compact board: recent scenario_draws.log EVAL "
+            "tail for imperfect drills @ current d (outcome counts, off_lesson titles, "
+            "sample turn1) — same signal as diagnose; no separate python script",
             f"  train 1×/2×/8×         next-cycle PPO budget multiplier (gating drills; see criteria under drill lists)",
             f"  STUCK! (scenario)     catch-up band only (≥{SCENARIO_CATCHUP_TRAIN_UNITS}×) — same scale as train "
             "multipliers / peer-impact; soft d5 (1×) and healthy d5 (0×) are not stuck",
@@ -1527,7 +1532,38 @@ def _fmt_scenario_drills(target: TrainTarget) -> str:
 
     game_phase = game_phase_unlocked(target.checkpoint_key)
     lines.append(f"  {_curriculum_note(levels, gate_failures, game_phase=game_phase)}")
+    draws = _fmt_imperfect_scenario_draws(target, catalog=catalog, levels=levels, eval_dir=eval_dir)
+    if draws:
+        lines.append("")
+        lines.append(draws)
     return "\n".join(lines)
+
+
+def _fmt_imperfect_scenario_draws(
+    target: TrainTarget,
+    *,
+    catalog: ScenarioCatalog,
+    levels: dict[str, int],
+    eval_dir: Path,
+) -> str | None:
+    """Recent ``scenario_draws.log`` digest for drills failing after-eval at current d."""
+    imperfect: list[tuple[str, str, int]] = []
+    for scenario in summary_scenario_order(catalog):
+        if scenario in catalog.proxy_sources():
+            continue
+        level = get_difficulty(levels, scenario)
+        _path, stats = _latest_scenario_eval(eval_dir, scenario)
+        if stats is None:
+            continue
+        eval_d = _scenario_eval_difficulty(_path, stats)
+        if eval_d is None or eval_d != level:
+            continue
+        episodes_n = int(stats.get("episodes") or 0)
+        wins = int(stats.get("wins") or 0)
+        if episodes_n <= 0 or wins >= eval_pass_min_wins(episodes_n):
+            continue
+        imperfect.append((scenario, catalog.short_name(scenario), level))
+    return format_imperfect_draws_section(imperfect)
 
 
 def _fmt_compact_board(

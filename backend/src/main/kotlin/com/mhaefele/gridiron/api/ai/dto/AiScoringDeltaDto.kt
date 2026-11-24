@@ -1,29 +1,48 @@
 package com.mhaefele.gridiron.api.ai.dto
 
+import com.mhaefele.gridiron.model.catalog.BonusPlay
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+
+/**
+ * One challenge card claimed this submit for the perspective seat (“us”).
+ *
+ * [bonusPlay] is seat-private — only safe on [AiScoringDeltaDto.challengeClaimsUs].
+ * Resolved from the pre-submit tableau slot
+ * ([com.mhaefele.gridiron.game.action.dto.DomainEvent.ChallengeCardClaimed.slotIndex]),
+ * not from the event payload (bonus stays off the shared event stream).
+ */
+data class AiOwnChallengeClaimDto(
+    val challenge: ChallengeClaimCondition,
+    val bonusPlay: BonusPlay,
+)
+
 /**
  * Scoring outcomes of one AI submit, from **forSeat**’s perspective (“us” / “them”).
  *
- * Harness reward / metrics only — not packed into the obs vector. Counts are deltas
- * for this submit (usually 0 or 1), not match career totals (those live on [AiNestedObsDto]).
+ * Harness reward / metrics only — not packed into the obs vector. Lists are **this submit’s
+ * diffs** (usually empty or one row), not full hand / career totals (those live on
+ * [AiNestedObsDto] / [HarnessRewardSnapshotDto]).
  *
- * [challengeClaimsUs] / [challengeClaimsThem] are the **titles** banked into hand this submit
- * ([com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.displayName]); size matches the
- * card-count deltas. Clean Sweep bonus points are not a claim and do not appear here.
+ * [challengeClaimsUs] includes [BonusPlay] (own hand). [challengeClaimsThem] is challenge
+ * only — opponent bonus reverses stay hidden. [bonusPlaysUs] / [bonusPlaysThem] are bonuses
+ * played (public; net of BonusReturned); EOT trim is not a play.
+ * [bonusHandDeltaUs] / [bonusHandDeltaThem] = claims − plays for that side (Python should not
+ * re-derive). Clean Sweep bonus points are not a claim.
  */
 data class AiScoringDeltaDto(
     val touchdownsUs: Int = 0,
     val touchdownsThem: Int = 0,
-    val challengeCardsUs: Int = 0,
-    val challengeCardsThem: Int = 0,
-    val challengeClaimsUs: List<String> = emptyList(),
-    val challengeClaimsThem: List<String> = emptyList(),
+    val challengeClaimsUs: List<AiOwnChallengeClaimDto> = emptyList(),
+    val challengeClaimsThem: List<ChallengeClaimCondition> = emptyList(),
+    val bonusPlaysUs: List<BonusPlay> = emptyList(),
+    val bonusPlaysThem: List<BonusPlay> = emptyList(),
+    val bonusHandDeltaUs: Int = 0,
+    val bonusHandDeltaThem: Int = 0,
 ) {
     init {
         require(touchdownsUs >= 0) { "touchdownsUs cannot be negative" }
         require(touchdownsThem >= 0) { "touchdownsThem cannot be negative" }
-        require(challengeCardsUs >= 0) { "challengeCardsUs cannot be negative" }
-        require(challengeCardsThem >= 0) { "challengeCardsThem cannot be negative" }
-        require(challengeClaimsUs.size == challengeCardsUs) { "challengeClaimsUs size ${challengeClaimsUs.size} != challengeCardsUs $challengeCardsUs" }
-        require(challengeClaimsThem.size == challengeCardsThem) { "challengeClaimsThem size ${challengeClaimsThem.size} != challengeCardsThem $challengeCardsThem" }
+        require(bonusHandDeltaUs == challengeClaimsUs.size - bonusPlaysUs.size) { "bonusHandDeltaUs $bonusHandDeltaUs != claims ${challengeClaimsUs.size} - plays ${bonusPlaysUs.size}" }
+        require(bonusHandDeltaThem == challengeClaimsThem.size - bonusPlaysThem.size) { "bonusHandDeltaThem $bonusHandDeltaThem != claims ${challengeClaimsThem.size} - plays ${bonusPlaysThem.size}" }
     }
 }

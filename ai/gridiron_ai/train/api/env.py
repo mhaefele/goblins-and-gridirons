@@ -121,6 +121,7 @@ class GridironEnv(gym.Env):
         reward_config: RewardConfig | None = None,
         scenario: ScenarioName | None = None,
         scenario_difficulty: int = 0,
+        scenario_train_units: int = 1,
         episode_mode: EpisodeMode = EpisodeMode.EVAL,
         soft_mask_bias: bool = False,
         verbose: bool = False,
@@ -152,6 +153,7 @@ class GridironEnv(gym.Env):
         self.reward_config = reward_config or RewardConfig()
         self.scenario = scenario
         self.scenario_difficulty = scenario_difficulty
+        self.scenario_train_units = max(1, int(scenario_train_units))
         self.episode_mode = episode_mode
         # Pack 0/1 preferred-row flags into obs when True. Strength is policy-side only.
         self.soft_mask_bias = soft_mask_bias
@@ -186,6 +188,7 @@ class GridironEnv(gym.Env):
         reward_config: RewardConfig,
         scenario: ScenarioName | None,
         scenario_difficulty: int,
+        scenario_train_units: int = 1,
         episode_mode: EpisodeMode,
         soft_mask_bias: bool,
         verbose: bool = False,
@@ -211,6 +214,7 @@ class GridironEnv(gym.Env):
         self.reward_config = reward_config
         self.scenario = scenario
         self.scenario_difficulty = scenario_difficulty
+        self.scenario_train_units = max(1, int(scenario_train_units))
         self.episode_mode = episode_mode
         self.soft_mask_bias = soft_mask_bias
         self.verbose = verbose
@@ -575,6 +579,7 @@ class GridironEnv(gym.Env):
             scenario_opening_non_passing=scenario_opening_non_passing,
             scenario_followup_non_passing=scenario_followup_non_passing,
             scenario_difficulty=self.scenario_difficulty if self.scenario is not None else None,
+            scenario_bottleneck_train=self.scenario is not None and self.scenario_train_units >= 8,
         )
         if self.scenario is not None:
             self._scenario_episode_return += float(reward)
@@ -611,8 +616,13 @@ class GridironEnv(gym.Env):
                 }
             )
         if self._scenario_eval_debug is not None:
-            claim_titles = list(scoring.get("challengeClaimsUs") or [])
-            acquired_card = len(claim_titles) > 0 or int(scoring["challengeCardsUs"]) > 0
+            claims_us = list(scoring.get("challengeClaimsUs") or [])
+            claim_names = [
+                str(claim["challenge"])
+                for claim in claims_us
+                if isinstance(claim, dict) and claim.get("challenge")
+            ]
+            acquired_card = len(claims_us) > 0
             self._scenario_eval_debug.maybe_record_action(
                 turn_number=int(observation_before_move["turnNumber"]),
                 rewards=observation_before_move,
@@ -620,7 +630,7 @@ class GridironEnv(gym.Env):
                 scored_touchdown=scored_td,
                 expected_move=passing_legal_move,
                 acquired_card=acquired_card,
-                acquired_claim_titles=claim_titles or None,
+                acquired_claim_titles=claim_names or None,
                 step_reward=reward,
                 rewards_after=after_obs,
                 policy_obs=policy_obs,
