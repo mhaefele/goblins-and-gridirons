@@ -133,12 +133,13 @@ class ScenarioBankExpander(
             // Clean Sweep: each budgeted click banks a remaining trio title (replace/claim/skip stay).
             // Kind soup (Throw/Foul/every Run) is dead for PASS on this cast — do not DFS it.
             if (scenario == TrainingScenarioEnum.CLAIM_CLEAN_SWEEP) {
-                val remainingTrio = state.cards.activeChallengeClaims()
+                // Claimable now: active ∩ TRIO. Unheld-but-off-tableau titles have no legal to expand.
+                val claimableTrio = state.cards.activeChallengeClaims()
                     .filter { it in ClaimCleanSweepTrainingScenario.TRIO }
                     .toSet()
                 return legals.filter { legal ->
                     legal is LegalAction.ClaimChallenge || legal is LegalAction.ReplaceChallenge || legal is LegalAction.Skip ||
-                        legal.potentialChallengeClaims.any { it.claimCondition in remainingTrio }
+                        legal.potentialChallengeClaims.any { it.claimCondition in claimableTrio }
                 }
             }
             val allowedActionKinds: List<KClass<out LegalAction>>? = when (scenario) {

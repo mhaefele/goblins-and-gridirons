@@ -1,0 +1,23 @@
+---
+description: Prefer a readable entry outline; stop and split when the solution gets hard to follow
+alwaysApply: true
+---
+
+# Simple first
+
+If the honest solution is getting hard to read, **stop piling code**. Back up.
+
+## Entry method test
+
+Public / orchestrating methods should read as a **short outline** (~10 lines): seed → eval → check → record. Helpers and types do the work. If you cannot skim the entry and say what happens, the design is not ready.
+
+## When complexity climbs
+
+1. **Write the outline first** (even as comments / stub calls) — cache, accumulator, recurse — before special cases.
+2. **One algorithm path** until it works; scenario-specific escapes only after a measured blow-up.
+3. **Split by job** into named types (`ExpandCache`, `MoveAccumulator`, `eval`) — not a second parallel pipeline (classify + side DFS + aggregate).
+4. If it still will not fit in a clear entry: **ask** whether to change the goal or divide the concept further — do not keep adding scaffolding.
+
+## Smell
+
+Many locals / maps updated mid-search, dual strategies in one method, or a “pipeline” of stages that restate the same walk → rewrite to the simple recursive shape, or stop and discuss.

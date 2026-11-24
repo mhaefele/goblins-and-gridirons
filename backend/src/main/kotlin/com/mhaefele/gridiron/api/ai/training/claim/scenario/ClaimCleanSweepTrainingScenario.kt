@@ -83,27 +83,31 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
     }
 
     override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
-        claimsAnyActiveTrioCard(action, state)
+        aimedUnheldTrioTitles(action, state).isNotEmpty()
 
-    /** Still need one budgeted action per remaining trio title. */
+    /** One budgeted action per trio title not yet in the trainer's hand. */
     override fun budgetedActionsStillNeededForPass(state: MatchState): Int =
-        activeTrioConditions(state).size
+        unheldTrio(state).size
 
-    override fun focusStillActive(state: MatchState): Boolean = activeTrioConditions(state).isNotEmpty()
+    override fun focusStillActive(state: MatchState): Boolean = unheldTrio(state).isNotEmpty()
 
     override fun expectedOpeningTurnPoints(state: MatchState): Int = TRIO.sumOf { it.points }
 
     /**
      * PASS when every trio title is banked, or on the **completing** lesson click when dice
-     * fail to bank the last remaining title(s) ([succeedsOnAttempt]-shaped).
+     * fail to bank the last unheld title(s) ([succeedsOnAttempt]-shaped).
+     *
+     * Remaining work is **unheld** trio titles — not “still on the active tableau.” Replacing
+     * a keep away does not shrink the lesson: that title stays unheld until banked (or the seat
+     * goes Dead/CLOSED if it never returns).
      */
     override fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean {
         if (TRIO.all { trainerHolds(after, it) }) return true
         else {
-            val remaining = activeTrioConditions(before)
-            val aimed = aimedActiveTrioTitles(action, before)
-            // Completing attempt: this click covers every trio title still active before submit.
-            return remaining.isNotEmpty() && remaining.all { it in aimed }
+            val needed = unheldTrio(before)
+            val aimed = aimedUnheldTrioTitles(action, before)
+            // Completing attempt: this click covers every still-unheld trio title.
+            return needed.isNotEmpty() && needed.all { it in aimed }
         }
     }
 
@@ -113,23 +117,23 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
     override fun isLessonPathDistracted(before: MatchState, after: MatchState, action: LegalAction, pathPassing: Boolean): Boolean {
         if (!pathPassing) return false
         else {
-            val remaining = activeTrioConditions(before)
-            val aimed = aimedActiveTrioTitles(action, before)
-            if (aimed.isEmpty() || remaining.all { it in aimed }) return false
+            val needed = unheldTrio(before)
+            val aimed = aimedUnheldTrioTitles(action, before)
+            if (aimed.isEmpty() || needed.all { it in aimed }) return false
             else return aimed.none { trainerHolds(after, it) }
         }
     }
 
-    private fun claimsAnyActiveTrioCard(action: LegalAction, state: MatchState): Boolean =
-        aimedActiveTrioTitles(action, state).isNotEmpty()
-
-    /** Trio titles this lesson click aims at while they are still active. */
-    private fun aimedActiveTrioTitles(action: LegalAction, state: MatchState): Set<ChallengeClaimCondition> {
-        val remaining = activeTrioConditions(state)
+    /**
+     * Trio titles this click aims at that are still unheld **and** currently claimable (active).
+     * Unheld-but-off-tableau titles cannot be aimed — path does not light them.
+     */
+    private fun aimedUnheldTrioTitles(action: LegalAction, state: MatchState): Set<ChallengeClaimCondition> {
+        val neededOnBoard = unheldTrio(state).intersect(state.cards.activeChallengeClaims().toSet())
         val claimable = action.potentialChallengeClaims.map { it.claimCondition }.toSet()
-        // Any remaining trio title, any order — clusters stay ≥4 apart so a SHOVE cannot steal
+        // Any unheld active trio title, any order — clusters stay ≥4 apart so a SHOVE cannot steal
         // another cast's last action (see buildClaimBoard).
-        return remaining.filter { condition ->
+        return neededOnBoard.filter { condition ->
             condition in claimable && when (condition) {
                 GRAB_IT   -> action is LegalAction.Run && action.ballEncounter == BallEncounter.PICK_UP
                 HUDDLE_UP -> action is LegalAction.Run || action is LegalAction.Mark || action is LegalAction.Sidestep
@@ -139,8 +143,9 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
         }.toSet()
     }
 
-    private fun activeTrioConditions(state: MatchState): Set<ChallengeClaimCondition> =
-        state.cards.activeChallengeClaims().filter { it in TRIO }.toSet()
+    /** Trio titles the trainer has not banked yet (hand) — the real Clean Sweep remainder. */
+    private fun unheldTrio(state: MatchState): Set<ChallengeClaimCondition> =
+        TRIO.filter { !trainerHolds(state, it) }.toSet()
 
     companion object {
         val TRIO = listOf(GRAB_IT, DROP_THEM, HUDDLE_UP)
