@@ -15,7 +15,7 @@ import kotlin.system.exitProcess
 /**
  * Headless dump: `--export-scenario-bank` (or `gridiron.scenario-bank.enabled=true`).
  *
- * Flags: `--openings`, `--out`, `--scenario` (repeatable / comma list), `--difficulty` (`0` or `0-5`).
+ * Flags: `--openings` (`0` = forever), `--out`, `--scenario`, `--difficulty` (`0` or `0-5`).
  * Bean is off unless the property is true so `mvn test` never [exitProcess].
  */
 @Component

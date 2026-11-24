@@ -99,7 +99,7 @@ data class ScenarioBankOpeningStats(
 
 /** CLI / exporter request. */
 data class ScenarioBankRequest(
-    /** How many openings to append per (scenario, difficulty). */
+    /** Openings to append per (scenario, difficulty). `0` = forever (round-robin until Ctrl-C). */
     val openingsPerSlot: Int,
     /** Directory for `{SCENARIO}_d{N}.jsonl` (JSON Lines — one object per line). */
     val outDir: Path,

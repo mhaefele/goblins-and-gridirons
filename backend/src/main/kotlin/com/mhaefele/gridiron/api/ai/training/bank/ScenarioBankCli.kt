@@ -9,7 +9,8 @@ object ScenarioBankCli {
     const val ENABLED_ARG = "--gridiron.scenario-bank.enabled=true"
     val DEFAULT_OUT_DIR: Path = Path.of("../ai/output/scenario-bank")
     const val DEFAULT_DIFFICULTY_SPEC = "0-5"
-    const val DEFAULT_OPENINGS = 1
+    /** 0 = run forever (Ctrl-C); each finished opening is appended + fsynced. */
+    const val DEFAULT_OPENINGS = 0
 
     enum class Option(val key: String) {
         OPENINGS("openings"),
