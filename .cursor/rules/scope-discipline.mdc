@@ -11,6 +11,23 @@ When the user asks for something that sounds small, **stop and assess before imp
 
 If the message is exploratory ("can we…", "what if…", "is there…", "real question") — **answer first**. Do not implement unless they clearly approve after hearing the cost.
 
+## Standing instructions mean all of them
+
+“Everywhere” / “all the places” / “for all of them” → do the **full** set in that pass
+(including similar test sites). Skipping most of a requested sweep is a trust break.
+
+## One correction = the whole family in this diff
+
+Mike naming one bad site is a **pattern call**, not a single-line ticket. Fix that
+site, then hunt the rest of **this change** for twins (same smell, layout, name grain,
+helper placement, …) and clear them in the same turn. Leaving nine copies because he
+only quoted one is the failure.
+
+## Don’t invent requirements
+
+If the functionality POV doesn’t need a constraint, don’t add it to make the
+implementation “clever.” Invented requirements that bloat code get called out hard.
+
 ## Push back when the ask would likely touch
 
 - **Many types or variants** — e.g. adding a field to every member of a sealed hierarchy

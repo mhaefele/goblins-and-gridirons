@@ -1,6 +1,11 @@
 ---
 description: Complete domain status facts; do not paper over with parallel gates
-alwaysApply: true
+globs:
+  - backend/**/api/ai/training/**
+  - backend/**/training/**
+  - backend/src/main/kotlin/com/mhaefele/gridiron/game/**/*.kt
+  - ai/**
+alwaysApply: false
 ---
 
 # Complete the domain status
@@ -10,22 +15,16 @@ When something becomes true in the world (“lesson can no longer PASS”, “pa
 
 ## Do
 
-- One sticky owner (e.g. `TrainingDrillStatus`) that later code can trust via `isFinal` /
-  `isInProgress`
-- Finalize on the write path that already mutates (`play` / submit), not by regenerating a
-  menu or hoping a later GET notices
-- If a state is missing for an honest meaning, **add the enum arm** (e.g. `CLOSED` = cannot
-  PASS, experience may continue; harness THEM only at play cutoff)
+- One sticky owner (e.g. `TrainingDrillStatus`) that later code trusts via `isFinal` / `isInProgress`
+- Finalize on the write path that already mutates (`play` / submit), not via menu regen or a later GET
+- Missing honest meaning → **add the enum arm** (e.g. `CLOSED` = cannot PASS, experience may continue)
 
 ## Do not
 
-- Leave a lying live status and paper over with a second gate (`isTrainerOpeningTurn` &&
-  still `ON_PATH`, bank `activeCoach != trainer` prune that re-derives “done”, …)
-- Stack belt helpers (`finalizeIf…` + outcome fallback that maps live→THEM + GET persist)
-  instead of making the status complete
+- Leave a lying live status and paper over with a second gate
+- Stack belt helpers (`finalizeIf…` + outcome fallback + GET persist) instead of completing status
 - Answer “how do we know?” with a check that duplicates what status should already say
 
 ## Smell
 
-`if (!status.isFinal && someBoardFactThatMeansDone)` without updating status in the same
-change — stop; stick the final (or add the missing state) first.
+`if (!status.isFinal && someBoardFactThatMeansDone)` without updating status in the same change — stop; stick the final (or add the missing state) first.

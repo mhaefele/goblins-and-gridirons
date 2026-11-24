@@ -1,6 +1,7 @@
 # Schema 27 overnight tracker
 
-**Ledger (26 vs 27, struggles, drill blurbs):** [`SCHEMA_RUNS.md`](SCHEMA_RUNS.md)
+> **Archived** tick log (run stopped 2026-11-20). Living ledger:
+> [`ai/evals/SCHEMA_RUNS.md`](../../ai/evals/SCHEMA_RUNS.md).
 
 **Primary metric:** soft-mask-off eval `opening_expected_p_best_mean` mean on CLAIM_*/DENY_*/CHALLENGE_* (`claim_Ep`).
 

@@ -61,7 +61,8 @@ frontend/e2e/screenshots/
 ### GW-owned reference material (local only — never publish) ###
 reference/binaries/
 reference/html/
-reference/challenge-cards.md
-reference/drill-cards.md
-reference/random-events-cards.md
 reference/SOURCES.md
+# Pre-catalog card transcripts (superseded by generated reference/cards.md)
+archive/reference/challenge-cards.md
+archive/reference/drill-cards.md
+archive/reference/random-events-cards.md

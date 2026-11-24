@@ -16,6 +16,8 @@ Full guide: [backend/TESTING.md](../../TESTING.md). Harness notes: [ARCHITECTURE
 4. **Never hand-wire Spring beans** in tests (`Foo(Bar(), Baz())` for `@Component` types).
 5. **Spring boots once** — one `@SpringBootTest` on [BaseApiTest](../../src/test/kotlin/com/mhaefele/gridiron/integration/support/BaseApiTest.kt); no `@MockBean` / `@DirtiesContext` per test; queue dice on the match via [MatchTestDice](../../src/test/kotlin/com/mhaefele/gridiron/integration/support/MatchTestDice.kt).
 6. **No mock-heavy suites** — assert HTTP/persisted outcomes, not `verify(mock)`.
+7. **Ids from the fixture you built** — keep a reference to the ball/player/card; do not assert magic `"ball0"` / generated literals.
+8. **Do not change prod to support a weak test** — delete the branch or fix the test. Ask: is there a real legal game state where this happens?
 
 ### Start here for fixtures
 

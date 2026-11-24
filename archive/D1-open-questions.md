@@ -1,4 +1,7 @@
-# D1 open questions (review later)
+# D1 open questions (archived)
+
+> **Archived.** Living parked remnants: Devoted coach choice + opponent hand-count UI →
+> root [`BACKLOG.md` parking lot](../BACKLOG.md#parking-lot-unlikely-soon).
 
 Captured while implementing Phase D1. No blocking decisions requested at implementation time — choices below are what landed (or was deferred) and why.
 

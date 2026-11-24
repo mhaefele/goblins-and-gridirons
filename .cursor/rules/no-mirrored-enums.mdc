@@ -1,6 +1,9 @@
 ---
 description: Do not hard-code backend enum/catalog names in Python or frontend without asking
-alwaysApply: true
+globs:
+  - ai/**
+  - frontend/**
+alwaysApply: false
 ---
 
 # No mirrored enum catalogs

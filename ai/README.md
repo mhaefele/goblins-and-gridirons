@@ -100,7 +100,7 @@ Cycle / PPO / curriculum defaults: [TRAINING_ROADMAP.md](TRAINING_ROADMAP.md#cur
 ```
 
 Logs per profile under `output/runs/{profile}/`. Metric keys: see `metrics.py` / `tb_callback.py`.  
-Stuck scenario learning / `--verbose` evidence: [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
+Stuck scenario learning / `--verbose` evidence (historical): [`archive/PPO_LEARNING_DEBUG-loose-ball-run.md`](../archive/PPO_LEARNING_DEBUG-loose-ball-run.md).
 
 ## Checkpoints
 

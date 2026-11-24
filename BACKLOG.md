@@ -1,6 +1,6 @@
 # Goblins & Gridirons Engine — Implementation Backlog
 
-Open work only. Completed phases, polish, and closed items live in [archive/BACKLOG-done.md](archive/BACKLOG-done.md) (Phases 0–15, UX/GFX, RF.1–RF.6, BG.1, PA.* / PA.C / PA.F / D2, PM.0–PM.6, D1.A–H / D1.C-fix, D3, AI1 incl. AI1.6, FF.*, Task 7.12, TD.1–8 / TD.10, 2026-08 pending-queue / bonus / shake-loose). [FF.8](archive/BACKLOG-done.md#ff8--pitch--join-chrome-punch-up-wont-do) / [F.5](archive/BACKLOG-done.md#f5--openmarked-on-piece-snapshot-and-events-wont-do) / [F.8](archive/BACKLOG-done.md#f8--gui-openmarked-rings-wont-do) / [TD.9](archive/BACKLOG-done.md#td9--event-driven-turn-and-progress-updates-wont-do) won't do.
+Open work only. Completed phases, polish, and closed items live in [archive/BACKLOG-done.md](archive/BACKLOG-done.md) (Phases 0–15, UX/GFX, RF.1–RF.6, BG.1, PA.* / PA.C / PA.F / D2, PM.0–PM.6, D1.A–H / D1.C-fix, D3, AI1 incl. AI1.6, FF.*, Task 7.12, TD.1–8 / TD.10, SP.1–SP.6 single-pending FSM, 2026-08 pending-queue / bonus / shake-loose). [FF.8](archive/BACKLOG-done.md#ff8--pitch--join-chrome-punch-up-wont-do) / [F.5](archive/BACKLOG-done.md#f5--openmarked-on-piece-snapshot-and-events-wont-do) / [F.8](archive/BACKLOG-done.md#f8--gui-openmarked-rings-wont-do) / [TD.9](archive/BACKLOG-done.md#td9--event-driven-turn-and-progress-updates-wont-do) won't do. D1 decision log: [archive/D1-open-questions.md](archive/D1-open-questions.md).
 
 **Architecture:** [System](ARCHITECTURE.md) · [Backend](backend/ARCHITECTURE.md) · [Frontend](frontend/ARCHITECTURE.md)
 
@@ -13,12 +13,12 @@ Open work only. Completed phases, polish, and closed items live in [archive/BACK
 ## How to use this backlog
 
 - Check off tasks as completed: `- [x]` — then move them to [archive/BACKLOG-done.md](archive/BACKLOG-done.md).
-- **Status:** Open work below: [Quick TODO](#quick-todo), [SP — single nullable pending](#sp--single-nullable-pending-decision-fsm), remnant [Task 7.0](#task-70--test-fixture-builders) / [7.13](#task-713--better-api--domain-test-style), [Future items](#future-items-base-game-later) (F.6 / F.9), [parking lot](#parking-lot-unlikely-soon), deferred [D4](#deferred--phase-d4-optional-rules) / [AI2](#deferred--phase-ai2-trainable-model) ([`ai/BACKLOG.md`](ai/BACKLOG.md)).
+- **Status:** Open work below: [Quick TODO](#quick-todo), remnant [Task 7.0](#task-70--test-fixture-builders) / [7.13](#task-713--better-api--domain-test-style), [Future items](#future-items-base-game-later) (F.6 / F.9), [parking lot](#parking-lot-unlikely-soon), deferred [D4](#deferred--phase-d4-optional-rules) / [AI2](#deferred--phase-ai2-trainable-model) ([`ai/BACKLOG.md`](ai/BACKLOG.md)).
 - **Frontend** consumes the done backend contract; never re-implements rules. See [frontend architecture](frontend/ARCHITECTURE.md).
 - Tasks marked **DEFERRED** are out of scope for the base playable game.
 - **Future items** are still base-game rules/UX, but blocked on wire or product decisions we do not have yet.
 - **Rules source of truth for fidelity:** [`reference/rulebook-digest.md`](reference/rulebook-digest.md). Card text still wins when encoded. Card and team text lives in the Kotlin catalogs ([`reference/cards.md`](reference/cards.md) mirrors them).
-- **When the user asks what's next:** prefer the [Quick TODO](#quick-todo), [SP](#sp--single-nullable-pending-decision-fsm), a [Future item](#future-items-base-game-later), [Task 7.13](#task-713--better-api--domain-test-style), or [D4](#deferred--phase-d4-optional-rules) / [AI2](#deferred--phase-ai2-trainable-model) ([`ai/BACKLOG.md`](ai/BACKLOG.md)) — not re-litigate archived phases.
+- **When the user asks what's next:** prefer the [Quick TODO](#quick-todo), a [Future item](#future-items-base-game-later), [Task 7.13](#task-713--better-api--domain-test-style), or [D4](#deferred--phase-d4-optional-rules) / [AI2](#deferred--phase-ai2-trainable-model) ([`ai/BACKLOG.md`](ai/BACKLOG.md)) — not re-litigate archived phases.
 
 ### Task template
 
@@ -35,69 +35,14 @@ Open work only. Completed phases, polish, and closed items live in [archive/BACK
 ## Quick TODO
 
 Scratch list — not phased work. Prefer these when picking up engine cleanup.
+Checked Quick TODO rows and SP.1–SP.6 (single nullable pending) shipped — see [archive/BACKLOG-done.md](archive/BACKLOG-done.md#sp--single-nullable-pending-decision-fsm-2026-11). MatchBuilder step-inference remnant stays under [7.13](#task-713--better-api--domain-test-style).
 
-- [x] **Card spends follow `requiredBonusCard`.** Geometry twins (Sprint/Weave/…) and [BonusCardChoice](backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) (Play* / Do-Over) both expose it; Play* ids stay ActionType-only. AI pack: per-play `AiLegalKind`s unchanged; bonus column = full `BonusPlay` hand codes for any `requiredBonusCard` (folded into schema 23 — unused before regen).
-- [x] **CoachControl seat semantics** — `HUMAN` / `HARNESS` / `COMPUTER`; only `COMPUTER` spawns an in-process opponent. See [AI2.15](ai/BACKLOG.md#ai215--coachcontrol-seat-semantics).
 - [ ] **LegalAction Jackson `kind` from the object (`EXISTING_PROPERTY` / `@JsonTypeId`).** Today [`LegalAction`](backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) uses `@JsonTypeInfo(As.PROPERTY)` + `@JsonSubTypes` names — Jackson invents `"kind"` from annotations; the Kotlin type only exposes `actionType` (which collapses some wire kinds). Prefer each variant owning its kind (e.g. `val kind` / getter) with `As.EXISTING_PROPERTY` or `@JsonTypeId` so the object is the source of truth and stays aligned with [`AiLegalKind`](backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiLegalKind.kt) wire names. Keep GUI JSON compatible.
-- [x] **Throw check needed on the legal action (GUI + AI + model).** [`ThrowTarget.throwCheckNeeded`](backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) (`0` / `2..6`, same codes as cell `throwStat`). Pack / Lookahead derive P(success) via `throwSuccessChanceFromNeeded` (schema 24 percent column); Python only `/100`. See [AI2.31](ai/BACKLOG.md#ai231--legal-action-success-chance-in-packed-rows).
-- [x] **Block dice count on the legal action.** [`LegalAction.Block.blockDiceCount`](backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) (`1..3` = stat + assist / Gang Up). Packed on legal rows (schema 24 fold); Python `/3`. Face / knockdown odds still open if wanted later. See [AI2.31](ai/BACKLOG.md#ai231--legal-action-success-chance-in-packed-rows).
-- [x] **AI pack absent = `SENTINEL` (`-1`).** Null/unused axes (pitch dest/source, challenge slot, actor, bonus, faces, throw %, block dice, empty-cell enums/ints, hand empty, held-check pads) pack `-1`; present enums = raw ordinal (no `+1`). Schema 24 fold. See [AI2.32](ai/BACKLOG.md#ai232--reinvestigate-kotlinpython-legal-row-pack).
 - [ ] **Split `AiObsLayout` board vs legal-row.** One file owns board/obs scalars *and* legal-row factor widths/indexes. Prefer two files (board/obs layout + legal-row pack layout) with shared pitch/roster constants in a small common place; mirror in `ai/gridiron_ai/constants.py` if needed. See [AI2.32](ai/BACKLOG.md#ai232--reinvestigate-kotlinpython-legal-row-pack).
 - [ ] **Foul outcome odds on the legal action.** One Block die → Foul result map (Got Them / Spotted / Slipped / Take That). Encode face or grouped-result probabilities on `Foul` legal actions for GUI + AI + model; no client-side face-table reimplementation once present.
 - [ ] **Submit-by-id: targeted legal-move resolve (no full regen).** When applying a `LegalActionId` (GUI or AI harness reusing `POST .../legal-actions/submit`), avoid regenerating the entire legal set just to find the match. Use id tokens / action kind + coordinates (and current world/pending) to generate or validate **only the candidate** (or a narrow filter). Same fidelity as today’s “must be in the legal set”; cheaper when the client already holds the key from the last legal listing. Relevant to AI trainer flat-factor / id sidecar — see [`ai/BACKLOG.md`](ai/BACKLOG.md) (legal moves / submit).
 - [ ] **Review `ChallengeClaimDrillStatusTest` — suspicious unit-test stopgap.** Replaced a fixed-dice integration test for claim `succeedsOnAttempt` grading when scenario tests moved to live dice. Decide: restore an API-level assertion without queuing dice, or delete if `drillStatus` is trivial. [`ChallengeClaimDrillStatusTest.kt`](backend/src/test/kotlin/com/mhaefele/gridiron/api/ai/training/claim/ChallengeClaimDrillStatusTest.kt)
-- [x] **Flaky `TrainingScenarioLookaheadTest` / claim suggested-moves.** Lookahead suite retries via `withRandomDiceRetries` (same retry-until-PASS idea as expert export). Claim d4 suggested-moves retries **per** stability repeat so one bad board does not burn the whole budget. Fully deterministic seeds still optional later.
 - [ ] **Frontend `npm run typecheck` is red (~376 errors).** Mostly TS2345 / TS18048 (possibly-undefined) because springdoc emits no `required`, so every generated field is optional. Fix at the source (mark required in OpenAPI) rather than `!` at call sites; worst files `state/presentEvents.ts`, `state/store.ts`, `state/applyEvent.ts`.
-- [x] **ThrowResolver questions.** Hail Mary trusts the legal-action target. Dead Eye stays a before-roll pause (it does not add throws). One reroll per check: Pinpoint and Do-Over are offered together, and Do-Over no longer opens Pinpoint on the new roll. Pinpoint stays optional.
-- [x] **PlayBonusCard vs required card.** [`requiredBonusCard`](backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) is shared; Play* still resolve by subtype / `bonusPlay` (see item above).
-- [x] **Lookahead search scores stay on the call.** [chooseAction](backend/src/main/kotlin/com/mhaefele/gridiron/game/opponent/lookahead/LookaheadOpponentStrategy.kt) still returns the action. Tests read the scores from `chooseActionForTest`. Nothing is stored on the bean.
-- [x] **Slip Away skip already returns the card.** Removed the stale TODO; the test name matches `returnBonusCard`.
-- [x] **Reserves onto the ball.** The test builds a tiny end zone where the ball square is the fallback placement, then asserts the bounce.
-- [x] **Single nullable pending decision (FSM, not a stack)** — see [SP.1–SP.6](#sp--single-nullable-pending-decision-fsm). `TurnState.pendingDecision: PendingDecision?`; list / prepend / `COMPOUND_PENDING` removed.
-- [x] **README: education project about working with AI.** Root README leads with three modules × three AI collaboration strategies (architect-in-the-loop / vibe coding / AI-tutored). Lessons and open questions stay; LinkedIn polish dropped.
-
----
-
-## SP — Single nullable pending decision (FSM)
-
-> **Goal:** `TurnState.pendingDecision: PendingDecision?` (one coach prompt). Sequencing that today uses `List` + prepend/drain becomes **phase/step stay + re-query**, or state already on `Ongoing*` / `openPlayerAction`.
->
-> **Already close:** one RPA / InitialPlacement / ER at a time; Block/Throw/Throw-teammate as single continuation + internal stage; client already peeks one `pendingDecisionType`.
->
-> **Do not** invent a second queue elsewhere — if something must wait, it is an FSM step or a field on the ongoing process.
-
-### SP.1 — Stop batching free-ability / Undying grants
-
-- [x] **Goal:** One [FreeActionOffer.PreTurnAbility] with `remainingPlayerIds` on the pending (continuation-style). Parks once at `PLAYER_ABILITIES`, then advances/clears itself — no TurnState side set.
-- [x] **Files:** `FreeFollowUpAbilityHook.kt`, `TurnEngine.kt`, `BasicPlayerActionHandler`
-- [x] **Acceptance:** [`CompoundPendingQueueApiTest`](backend/src/test/kotlin/com/mhaefele/gridiron/integration/CompoundPendingQueueApiTest.kt) Undying ×2 one-at-a-time via remaining list; Pick Me Up ×2 on Run continuation.
-- [x] **Rulebook:** n/a (engine shape)
-
-### SP.2 — After-own Mark window as one FSM beat (Momentum / All-In Tackle)
-
-- [x] **Shipped:** [MarkResolver](backend/src/main/kotlin/com/mhaefele/gridiron/game/action/MarkResolver.kt) `HANDLE_AFTER_OWN` via `beginAfterOwnIfEligible`; play Momentum/DT spawns one `AfterOwnBonusFreeAction` and completes; TurnEngine `EXECUTE_AFTER_OWN` re-queries for the other card. Deleted `OfferAfterOwnMark` / applier queue stacking.
-- [x] **Acceptance:** Momentum→DT characterization tests see one grant at a time (no `OfferAfterOwnMark > grant` / `grant > grant`); both cards still playable across sequential windows.
-
-### SP.3 — Interrupt offers: replace, don’t prepend-over-keeper
-
-- [x] **Partial (Mark / Sidestep / Run):** Slip Away / Stick Close / Cut Off owned by Ongoing* FSMs; grants `setPendingDecision` into empty queue. Deleted `OfferSlipAway` / `OfferStickClose` / `OfferCutOff`.
-- [x] **Back on Your Feet / Reserves / phase bonus offers:** `BonusOffers` uses `setPendingDecision` only (no `prependPending*`).
-
-### SP.4 — BlockContinuation never stacks over sibling grants
-
-- [x] **Superseded by SP.5:** single nullable pending makes stacking impossible; Block parks via `replace`/`update` into the sole slot.
-
-### SP.5 — Collapse list-shaped APIs / close-gates
-
-- [x] **Goal:** `TurnState.pendingDecision: PendingDecision?`; deleted `prependPendingDecisions` / multi-arg replace / `noteCompoundPending`.
-- [x] **Files:** `TurnState.kt`, `MatchMutator.kt`, `LegalMoves.kt`, `LookaheadSearch.kt`, callers
-- [x] **Acceptance:** Compile-time single pending; characterization suites green.
-
-### SP.6 — Fixture / test hygiene
-
-- [x] **Goal:** `MatchBuilder.pendingDecision(single)`; Compound / Bonus / FreeAbility asserts use the singular field.
-- [x] **Files:** `MatchBuilder.kt`, `CompoundPendingQueueApiTest`, Bonus/FreeAbility suites
-- [ ] **Remnant:** MatchBuilder still infers `step` from seeded pending ([7.13](#task-713--better-api--domain-test-style)) — prefer playing into the beat.
 
 ---
 
@@ -124,7 +69,7 @@ Scratch list — not phased work. Prefer these when picking up engine cleanup.
 - Printed score-track coins at +10/+20/+30 — optional UI; integer score is enough ([D1.C.2](archive/BACKLOG-done.md#d1c--scoring--points-victory-2026-07)).
 - Component construction / dugout cardboard placement — n/a.
 - Exact Bounce Chart art — D8 + clockwise skip is implemented; chart face is pitch art.
-- Devoted coach choice / opponent hand-count UI — parked in [`docs/D1-open-questions.md`](docs/D1-open-questions.md) only.
+- Devoted coach choice / opponent hand-count UI — parked under [Parking lot](#parking-lot-unlikely-soon); decision log [archive/D1-open-questions.md](archive/D1-open-questions.md).
 
 ### Already covered
 
@@ -182,12 +127,14 @@ Core play, challenge cards, player abilities, Foul, Throw Team-mate, vs-computer
 
 ## Parking lot (unlikely soon)
 
-> Not on the current path. Revisit only if a real need appears. Engine leftovers from the 2026-08 pending-queue / bonus / shake-loose pass: [archive](archive/BACKLOG-done.md#quick-todo--pending-queue--bonus--shake-loose-2026-08).
+> Not on the current path. Revisit only if a real need appears. Engine leftovers from the 2026-08 pending-queue / bonus / shake-loose pass: [archive](archive/BACKLOG-done.md#quick-todo--pending-queue--bonus--shake-loose-2026-08). D1 decision log: [archive/D1-open-questions.md](archive/D1-open-questions.md).
 
 ### Engine (parked)
 
 - Interrupt timing vs challenge claims — should interrupts fire **before** challenge card claims? *Product decision; engine currently offers mid-action interrupts before claim, after-own bonuses before claim.*
 - **Consolidate turn tracking** between `MatchMutator` and `TurnState` (or pick one home). Feels like arbitrary overlap (`lastCompletedPlayerAction`, claim subject, open action, pending, bracket indexes, etc.). *Do not start until a real pain appears.*
+- **Devoted coach choice** — auto-redirect remains; offer a coach pick among adjacent Devoted teammates.
+- **Opponent hand-count UI** — show opponent bonus-hand size (not cards) on the GUI.
 
 ### P.1 — Backend CORS (if UI and API are different origins)
 

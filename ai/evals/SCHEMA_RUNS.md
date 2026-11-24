@@ -8,39 +8,30 @@ write-up. See [How to write the next schema section](#how-to-write-the-next-sche
 at the end of this file.
 
 When a new overnight finishes, add a **Schema N** section in that shape, park a
-baseline JSON if useful, and keep the live tick log next to the run.
+baseline JSON if useful, and keep the live tick log next to the run (then archive
+the tick log when the run stops).
 
-- Live tick log: [`schema27_overnight_tracker.md`](schema27_overnight_tracker.md)
+- Schema-27 tick log (archived): [`archive/evals/schema27_overnight_tracker.md`](../../archive/evals/schema27_overnight_tracker.md)
 - Frozen schema-26 numbers: [`schema26_overnight_baseline.json`](schema26_overnight_baseline.json)
 - Pass bar / upgrade design: [`../PPO_STRATEGY.md`](../PPO_STRATEGY.md) (§ Overnight measurement, § Next model upgrades)
+- Open product work: [`../BACKLOG.md`](../BACKLOG.md) / [`../action-heads/BACKLOG.md`](../action-heads/BACKLOG.md) — this file is a **ledger**, not a second backlog
 - Card text: [`../../reference/cards.md`](../../reference/cards.md)
 
 **Primary metric (`claim_Ep`):** mean soft-mask-**off** `opening_expected_p_best_mean`
 on `CLAIM_*` / `DENY_*` / `CHALLENGE_*`. Board guardrails (`board_Ep`, `board_US`)
 should stay within about −10% relative of the prior overnight.
 
-### Open follow-ups (from schema 27)
-
-Curriculum / grading / verbose-hygiene work queued after the overnight read — owned
-under [`BACKLOG.md`](../BACKLOG.md), not another schema bump.
-
-1. ~~**PASS credit anywhere in the turn**~~ — **done:** one-shot claim follow-up uses
-   live `claimsFocus` (not frozen opening ids).
-2. ~~**Suffix curriculum — last claim step first**~~ — **done:** live ``passingLegal``
-   play-out from `scriptedPrefixLength` (dead path fails placement).
-3. ~~**Verbose multi-step strip: report the important decision**~~ — **done:** strip
-   prints first non-replace lesson step (+ one follow-up).
+Schema 26/27 sections below are **historical** (27 overnight stopped 2026-11-20). Follow-ups from that read shipped; further work lives under AI2.17 / PPO next upgrades.
 
 ## Contents
 
-- [Open follow-ups (from schema 27)](#open-follow-ups-from-schema-27)
-- [Schema 27](#schema-27)
+- [Schema 27](#schema-27) *(historical)*
   - [What changed](#what-changed)
   - [Comparison to schema 26](#comparison-to-schema-26)
   - [Suggested improvements](#suggested-improvements)
   - [Where challenges are](#where-challenges-are)
   - [Details](#details)
-- [Schema 26](#schema-26)
+- [Schema 26](#schema-26) *(historical)*
   - [What shipped](#what-shipped)
   - [Where claims were weak at freeze](#where-claims-were-weak-at-freeze)
 - [How to write the next schema section](#how-to-write-the-next-schema-section)
@@ -118,9 +109,8 @@ bump. When claim_Ep plateaus with calm KL, prioritize in this order:
    like All Hands (`n_pref ≈ legal`) — soft-mask is exposure, not a grade, and a wide
    accurate set (PASS lines and/or fail distractors) makes Ep/rank easy to misread.
    Track claim rate and joint player×type success. Optional curriculum slap for free
-   Reserves on Star Turn boards. Leave Loose Ball Run obs alone. Same hygiene problem
-   shows up in multi-step verbose strips (`s0…s6` on Clean Sweep) — see
-   [Open follow-ups #3](#open-follow-ups-from-schema-27).
+   Reserves on Star Turn boards. Leave Loose Ball Run obs alone. Multi-step verbose
+   strips now print the important decision only (shipped).
 
 ### Where challenges are
 

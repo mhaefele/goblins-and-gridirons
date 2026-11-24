@@ -35,7 +35,7 @@ owns **sampling** tilt ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-pref
 
 Train also: **VecNormalize** reward normalization (obs not normalized) on scenario and
 full-game segments. A trial of raw scenario rewards did not unstick hard openings and
-regressed easier drills — see [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
+regressed easier drills — see [`archive/PPO_LEARNING_DEBUG-loose-ball-run.md`](../archive/PPO_LEARNING_DEBUG-loose-ball-run.md).
 
 PPO knobs: see [PPO vs SB3 stock](#ppo-vs-sb3-stock) below — catalog Discrete uses intentional
 `lr` / `n_epochs` / `clip_range` / `target_kl`; only `ent_coef` is intentionally raised.
@@ -236,7 +236,7 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 | `n_steps` × `n_envs` | `2048` × 1 | `128` × `30` (=3840) | **Intentional** — parallel HTTP envs; same order of rollout size. |
 | `batch_size` | `64` | `256` | **Intentional** — matches multi-env rollout chunks. |
 | `gamma` / `gae_lambda` | `0.99` / `0.95` | stock | Unchanged. |
-| VecNormalize rewards | off | **on** scenario + full-game train | **Intentional** — calm scale both; raw-scenario trial reverted (`PPO_LEARNING_DEBUG.md`). |
+| VecNormalize rewards | off | **on** scenario + full-game train | **Intentional** — calm scale both; raw-scenario trial reverted ([`archive/PPO_LEARNING_DEBUG-loose-ball-run.md`](../archive/PPO_LEARNING_DEBUG-loose-ball-run.md)). |
 | `device` | cuda if present | `cpu` | **Intentional** for this harness (see README). |
 
 Apply on create **and** resume via `_set_learning_rate` / `_set_ent_coef` / `_set_vf_coef` /

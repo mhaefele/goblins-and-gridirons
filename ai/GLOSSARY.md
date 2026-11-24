@@ -301,7 +301,7 @@ Rewards are the chaotic magnitude; the board encoding is not.
 
 A side file (`*_vecnormalize.pkl`) stores running stats next to the model. We tried
 turning **reward** normalize off for drills; it did not fix stuck openings and was
-reverted ([`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md)).
+reverted ([`archive/PPO_LEARNING_DEBUG-loose-ball-run.md`](../archive/PPO_LEARNING_DEBUG-loose-ball-run.md)).
 
 ### Checkpoint / zip
 

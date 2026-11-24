@@ -1809,7 +1809,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 ### BG.1 — Physical Throw Ruler geometry *(2026-07)*
 
 - [x] **Goal:** Map throw range and obstruction to the cardboard **Throw Ruler** (rulebook p. 17), not abstract Within alone.
-- [x] **Shipped:** Euclidean centre-to-centre Short ≤4 / full ≤8 (`THROW_RULER_SHORT_MAX` / `THROW_RULER_MAX`); obstruction along centre-to-centre **supercover** grid line (interior blocked / Open opposition, or Marked catcher). Documented in [`docs/throw-ruler.md`](../docs/throw-ruler.md); constants in [`ThrowGeometry.kt`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/action/utils/ThrowGeometry.kt).
+- [x] **Shipped:** Euclidean centre-to-centre Short ≤4 / full ≤8 (`THROW_RULER_SHORT_MAX` / `THROW_RULER_MAX`); obstruction along centre-to-centre **supercover** grid line (interior blocked / Open opposition, or Marked catcher). Documented in [`archive/docs/throw-ruler.md`](docs/throw-ruler.md); constants in [`ThrowGeometry.kt`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/action/utils/ThrowGeometry.kt).
 - [x] **Closed:** Accepted as complete — no further cardboard band re-measure planned.
 - [x] **Rulebook:** p. 17 — Throw Ruler
 
@@ -1892,7 +1892,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 > First slice of Phase D1 (remnants in [BACKLOG.md](../BACKLOG.md#phase-d1-challenge-cards-remnants)). Claim/refresh turn steps remain D1.B.
 
 - [x] **D1.A.1 — `CardState` on match** — Tableau slots 1–3, ordered deck (top visible), discard, per-coach hands, `claimsThisTurn`. Seeded at create: shuffle 26 via `DiceRoller.shuffle`, deal top→slots.
-- [x] **D1.A.2 — Catalog of 26** — [`ChallengeCardCatalog`](../backend/src/main/kotlin/com/mhaefele/gridiron/model/catalog/ChallengeCardCatalog.kt) + [`ChallengeCard`](../backend/src/main/kotlin/com/mhaefele/gridiron/model/catalog/ChallengeCard.kt) titles/bonuses/conditions from [`reference/challenge-cards.md`](../reference/challenge-cards.md) (provisional collage pairings).
+- [x] **D1.A.2 — Catalog of 26** — [`ChallengeCardCatalog`](../backend/src/main/kotlin/com/mhaefele/gridiron/model/catalog/ChallengeCardCatalog.kt) + [`ChallengeCard`](../backend/src/main/kotlin/com/mhaefele/gridiron/model/catalog/ChallengeCard.kt) titles/bonuses/conditions from [`archive/reference/challenge-cards.md`](reference/challenge-cards.md); living: [`cards.md`](../reference/cards.md) (provisional collage pairings).
 - [x] **D1.A.3 — Claim condition primitives** — Pure [`ClaimEligibility`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/cards/ClaimEligibility.kt) over `ActionClaimFacts` + `TurnClaimStats` + board.
 - [x] **Acceptance:** Catalog tests list 26 ids; points/bonus keys match reference; setup places 3 actives + deck top; public `ChallengeTableauDto` has no bonus text; seat-private `toBonusHandDto` separate from shared snapshot.
 - [x] **Also:** `MatchGameStateDto.challenges` public tableau; `ScriptedDiceRoller.shuffle` is identity (deterministic catalog deal in tests).
@@ -1923,7 +1923,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 > Claim points already updated score in D1.B. This slice adds endgame.
 
 - [x] **D1.C.1 — Challenge points on score** — Already shipped in D1.B (`claimChallengeCard` / `awardCleanSweep` → `progress.addPoints`); Sudden Death unchanged.
-- [x] **D1.C.2 — Score track presentation** — Skipped (optional polish); integer score remains source of truth. Noted in [`docs/D1-open-questions.md`](../docs/D1-open-questions.md).
+- [x] **D1.C.2 — Score track presentation** — Skipped (optional polish); integer score remains source of truth. Noted in [`D1-open-questions.md`](D1-open-questions.md).
 - [x] **D1.C.3 — Points Victory** — Last challenge dealt into an active slot (Refresh/Replace) arms `pointsVictoryTurnsRemaining = 2`; each coach close decrements; at 0 → `MatchResult.PointsVictory` (draw on tie). Sudden Death at coach hand-off still pre-empts. Optional `turnLimit` only applies when Points Victory is not armed.
 - [x] **Events / API** — `PointsVictoryArmed`, `PointsVictoryCountdown`; `MatchEnded.endKind` (`suddenDeath` | `turnLimit` | `pointsVictory`); snapshot `pointsVictoryTurnsRemaining`.
 - [x] **Acceptance:** [`PointsVictoryApiTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/PointsVictoryApiTest.kt); arming unit tests on [`ChallengeTurnStepsTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/game/cards/ChallengeTurnStepsTest.kt).
@@ -1944,7 +1944,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 
 ## D1.E — Bonus play effects (by timing family) *(2026-07)*
 
-> Open fidelity notes in [`docs/D1-open-questions.md`](../docs/D1-open-questions.md); API coverage in `BonusPlayEffectsApiTest`.
+> Open fidelity notes in [`D1-open-questions.md`](D1-open-questions.md); API coverage in `BonusPlayEffectsApiTest`.
 
 - [x] **D1.E.1 — Pre-action modifiers** — Sprint, Aggressive Mark, Dodge, Accurate Throw, Nerves of Steel, Reserves, Jump Up.
 - [x] **D1.E.2 — Turn-scope auras** — Blocking Play; Defensive Play.
@@ -2034,7 +2034,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 ## D1.G — Challenge-gated player abilities *(2026-07)*
 
 - [x] **D1.G.1 — Bloodlust (Block / Throw)**
-- [x] **D1.G.2 — Minion** — auto-redirect; coach choice parked in [`docs/D1-open-questions.md`](../docs/D1-open-questions.md).
+- [x] **D1.G.2 — Minion** — auto-redirect; coach choice parked in [`D1-open-questions.md`](D1-open-questions.md).
 
 ---
 
@@ -2148,7 +2148,7 @@ Most GUI work consumes the done backend as-is. Four **backend** tasks are still 
 
 - [x] **D1.C-fix.1 — Show No Fear:** claim when a player ends **any Action** on a Trapdoor (`ClaimEligibilityTest`)
 - [x] **D1.C-fix.2 — Pairings:** sync catalog to official Challenge ↔ Bonus table
-- [x] **Acceptance:** claim/eligibility + catalog tests follow [`reference/challenge-cards.md`](../reference/challenge-cards.md)
+- [x] **Acceptance:** claim/eligibility + catalog tests follow [`archive/reference/challenge-cards.md`](reference/challenge-cards.md); living: [`cards.md`](../reference/cards.md)
 - [x] **Rulebook:** pp. 21–22; official Cards page under `reference/html/`
 
 ---
@@ -2228,7 +2228,7 @@ Faster PPO rollout by dropping localhost HTTP+JSON for train, without changing r
 ## Phase D1 remnants — face art *(won't track)*
 
 - [x] **Per-card challenge face art** — shipped in registry `CHALLENGE_FACES` (c01–c26) + tableau/celebration UI. No longer an open D1 polish item.
-- [x] **Minion coach choice / opponent hand-count UI** — remain parked in [`docs/D1-open-questions.md`](../docs/D1-open-questions.md) only (not active backlog).
+- [x] **Minion coach choice / opponent hand-count UI** — remain parked in [`D1-open-questions.md`](D1-open-questions.md) only (not active backlog).
 
 
 ---
@@ -2247,4 +2247,52 @@ Faster PPO rollout by dropping localhost HTTP+JSON for train, without changing r
 - [x] Migrated trail: PlayerAbilityApiTest, ability sections of MovePathFinderTest + PlayerAbilityAcceptanceApiTest, first tests in MovementApiTest.
 
 **Still open (active backlog):** `TeamCatalogTestHelper` migration of remaining roster-name hardcodes; avoid MatchBuilder pending/step inference; gradual migration of remaining `filterIsInstance` suites.
+
+
+
+## SP — Single nullable pending decision (FSM) (2026-11)
+
+> Archived from root `BACKLOG.md`. Living remnant: Task 7.13 MatchBuilder step inference.
+
+
+> **Goal:** `TurnState.pendingDecision: PendingDecision?` (one coach prompt). Sequencing that today uses `List` + prepend/drain becomes **phase/step stay + re-query**, or state already on `Ongoing*` / `openPlayerAction`.
+>
+> **Already close:** one RPA / InitialPlacement / ER at a time; Block/Throw/Throw-teammate as single continuation + internal stage; client already peeks one `pendingDecisionType`.
+>
+> **Do not** invent a second queue elsewhere — if something must wait, it is an FSM step or a field on the ongoing process.
+
+### SP.1 — Stop batching free-ability / Undying grants
+
+- [x] **Goal:** One [FreeActionOffer.PreTurnAbility] with `remainingPlayerIds` on the pending (continuation-style). Parks once at `PLAYER_ABILITIES`, then advances/clears itself — no TurnState side set.
+- [x] **Files:** `FreeFollowUpAbilityHook.kt`, `TurnEngine.kt`, `BasicPlayerActionHandler`
+- [x] **Acceptance:** [`CompoundPendingQueueApiTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/CompoundPendingQueueApiTest.kt) Undying ×2 one-at-a-time via remaining list; Pick Me Up ×2 on Run continuation.
+- [x] **Rulebook:** n/a (engine shape)
+
+### SP.2 — After-own Mark window as one FSM beat (Momentum / All-In Tackle)
+
+- [x] **Shipped:** [MarkResolver](../backend/src/main/kotlin/com/mhaefele/gridiron/game/action/MarkResolver.kt) `HANDLE_AFTER_OWN` via `beginAfterOwnIfEligible`; play Momentum/DT spawns one `AfterOwnBonusFreeAction` and completes; TurnEngine `EXECUTE_AFTER_OWN` re-queries for the other card. Deleted `OfferAfterOwnMark` / applier queue stacking.
+- [x] **Acceptance:** Momentum→DT characterization tests see one grant at a time (no `OfferAfterOwnMark > grant` / `grant > grant`); both cards still playable across sequential windows.
+
+### SP.3 — Interrupt offers: replace, don’t prepend-over-keeper
+
+- [x] **Partial (Mark / Sidestep / Run):** Slip Away / Stick Close / Cut Off owned by Ongoing* FSMs; grants `setPendingDecision` into empty queue. Deleted `OfferSlipAway` / `OfferStickClose` / `OfferCutOff`.
+- [x] **Back on Your Feet / Reserves / phase bonus offers:** `BonusOffers` uses `setPendingDecision` only (no `prependPending*`).
+
+### SP.4 — BlockContinuation never stacks over sibling grants
+
+- [x] **Superseded by SP.5:** single nullable pending makes stacking impossible; Block parks via `replace`/`update` into the sole slot.
+
+### SP.5 — Collapse list-shaped APIs / close-gates
+
+- [x] **Goal:** `TurnState.pendingDecision: PendingDecision?`; deleted `prependPendingDecisions` / multi-arg replace / `noteCompoundPending`.
+- [x] **Files:** `TurnState.kt`, `MatchMutator.kt`, `LegalMoves.kt`, `LookaheadSearch.kt`, callers
+- [x] **Acceptance:** Compile-time single pending; characterization suites green.
+
+### SP.6 — Fixture / test hygiene
+
+- [x] **Goal:** `MatchBuilder.pendingDecision(single)`; Compound / Bonus / FreeAbility asserts use the singular field.
+- [x] **Files:** `MatchBuilder.kt`, `CompoundPendingQueueApiTest`, Bonus/FreeAbility suites
+- [x] **Remnant owned by living backlog:** MatchBuilder still infers `step` from seeded pending — tracked under [7.13](../BACKLOG.md#task-713--better-api--domain-test-style).
+
+---
 

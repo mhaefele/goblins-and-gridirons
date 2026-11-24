@@ -345,7 +345,7 @@ flowchart TB
 
 **Deferred contexts** (documented in backlog; no placeholder package — interfaces land when each phase starts):
 
-- `CardSystem` — challenge refresh/claim turn wiring → [BACKLOG Phase D1](../BACKLOG.md#phase-d1-challenge-cards) (D1.A–H shipped, incl. [D1.F.4](../archive/BACKLOG-done.md#d1f4--annotate-legal-actions-that-could-claim-a-challenge-2026-07) + [FF.10](../archive/BACKLOG-done.md#ff10--challenge-earn-cue-on-legal-actions-gui-2026-07))
+- `CardSystem` — challenge refresh/claim turn wiring → [archive D1](../archive/BACKLOG-done.md) (D1.A–H shipped, incl. [D1.F.4](../archive/BACKLOG-done.md#d1f4--annotate-legal-actions-that-could-claim-a-challenge-2026-07) + [FF.10](../archive/BACKLOG-done.md#ff10--challenge-earn-cue-on-legal-actions-gui-2026-07))
 - `AbilitySystem` — player special rules → [D2 closed](../archive/BACKLOG-done.md#d2--player-abilities-phase-closed-2026-07) (PA.* / D1.G shipped)
 - `OpponentStrategy` — bot / ML → [BACKLOG Phase AI1–AI2](../BACKLOG.md#deferred--phase-ai1-basic-computer-opponent)
 

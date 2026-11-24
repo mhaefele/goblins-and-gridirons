@@ -1,5 +1,8 @@
 # PPO learning debug — LOOSE_BALL_RUN (plain English)
 
+> **Archived** under `archive/`. Living train notes: [`ai/TRAINING_ROADMAP.md`](../ai/TRAINING_ROADMAP.md),
+> [`ai/PPO_STRATEGY.md`](../ai/PPO_STRATEGY.md).
+
 **Historical.** Join-era LBR hedges (focus-until, d0–d1 one-shot, empty-EZ soft-mask distractors)
 were stripped once catalog train looked healthy — `LooseBallRunTrainingScenario` is a normal
 pickup→Run-TD drill again. Keep this file as the postmortem; do not re-apply the knobs from

@@ -170,7 +170,7 @@ sequenceDiagram
 
 - A small **connection/turn state machine** — `connecting → hydrating → spectating → awaitingInput` — lives in the store. Board patches are applied in every state; **interactivity is gated only by `InputRequired.PlayerAction` addressed to the local coach**.
 - Server-driven beats (pre-turn No Ball / Emergency Reserves, turn-end coach swap) arrive as ordered events and animate exactly like any other patch — the client does not POST `advance-turn` (the backend advances automatically; see [backend § Phase advancement](../backend/ARCHITECTURE.md#turn-and-match-progress)).
-- **Scope note:** there is no server-side opponent yet (the bot is deferred [AI1](../BACKLOG.md#deferred--phase-ai1-basic-computer-opponent)) and no auth/seat model. "Opponent's turn" today means a second human client, or the server auto-advancing turns. The loop is designed for it now so adding a bot or a second seat needs no client rework.
+- **Scope note:** server-side opponents shipped ([AI1](../archive/BACKLOG-done.md#ai1--basic-computer-opponent)); no auth/seat model yet. "Opponent's turn" means a second human client or the server's computer coach. The event loop already handles both.
 
 ---
 

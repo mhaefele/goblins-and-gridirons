@@ -14,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Throw range and obstruction — see [docs/throw-ruler.md](../../../../../../../../docs/throw-ruler.md).
+ * Throw range and obstruction — see archive/docs/throw-ruler.md (cardboard ruler notes).
  *
  * Range bands use centre-to-centre Euclidean length (ruler inches in square units).
  * Obstruction interiors use a centre-to-centre grid line (positive-length intersections), not shortest path.

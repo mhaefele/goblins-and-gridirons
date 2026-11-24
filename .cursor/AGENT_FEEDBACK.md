@@ -28,6 +28,16 @@ Living notebook of feedback from Mike to coding agents on this repo.
 
 - 2026-11-23: initial seed + aggressive transcript mine (~1500 corrective user
   messages across chats). Themes below are generalized from that pass.
+- 2026-11-24: mined into lean rules + **path-scored** AI/training always-ons so
+  frontend/engine chats aren’t flooded. Promoted/strengthened (not duplicated as
+  novels): R3/M5 → `capture-agent-feedback`; M6/M8 → `scope-discipline`; C3 →
+  `preserve-layout`; C7/O18 → `code-style` + `immutability`; T3/O8 →
+  `testing-strategy`. Path-scored off always-on: `soft-mask-vs-reward`,
+  `spatial-legal-join`, `complete-domain-status`, `no-mirrored-enums`. Digest
+  remains the overflow for examples/nuance (C4–C20, O*, A*, …).
+- 2026-11-24b: one review correction = clear the twin family in this diff
+  (`scope-discipline`); entry method length should match the spoken outline
+  (`simple-first`).
 
 ---
 
@@ -59,10 +69,18 @@ If Mike says the agent is struggling / points at this file / “basic code
 quality” / “respect conventions” / “another pass”: re-read relevant sections and
 revise the touch sites before declaring done. Do not only acknowledge.
 
+Gated by `capture-agent-feedback.mdc` (Quality retry).
+
 ### M6 — Standing instructions mean all of them
 When asked to fix a pattern “everywhere” / “all the places” / “for all of them”,
 do the full set. Skipping most of a requested pass (e.g. tests for every case)
 is a trust break, not a partial.
+
+Same failure family: Mike names **one** bad site → agent patches only that line and
+leaves the twin family in the same change. Treat the call-out as “this pattern in
+the diff,” not “this one token.”
+
+Gated by `scope-discipline.mdc` (Standing instructions + One correction = whole family).
 
 ### M7 — Guidance overload is real; local shape still wins
 Lots of rules can overwhelm the model into bad choices, and old conflicting code
@@ -73,6 +91,8 @@ and treat this digest as the taste memory — not an excuse to ignore either.
 If functionality POV doesn’t need a constraint, don’t add it because it makes
 the implementation “clever.” Invented requirements that bloat code get called
 out hard.
+
+Gated by `scope-discipline.mdc`.
 
 ---
 
@@ -93,6 +113,8 @@ module win — including after Python work that tempts “Python quality” in K
 Put private util methods at the end of the file; do not interleave them through
 the main flow.
 
+Gated by `preserve-layout.mdc` / `code-style.mdc`.
+
 ### C4 — Code should read like plain English
 Structure and names should match how you would describe the behavior out loud.
 Useful comments only — especially when overriding a framework: say when you
@@ -105,6 +127,10 @@ code.
 
 **Example:** “There are two cases” → the code must show `if case1 … else …`
 (or explicit arms), not a mush that only the chat narrative splits.
+
+**Match the spoken outline:** short description → short entry; a wall of lines for a
+handful of beats means extract until the entry reads like the explanation
+(`simple-first.mdc`).
 
 ### C5 — No Rube Goldberg indirection
 If you already have a list of squares / candidates, pass the list and pick.
@@ -130,6 +156,8 @@ and quietly skip unless the API’s honest meaning is absence.
 Same family: **do not silently return** when something “shouldn’t be possible”;
 **do not empty-check** paths that must be non-empty — prefer hard fail so bugs
 surface.
+
+Gated by `code-style.mdc` / `immutability.mdc`.
 
 ### C8 — Prefer existing apply / advance / deepest-delegate helpers
 Before writing a busy loop over legals + manual state surgery, look for the
@@ -250,6 +278,8 @@ legals “to be safe.”
 If a branch only exists so a weak test passes, delete the branch or fix the
 test. Ask: is there a real legal game state where this happens?
 
+Gated by `testing-strategy.mdc`.
+
 ### O9 — Don’t paper over root causes
 Excluding failed lookahead / remasking / silent laundering of bad moves so
 metrics look fine is a smell. Fix why the path fails; don’t teach the system to
@@ -300,6 +330,8 @@ case” — usually wrong. Prefer non-null, split methods, or sealed variants
 (`code-style.mdc` nullable rule). Challenge title null but points non-null is
 the kind of asymmetry that gets a WTF.
 
+Gated by `code-style.mdc`.
+
 ---
 
 ## Types, tests, and git hygiene
@@ -319,6 +351,8 @@ See `backend/.cursor/rules/testing-strategy.mdc`.
 ### T3 — Hard-coded generated ids in asserts are a smell
 Keep a reference to the ball/player/card you created; don’t assert against a
 magic `"ball0"` that happens to match today’s generator.
+
+Gated by `testing-strategy.mdc`.
 
 ### T4 — Useless tests that restate the catalog
 Hand-listing every enum member / “every X has a category” without a real
@@ -440,3 +474,5 @@ Treat phrases like “basic code quality”, “respect conventions”, “anoth
 “you’re struggling”, “dude wtf”, or an explicit point at this file as a hard
 stop: re-read C/O/T sections and fix the touch sites before continuing feature
 work.
+
+Gated by `capture-agent-feedback.mdc`.

@@ -194,7 +194,7 @@ Dropped schema 25: player-level **menu summaries**. Choice-level facts belong on
 - **Scenario + full-game train:** reward normalize **on** (`norm_reward`; obs not normalized).
 - **Eval / non-train wraps:** `norm_reward` off.
 - A raw-scenario trial (`norm_reward=False`) did not unstick openings and was **reverted** —
-  [`PPO_LEARNING_DEBUG.md`](PPO_LEARNING_DEBUG.md).
+  [`archive/PPO_LEARNING_DEBUG-loose-ball-run.md`](../archive/PPO_LEARNING_DEBUG-loose-ball-run.md).
 
 ---
 

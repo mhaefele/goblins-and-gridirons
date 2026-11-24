@@ -12,6 +12,7 @@ Before writing or extending code in a file: **read the neighbors in that file (a
 1. **Find how this module already says it** — closed sets → existing enum / sealed; modes → existing arm; validation → existing `validate*` / `require` site; dice → existing roller API.
 2. **Extend that shape** — same layout, same naming grain, same ownership layer.
 3. **Only invent** when nothing local exists — and then match the closest sibling file, not a new dialect.
+4. **Private helpers at the bottom** of the file — do not interleave utils through the main flow.
 
 ## Layout (same as before)
 

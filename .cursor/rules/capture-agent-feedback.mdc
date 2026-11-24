@@ -1,5 +1,5 @@
 ---
-description: Capture Mike’s feedback into AGENT_FEEDBACK.md — do not wait to be asked
+description: Capture Mike’s feedback into AGENT_FEEDBACK.md; quality-retry when pointed here
 alwaysApply: true
 ---
 
@@ -12,11 +12,15 @@ meta “how you should work”, process complaints) — **update
 ## Do
 
 - Generalize from the specific diff/review; keep a short example when useful.
-- Merge into an existing entry when the concept is already covered (sharper
-  wording / better example) — do not add a twin.
-- Add a new dated section only when it is a real new theme.
+- Merge into an existing entry when the concept is already covered — do not add a twin.
 - Just do it — do not ask where it should live or whether to capture it.
 - One short clause in the reply that it was captured is enough.
+
+## Quality retry (hard stop)
+
+Phrases like “basic code quality”, “respect conventions”, “another pass”, “you’re struggling”,
+“dude wtf”, or an explicit point at `AGENT_FEEDBACK.md`: **re-read the relevant digest
+sections and revise the touch sites** before continuing feature work. Acknowledge alone is not enough.
 
 ## Do not
 

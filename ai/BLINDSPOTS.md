@@ -75,41 +75,9 @@ Shares are of the 469 interesting findings. Tags stack (213 findings had ≥2 le
 
 **Read:** Claim economy dominates both sides (missed-claim + left-claim-open). TD misses and TD leaks are smaller but clear and separate. Tableau replace is common (~1/6) and is **not** a scoring-type miss — it changes which cards exist for later claim fights.
 
-### Remediation SWAG (fix type × difficulty)
+### Remediation
 
-Difficulty is a **rough IC-week SWAG** for a first useful improvement (not “fully solved”). Prefer the cheapest lever that moves the BlindSpotArena tag rate. Backlog children are ordered the same way in [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics).
-
-#### Scenario / curriculum first
-
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `missed-td` | **Scenario/curriculum** → light TD shaping audit | **S** | TD_RUN-style boards already exist; extend geometry / difficulty scatter + retrain slice. | [AI2.17a](BACKLOG.md#ai217a--missed-touchdown) |
-| `tableau-replace` | **Scenario/curriculum** — claim drills open on forced replace (keep claimable; discard bait). Standalone `CHALLENGE_REPLACE` still exposure-only. | **S–M** | Lookahead deepens claim lines after replace; tableau leaf weight kept small vs banked points. | [AI2.17e](BACKLOG.md#ai217e--challenge-tableau-replace) |
-| `missed-claim` | **Scenario/curriculum** (claim families) → expert weight / soft-mask | **M** | Many titles × board setups; highest volume. | [AI2.17b](BACKLOG.md#ai217b--missed-challenge-claims) |
-| `left-claim-open` | **Scenario/curriculum** (deny their claim) → defense shaping | **M–L** | High volume + fuzzy “don’t give them facts.” Gated: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Exposure-only: `DENY_PICKUP`, `DENY_LOCK_THEM_DOWN`. | [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims) |
-
-#### Reward / shaping first
-
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `missed-clean-sweep` | **Reward/shaping** (`claimsThisTurn`) → one multi-claim scenario | **S** | Rare leaf; tiny shaping term + one graded drill. | [AI2.17c](BACKLOG.md#ai217c--missed-clean-sweep) |
-| `left-td-open` | **Reward/shaping** (defense / opp-carrier) → `DENY_TD` landed (board drill) | **M** | Careful shaping so offense doesn’t collapse. | [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims) |
-
-#### Mid-check / obs (blocked)
-
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `bonus-choice` | **Mid-check/obs** ([AI2.12](BACKLOG.md#ai212--held-dice--mid-check-obs--scenarios)) → bonus scenarios | **M** (blocked) | Wrong layer until held-dice scenarios are green. | AI2.12 |
-
-**Fix-type legend**
-
-| Type | What you actually change |
-|------|---------------------------|
-| Scenario/curriculum | New/extended Kotlin `TrainingScenario` boards + grades; unlock in curriculum |
-| Reward/shaping | `reward.py` profile knobs / terms (margin still dominant) |
-| Expert / soft-mask | Import weights, soft-mask bias on legal rows (not hard mask) |
-| Obs / legal hints | Stronger claim/TD affordances on DTO/legals ([AI2.8](BACKLOG.md#ai28--evaluate-obs-enrichment-vs-truncated-legals)) — only if board-only is proven blind |
-| Mid-check / bonus | Held-check obs + bonus-offer drills ([AI2.12](BACKLOG.md#ai212--held-dice--mid-check-obs--scenarios)) |
+Tickets + difficulty SWAG live under [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics) (and children). This file owns **taxonomy + sample rates**; do not keep a second remediation table here. Prefer the cheapest lever that moves the BlindSpotArena tag rate (scenario/curriculum → reward/shaping → obs).
 
 ---
 

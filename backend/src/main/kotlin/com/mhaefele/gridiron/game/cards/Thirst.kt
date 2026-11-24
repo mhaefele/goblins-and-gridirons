@@ -23,7 +23,7 @@ import com.mhaefele.gridiron.shared.PlayerId
  * so claim always precedes injury.
  *
  * Devoted: when an adjacent teammate has Devoted, auto-redirect the injury to them
- * (coach choice parked — see docs/D1-open-questions.md).
+ * (coach choice parked — see BACKLOG.md parking lot / archive/D1-open-questions.md).
  */
 object Thirst {
     fun afterClaimStep(session: MatchMutator, completed: OpenPlayerAction, bounce: Bounce) {
