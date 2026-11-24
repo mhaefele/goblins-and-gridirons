@@ -611,7 +611,8 @@ class GridironEnv(gym.Env):
                 }
             )
         if self._scenario_eval_debug is not None:
-            acquired_card = int(scoring["challengeCardsUs"]) > 0
+            claim_titles = list(scoring.get("challengeClaimsUs") or [])
+            acquired_card = len(claim_titles) > 0 or int(scoring["challengeCardsUs"]) > 0
             self._scenario_eval_debug.maybe_record_action(
                 turn_number=int(observation_before_move["turnNumber"]),
                 rewards=observation_before_move,
@@ -619,6 +620,7 @@ class GridironEnv(gym.Env):
                 scored_touchdown=scored_td,
                 expected_move=passing_legal_move,
                 acquired_card=acquired_card,
+                acquired_claim_titles=claim_titles or None,
                 step_reward=reward,
                 rewards_after=after_obs,
                 policy_obs=policy_obs,

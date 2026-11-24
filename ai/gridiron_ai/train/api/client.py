@@ -61,7 +61,8 @@ _REWARDS_KEYS = (
 )
 
 
-_SCORING_KEYS = ("touchdownsUs", "touchdownsThem", "challengeCardsUs", "challengeCardsThem")
+_SCORING_COUNT_KEYS = ("touchdownsUs", "touchdownsThem", "challengeCardsUs", "challengeCardsThem")
+_SCORING_CLAIM_LIST_KEYS = ("challengeClaimsUs", "challengeClaimsThem")
 
 _HARNESS_META_KEYS = (
     "actingSeat",
@@ -340,12 +341,30 @@ def _is_episode_ended_state(state: PackedStepDict) -> bool:
 
 
 def submit_scoring(result: PackedSubmitDict) -> AiScoringDeltaDict:
-    """Per-submit TD / challenge-card deltas."""
+    """Per-submit TD / challenge-card deltas (counts + claim display titles)."""
     scoring = result["scoring"]
     if not isinstance(scoring, dict):
         raise GridironApiError("Packed submit scoring must be an object")
-    for key in _SCORING_KEYS:
+    for key in _SCORING_COUNT_KEYS:
         _require_key(scoring, key, label="Packed submit scoring")
+    for key in _SCORING_CLAIM_LIST_KEYS:
+        _require_key(scoring, key, label="Packed submit scoring")
+        titles = scoring[key]
+        if not isinstance(titles, list) or any(not isinstance(t, str) for t in titles):
+            raise GridironApiError(f"Packed submit scoring {key} must be a list of strings")
+    cards_us = scoring["challengeCardsUs"]
+    claims_us = scoring["challengeClaimsUs"]
+    if isinstance(cards_us, int) and isinstance(claims_us, list) and len(claims_us) != cards_us:
+        raise GridironApiError(
+            f"Packed submit scoring challengeClaimsUs length {len(claims_us)} != challengeCardsUs {cards_us}"
+        )
+    cards_them = scoring["challengeCardsThem"]
+    claims_them = scoring["challengeClaimsThem"]
+    if isinstance(cards_them, int) and isinstance(claims_them, list) and len(claims_them) != cards_them:
+        raise GridironApiError(
+            f"Packed submit scoring challengeClaimsThem length {len(claims_them)} "
+            f"!= challengeCardsThem {cards_them}"
+        )
     return scoring
 
 

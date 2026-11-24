@@ -150,6 +150,9 @@ class LegalActionDict(TypedDict):
     targetCoordinate: NotRequired[CoordinateDict]
     requiredBonusCard: NotRequired[str]
     slotIndex: NotRequired[int]
+    # ClaimChallenge / ReplaceChallenge carry the title on the action (not only as annotations).
+    claimCondition: NotRequired[str]
+    challengeTitle: NotRequired[str]
     potentialChallengeClaims: NotRequired[list[PotentialChallengeClaimDict]]
 
 
@@ -172,12 +175,14 @@ class AiLegalChoiceDict(TypedDict, total=False):
 
 
 class AiScoringDeltaDict(TypedDict):
-    """Kotlin ``AiScoringDeltaDto`` — per-submit TD / challenge-card deltas."""
+    """Kotlin ``AiScoringDeltaDto`` — per-submit TD / challenge-card deltas + claim titles."""
 
     touchdownsUs: int
     touchdownsThem: int
     challengeCardsUs: int
     challengeCardsThem: int
+    challengeClaimsUs: list[str]
+    challengeClaimsThem: list[str]
 
 
 class SubmitTerminalMetaDict(TypedDict):

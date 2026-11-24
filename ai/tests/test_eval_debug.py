@@ -367,6 +367,80 @@ def test_describe_satisfied_claim_on_attached_claim() -> None:
     assert _describe_satisfied_claim(choice, action_label="R(2,3->3,4)+") == "Push Forward(R(2,3->3,4)+)"
 
 
+def test_describe_satisfied_claim_on_claim_challenge_action() -> None:
+    from gridiron_ai.debug.eval_debug import _describe_satisfied_claim
+
+    choice = {
+        "kind": "claimChallenge",
+        "slotIndex": 0,
+        "claimCondition": "GRAB_IT",
+        "challengeTitle": "Grab It!",
+    }
+    assert (
+        _describe_satisfied_claim(choice, action_label="claimChallenge(0)*+")
+        == "Grab It!@slot0(claimChallenge(0)*+)"
+    )
+
+
+def test_describe_satisfied_claim_skip_uses_prior_certain_titles() -> None:
+    from gridiron_ai.debug.eval_debug import _describe_satisfied_claim
+
+    choice = {"kind": "skip", "playerId": "h1"}
+    assert (
+        _describe_satisfied_claim(
+            choice,
+            action_label="skip(6,6)*+",
+            fallback_titles=["Grab It!"],
+        )
+        == "Grab It!(skip(6,6)*+)"
+    )
+
+
+def test_maybe_record_action_claim_challenge_names_card() -> None:
+    debug = ScenarioEvalDebug()
+    debug.on_scenario_start(
+        turn_number=3,
+        rewards={"turnNumber": 3, "players": [], "ballCoordinate": None},
+        policy_seat="HOME",
+        first_action_legal_count=1,
+    )
+    debug.maybe_record_action(
+        turn_number=3,
+        rewards={"turnNumber": 3, "players": [], "ballCoordinate": None},
+        legal_choice={
+            "kind": "claimChallenge",
+            "slotIndex": 1,
+            "claimCondition": "PUSH_FORWARD",
+            "challengeTitle": "Push Forward!",
+        },
+        acquired_card=True,
+        expected_move=True,
+    )
+    assert debug.episode_fields()["scenario_satisfied_claims"] == [
+        "Push Forward!@slot1(claimChallenge(1)*+)"
+    ]
+
+
+def test_maybe_record_action_prefers_scoring_claim_titles() -> None:
+    """Submit scoring.challengeClaimsUs is the honest owner — beats menu / unknown."""
+    debug = ScenarioEvalDebug()
+    debug.on_scenario_start(
+        turn_number=3,
+        rewards={"turnNumber": 3, "players": [], "ballCoordinate": None},
+        policy_seat="HOME",
+        first_action_legal_count=1,
+    )
+    debug.maybe_record_action(
+        turn_number=3,
+        rewards={"turnNumber": 3, "players": [], "ballCoordinate": None},
+        legal_choice={"kind": "skip", "playerId": "h1"},
+        acquired_card=True,
+        acquired_claim_titles=["Grab It!"],
+        expected_move=True,
+    )
+    assert debug.episode_fields()["scenario_satisfied_claims"] == ["Grab It!(skip*+)"]
+
+
 def test_format_scenario_draw_log_block() -> None:
     debug = ScenarioEvalDebug()
     summary = {

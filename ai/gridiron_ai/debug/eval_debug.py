@@ -67,6 +67,8 @@ class ScenarioEvalDebug:
         self._opening_was_expected: bool = False
         self._available_cards: str | None = None
         self._satisfied_claims: list[str] = []
+        # CERTAIN titles on the last player-action row — Skip auto-claim has empty hints.
+        self._last_certain_claim_titles: list[str] = []
 
     def reset(self) -> None:
         self._start_turn = None
@@ -85,6 +87,7 @@ class ScenarioEvalDebug:
         self._opening_was_expected = False
         self._available_cards = None
         self._satisfied_claims = []
+        self._last_certain_claim_titles = []
 
     def on_scenario_start(
         self,
@@ -127,6 +130,7 @@ class ScenarioEvalDebug:
         scored_touchdown: bool = False,
         expected_move: bool = False,
         acquired_card: bool = False,
+        acquired_claim_titles: list[str] | None = None,
         step_reward: float | None = None,
         rewards_after: HarnessRewardSnapshotDict | None = None,
         policy_obs: dict[str, np.ndarray] | None = None,
@@ -164,8 +168,18 @@ class ScenarioEvalDebug:
             self._actions.append(action_label)
             if step_reward is not None:
                 self._action_rewards.append(float(step_reward))
-            if acquired_card:
-                claim_label = _describe_satisfied_claim(legal_choice, action_label=action_label)
+            certain_titles = _certain_claim_titles(legal_choice)
+            if certain_titles:
+                self._last_certain_claim_titles = certain_titles
+            elif not _is_skip_kind(legal_choice.get("kind")):
+                self._last_certain_claim_titles = []
+            if acquired_card or acquired_claim_titles:
+                claim_label = _describe_satisfied_claim(
+                    legal_choice,
+                    action_label=action_label,
+                    claim_titles=acquired_claim_titles,
+                    fallback_titles=self._last_certain_claim_titles,
+                )
                 if claim_label is not None:
                     self._satisfied_claims.append(claim_label)
 
@@ -550,20 +564,69 @@ def _challenge_slot(legal_choice: LegalActionDict) -> int | None:
     return None
 
 
-def _describe_satisfied_claim(legal_choice: LegalActionDict, *, action_label: str) -> str | None:
-    """Which challenge card this action actually claimed (best-effort from server hints)."""
+def _is_claim_challenge_kind(kind: object) -> bool:
+    return str(kind or "").lower().replace("_", "") == "claimchallenge"
+
+
+def _is_skip_kind(kind: object) -> bool:
+    return str(kind or "").lower().replace("_", "") == "skip"
+
+
+def _claim_title_from_action(legal_choice: LegalActionDict) -> str | None:
+    """``ClaimChallenge`` carries the title on the action — not under ``potentialChallengeClaims``."""
+    title = legal_choice.get("challengeTitle") or legal_choice.get("claimCondition")
+    if title is None:
+        return None
+    text = str(title).strip()
+    return text or None
+
+
+def _certain_claim_titles(legal_choice: LegalActionDict) -> list[str]:
     claims = legal_choice.get("potentialChallengeClaims") or []
+    titles = [
+        str(claim.get("challengeTitle") or claim.get("claimCondition"))
+        for claim in claims
+        if claim.get("certainty") == "CERTAIN"
+        and (claim.get("challengeTitle") or claim.get("claimCondition"))
+    ]
+    return [title for title in titles if title]
+
+
+def _describe_satisfied_claim(
+    legal_choice: LegalActionDict,
+    *,
+    action_label: str,
+    claim_titles: list[str] | None = None,
+    fallback_titles: list[str] | None = None,
+) -> str | None:
+    """Which challenge card this action banked — prefer scoring DTO titles, else menu hints."""
     slot = _challenge_slot(legal_choice)
     slot_bit = f"@slot{slot}" if slot is not None else ""
-    if not claims:
-        return f"unknown({action_label})"
+    # Honest owner: submit scoring.challengeClaimsUs (hand diff on the server).
+    if claim_titles:
+        if len(claim_titles) == 1:
+            return f"{claim_titles[0]}{slot_bit}({action_label})"
+        return f"[{','.join(claim_titles)}]{slot_bit}({action_label})"
+    # Explicit claim pick: title lives on the action row itself.
+    if _is_claim_challenge_kind(legal_choice.get("kind")):
+        title = _claim_title_from_action(legal_choice)
+        if title is not None:
+            return f"{title}{slot_bit}({action_label})"
+    claims = legal_choice.get("potentialChallengeClaims") or []
     certain = [claim for claim in claims if claim.get("certainty") == "CERTAIN"]
     pool = certain or claims
-    if len(pool) == 1:
-        title = pool[0].get("challengeTitle") or pool[0].get("claimCondition")
-        return f"{title}{slot_bit}({action_label})"
-    titles = [str(claim.get("challengeTitle") or claim.get("claimCondition")) for claim in pool]
-    return f"one-of[{','.join(titles)}]{slot_bit}({action_label})"
+    if pool:
+        if len(pool) == 1:
+            title = pool[0].get("challengeTitle") or pool[0].get("claimCondition")
+            return f"{title}{slot_bit}({action_label})"
+        titles = [str(claim.get("challengeTitle") or claim.get("claimCondition")) for claim in pool]
+        return f"one-of[{','.join(titles)}]{slot_bit}({action_label})"
+    # Auto-claim on Skip after a annotated player action — Skip row has no claim hints.
+    if fallback_titles:
+        if len(fallback_titles) == 1:
+            return f"{fallback_titles[0]}{slot_bit}({action_label})"
+        return f"one-of[{','.join(fallback_titles)}]{slot_bit}({action_label})"
+    return f"unknown({action_label})"
 
 
 def _is_replace_challenge_kind(kind: object) -> bool:

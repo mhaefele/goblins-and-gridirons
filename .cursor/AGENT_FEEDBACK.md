@@ -387,6 +387,13 @@ state / eval baselines without being explicit. Metadata hints ≠ action keys
 ### A4 — Prefer clearer logs over clever silence
 When rewards / drill outcomes happen, make them readable in plain English (often
 one line). Don’t hide the signal in jargon or empty TensorBoard columns.
+Name the real artifact — `claimed=unknown(claimChallenge(0)*+)` is useless when
+the action already carries `challengeTitle` / `claimCondition` (or the prior row’s
+CERTAIN hints for Skip auto-claim).
+
+Bank expand labels: say what the search did (`reachesPass`, `expandKind`,
+`reachesPassOnly`) — not ML-paper “oracle.” If Mike asks “what is X?”, the name
+failed; rename in the same change.
 
 ### A5 — Search purity before curriculum hacks
 When adding solvable-move / deterministic search, show a pure search first;

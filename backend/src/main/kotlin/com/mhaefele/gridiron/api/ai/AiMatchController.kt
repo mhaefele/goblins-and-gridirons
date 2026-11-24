@@ -11,6 +11,7 @@ import com.mhaefele.gridiron.api.ai.mapping.AiPackedMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
 import com.mhaefele.gridiron.api.dto.response.LegalAction
+import com.mhaefele.gridiron.model.CardState
 import com.mhaefele.gridiron.model.MatchProgress
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.shared.LegalActionId
@@ -121,7 +122,7 @@ class AiMatchController(
         val matchId = beforeState.id
         val timing = submitTiming.startTiming(matchId)
         val afterState = timing.engine { matchGame.submitActionOutcome(matchId, legalActionId).newState }
-        val scoring = scoringDelta(beforeState.progress, afterState.progress, seat)
+        val scoring = scoringDelta(beforeState, afterState, seat)
         // # DEVIATION: use trainingEpisodeEnded (coach window), not match-ended alone —
         // otherwise window-end still packs a live menu and fails "terminal step must have empty legals".
         val handedOff = !afterState.harnessEpisodeOver() && afterState.actingSeat() != seat
@@ -167,16 +168,18 @@ class AiMatchController(
 }
 
 /** Perspective-relative TD / challenge-card deltas for one submit ([seat] = “us”). */
-internal fun scoringDelta(before: MatchProgress, after: MatchProgress, seat: TeamSide): AiScoringDeltaDto {
-    val (tdUsBefore, tdThemBefore) = touchdownsRelative(before, seat)
-    val (tdUsAfter, tdThemAfter) = touchdownsRelative(after, seat)
-    val (cardsUsBefore, cardsThemBefore) = challengeCardsRelative(before, seat)
-    val (cardsUsAfter, cardsThemAfter) = challengeCardsRelative(after, seat)
+internal fun scoringDelta(before: MatchState, after: MatchState, seat: TeamSide): AiScoringDeltaDto {
+    val (tdUsBefore, tdThemBefore) = touchdownsRelative(before.progress, seat)
+    val (tdUsAfter, tdThemAfter) = touchdownsRelative(after.progress, seat)
+    val (cardsUsBefore, cardsThemBefore) = challengeCardsRelative(before.progress, seat)
+    val (cardsUsAfter, cardsThemAfter) = challengeCardsRelative(after.progress, seat)
     return AiScoringDeltaDto(
         touchdownsUs = tdUsAfter - tdUsBefore,
         touchdownsThem = tdThemAfter - tdThemBefore,
         challengeCardsUs = cardsUsAfter - cardsUsBefore,
         challengeCardsThem = cardsThemAfter - cardsThemBefore,
+        challengeClaimsUs = challengeClaimsGained(before.cards, after.cards, seat),
+        challengeClaimsThem = challengeClaimsGained(before.cards, after.cards, seat.opposite()),
     )
 }
 
@@ -185,6 +188,26 @@ private fun touchdownsRelative(progress: MatchProgress, perspective: TeamSide): 
 
 private fun challengeCardsRelative(progress: MatchProgress, perspective: TeamSide): Pair<Int, Int> =
     progress.challengeCards(perspective) to progress.challengeCards(perspective.opposite())
+
+/**
+ * Challenge titles newly in [team]'s hand after this submit (display names).
+ *
+ * Hand multiset diff — claim adds a card; trim/spend remove. Excess in [after] vs [before]
+ * are this submit's claims. Order follows [after] hand (newest appended last by mutator).
+ */
+private fun challengeClaimsGained(before: CardState, after: CardState, team: TeamSide): List<String> {
+    val remaining = before.handCards(team).groupingBy { it.challenge }.eachCount().toMutableMap()
+    val gained = mutableListOf<String>()
+    for (card in after.handCards(team)) {
+        val left = remaining[card.challenge] ?: 0
+        if (left > 0) {
+            remaining[card.challenge] = left - 1
+        } else {
+            gained += card.challenge.displayName
+        }
+    }
+    return gained
+}
 
 /** Match over or scenario coach-window over. */
 private fun MatchState.harnessEpisodeOver(): Boolean =

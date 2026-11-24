@@ -41,6 +41,8 @@ def _scoring_view() -> dict:
         "touchdownsThem": 0,
         "challengeCardsUs": 0,
         "challengeCardsThem": 0,
+        "challengeClaimsUs": [],
+        "challengeClaimsThem": [],
     }
 
 
@@ -171,6 +173,21 @@ def test_assert_packed_submit_requires_scoring() -> None:
     result = _minimal_submit()
     del result["scoring"]["challengeCardsUs"]
     with pytest.raises(GridironApiError, match="missing challengeCardsUs"):
+        _assert_packed_submit(result)
+
+
+def test_assert_packed_submit_requires_scoring_claim_titles() -> None:
+    result = _minimal_submit()
+    del result["scoring"]["challengeClaimsUs"]
+    with pytest.raises(GridironApiError, match="missing challengeClaimsUs"):
+        _assert_packed_submit(result)
+
+
+def test_assert_packed_submit_rejects_claim_title_count_mismatch() -> None:
+    result = _minimal_submit()
+    result["scoring"]["challengeCardsUs"] = 1
+    result["scoring"]["challengeClaimsUs"] = []
+    with pytest.raises(GridironApiError, match="challengeClaimsUs length"):
         _assert_packed_submit(result)
 
 
