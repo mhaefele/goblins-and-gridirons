@@ -13,8 +13,10 @@ import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
 /**
- * Three different Players make three different Actions — claim on the third.
- * Soft-mask is progressive freshness (unused player + unused action type), not [claimsFocus].
+ * Three different Players make three different Actions — claim on the third (any action kinds,
+ * same as the card). Soft-mask is progressive freshness (unused player + unused type), not
+ * [claimsFocus]. Opening cast still guarantees a Run + Mark + Block triple so placement is
+ * solvable; Foul / Sidestep / Throw / … remain legal path if they add a new player×type.
  *
  * Lookahead PASS not required — fat LA can burn the turn on a line that never banks the card.
  */
@@ -59,16 +61,17 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         }
     }
 
-    /** Only Run/Mark/Block from distinct players count — Reserves does not advance All Hands. */
+    /**
+     * Distinct non-free trainer player×type pairs — same grain as [ClaimEligibility] All Hands
+     * (any action kind), not a Run/Mark/Block-only subset.
+     */
     override fun lessonBudgetedActionsCompleted(state: MatchState): Int {
         val trainer = trainerSide(state)
-        val lessonTypes = setOf(ActionType.RUN, ActionType.MARK, ActionType.BLOCK)
         val players = linkedSetOf<PlayerId>()
         val types = linkedSetOf<ActionType>()
         var completed = 0
         for (logged in state.currentTurnState.actionsThisTurn) {
             if (logged.isFree) continue
-            if (logged.actionType !in lessonTypes) continue
             if (state.board.players[logged.playerId]?.team != trainer) continue
             if (logged.playerId in players || logged.actionType in types) continue
             players += logged.playerId
@@ -78,7 +81,7 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         return completed
     }
 
-    /** Any unused basic player action from a player who has not acted yet — order does not matter for the claim. */
+    /** Unused basic action kind from a player who has not acted — order does not matter for the claim. */
     private fun isFreshTeamAction(
         action: LegalAction,
         state: MatchState,

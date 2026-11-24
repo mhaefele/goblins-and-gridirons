@@ -396,7 +396,8 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Tests gap (pre-fix)** | Passing-path / open-menu tests prove lesson PASS, not “wrong lesson absent.” LookaheadSolveEval is off for Keep Running / Clean Sweep. |
 
 - [x] **Ball-in-play + opening anti-TD invariants** — `ensureBallInPlayForClaimEpisode` always parks on an opposition holder (never a trainer-pickupable loose ball; d0 deploys one far opp) + claim `validateClaimBoard` / Clean Sweep + [`ChallengeClaimTrainingScenarioTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/ChallengeClaimTrainingScenarioTest.kt) asserts.
-- [ ] **Grab It throw→score isolation** — after pickup, no legal throw/handoff line that scores this turn (scatter / receiver beyond-move).
+- [x] **Grab It throw→score isolation (scatter)** — `placeRunnerBesideLooseBall` registers ball-square throw scatter so Hold-ball difficulty extras stay off the pickup ruler (same guard as Push Forward carriers). Residual: post-pickup **Run continue** then throw from a new square can still invent a receiver; reopen if draws stay high.
+- [x] **All Hands budget matches card** — `lessonBudgetedActionsCompleted` counts any distinct non-free player×type (Foul / Sidestep / … count); was Run·Mark·Block-only while soft-mask lit every fresh kind.
 
 ### Reward / shaping first
 

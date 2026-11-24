@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
+import com.mhaefele.gridiron.api.ai.training.TrainingBoardBuilder
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimCleanSweepTrainingScenario
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
@@ -141,6 +142,49 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(step.harness.legalRows.filter { it.passingLegal })
             .isNotEmpty()
             .allMatch { it.action is LegalAction.ReplaceChallenge }
+    }
+
+    @Test
+    fun `All Hands passingLegal is a fresh player and action type`() {
+        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_ALL_HANDS, difficulty = 1)
+        matchId = response.matchId
+        ensurePlayerActionSelect(matchId)
+        val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
+        val passing = step.harness.legalRows.filter { it.passingLegal }
+        assertThat(passing).isNotEmpty()
+        // Card allows any kinds — opening cast still offers Run+Mark+Block; path may include Foul etc.
+        assertThat(passing.map { it.action }).allMatch { it is LegalAction.BasicPlayerAction }
+        val players = passing.mapNotNull { (it.action as? LegalAction.PlayerLegalAction)?.playerId }.toSet()
+        val types = passing.map { it.action.actionType }.toSet()
+        assertThat(players.size).isGreaterThanOrEqualTo(3)
+        assertThat(types.size).isGreaterThanOrEqualTo(3)
+    }
+
+    @Test
+    fun `Grab It d5 keeps Hold-ball teammates out of pickup throw range`() {
+        // Difficulty scatter used to park catchers under the pickup ruler → throw → TD (wrong lesson).
+        withRandomDiceRetries {
+            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_GRAB_IT, difficulty = 5)
+            val state = loadMatch(response.matchId)
+            val ballSq = state.board.allSquares().single { it.looseBallId != null }
+            val trainer = state.trainingEpisode!!.trainerSide
+            val throwDisk = TrainingBoardBuilder(state.board).also { it.registerBallCarrierThrowScatter(ballSq) }
+            val pickupActorIds = state.board.players.values
+                .filter { it.team == trainer && it.status != PlayerStatus.RESERVES }
+                .filter { chebyshev(state.board.findSquare(it.id).coordinate, ballSq.coordinate) == 1 }
+                .map { it.id }
+                .toSet()
+            val leaks = state.board.players.values.filter { player ->
+                if (player.team != trainer || player.status == PlayerStatus.RESERVES) return@filter false
+                if (player.id in pickupActorIds) return@filter false
+                if (!player.profile.stats.throwStat.canHoldBall()) return@filter false
+                val sq = state.board.findSquare(player.id)
+                !throwDisk.holdBallNotInThrowRange(player, sq)
+            }
+            assertThat(leaks)
+                .withFailMessage("Grab It d5: Hold-ball teammate(s) under pickup throw ruler from $ballSq: $leaks")
+                .isEmpty()
+        }
     }
 
     @Test

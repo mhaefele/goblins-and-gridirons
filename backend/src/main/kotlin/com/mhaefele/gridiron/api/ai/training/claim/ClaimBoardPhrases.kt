@@ -30,6 +30,8 @@ internal object ClaimBoardPhrases {
     /**
      * "Place a runner next to a loose ball, too far from the scoring End Zone to score after pickup."
      * Beyond-move + avoid around the ball keep Grab It from leaking Play to the Stands after pickup.
+     * [TrainingBoardBuilder.registerBallCarrierThrowScatter] on the ball square blocks Hold-ball
+     * difficulty scatter under the pickup throw ruler (pickup → throw → teammate TD).
      */
     fun placeRunnerBesideLooseBall(setup: TrainingBoardBuilder, trainerSide: TeamSide) {
         val scoringEndZone = trainerSide.opposite()
@@ -46,6 +48,7 @@ internal object ClaimBoardPhrases {
         setup.markScatterAvoid(runner)
         val ballSquare = setup.emptyAdjacentSquares(runner.square) { setup.beyondMoveOf(scoringEndZone)(runner.player)(it) }.random()
         setup.markScatterAvoid(setup.placeLooseBallAt(ballSquare))
+        setup.registerBallCarrierThrowScatter(ballSquare)
         setup.emptyAdjacentSquares(ballSquare).filter { it != runner.square }.forEach { setup.markScatterAvoid(it) }
         setup.markOppositionScatterAvoid(ballSquare, *setup.emptyAdjacentSquares(ballSquare).toTypedArray())
     }
