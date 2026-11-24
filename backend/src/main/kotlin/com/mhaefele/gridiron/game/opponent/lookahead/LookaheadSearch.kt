@@ -3,6 +3,7 @@ package com.mhaefele.gridiron.game.opponent.lookahead
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.model.MatchDiceScript
+import com.mhaefele.gridiron.model.MatchDiceSupply
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.action.pending.regular.RegularPlayerActionLegalMovesGenerator
 import com.mhaefele.gridiron.game.cards.ActionAttachedClaims
@@ -576,7 +577,7 @@ class LookaheadSearch(
             if (action is LegalAction.Block) {
                 if (!timedOut(deadlineNanos)) {
                     val alt = applyAndSettle(
-                        state.copy(dice = MatchDiceScript(block = listOf(BlockDieFace.SMASH))),
+                        state.copy(dice = MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SMASH))),
                         action,
                         team,
                         10,
@@ -593,14 +594,18 @@ class LookaheadSearch(
         }
     }
 
-    /** Only script when the action cannot proceed without a primary roll. Blocks blend in [dryRun]. */
+    /**
+     * Primary face queued, then [MatchDiceSupply.AWESOME] forever for secondary rolls
+     * (bounce D8, armour D6, …). Bare QUEUED queues alone exhaust on throw-fail bounce.
+     * Blocks blend an alternate smash face in [dryRun].
+     */
     private fun primaryDice(action: LegalAction): MatchDiceScript? =
         when (action) {
-            is LegalAction.DeclareRun    -> MatchDiceScript(d6 = listOf(4))
-            is LegalAction.Throw         -> if(action.target.range == ThrowRange.HAND_OFF) null else MatchDiceScript(d6 = listOf(4))
-            is LegalAction.ThrowTeammate -> MatchDiceScript(d6 = listOf(4))
-            is LegalAction.Block         -> MatchDiceScript(block = listOf(BlockDieFace.SHOVE))
-            is LegalAction.Foul          -> MatchDiceScript(block = listOf(BlockDieFace.SMASH))
+            is LegalAction.DeclareRun    -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
+            is LegalAction.Throw         -> if (action.target.range == ThrowRange.HAND_OFF) null else MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
+            is LegalAction.ThrowTeammate -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
+            is LegalAction.Block         -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SHOVE))
+            is LegalAction.Foul          -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SMASH))
             else                         -> null
         }
 

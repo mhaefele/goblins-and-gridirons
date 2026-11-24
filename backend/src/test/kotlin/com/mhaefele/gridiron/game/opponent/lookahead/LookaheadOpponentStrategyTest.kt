@@ -144,6 +144,23 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
     }
 
     @Test
+    fun `evaluate dry-run throw that fails still settles bounce without exhausting D8`() {
+        // Bruiser TV6 short needs 6 — primaryDice scripts a 4 → Fail → bounce needs D8.
+        val scenario = GameScenario.board()
+        scenario.holdingBall(scenario.addPlayer(Coordinate(5, 6), profile = TestProfiles.orcBruiser()))
+        scenario.addPlayer(Coordinate(5, 4), profile = TestProfiles.withMove(2))
+        val state = matchState(board = scenario.board, activeCoach = TeamSide.HOME)
+        val throwAction = legalMovesGenerator.forActingCoach(state).filterIsInstance<LegalAction.Throw>()
+            .first { it.target.destination == Coordinate(5, 4) }
+        assertThat(throwAction.target.throwCheckNeeded).isGreaterThan(4)
+
+        val ranked = search.evaluate(state, listOf(throwAction))
+
+        assertThat(ranked).hasSize(1)
+        assertThat(ranked.single().action).isEqualTo(throwAction)
+    }
+
+    @Test
     fun `fastFollowUp only returns actions from the current legal list`() {
         val scenario = GameScenario.board()
         scenario.addPlayer(Coordinate(5, 6), profile = TestProfiles.withMove(2))
