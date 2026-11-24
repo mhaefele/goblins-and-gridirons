@@ -3,7 +3,6 @@ package com.mhaefele.gridiron.game.opponent.lookahead
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.model.MatchDiceScript
-import com.mhaefele.gridiron.model.MatchDiceSupply
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.action.pending.regular.RegularPlayerActionLegalMovesGenerator
 import com.mhaefele.gridiron.game.cards.ActionAttachedClaims
@@ -68,6 +67,8 @@ class LookaheadSearch(
     private val depth = 2
     private val maxNodes = 144
     private val pruneMargin = 50.0
+    /** Fixed seed so dry-run leftover rolls are repeatable across evaluate nodes. */
+    private val dryRunDiceSeed = 42L
 
     data class Evaluation(val action: LegalAction, val score: Double)
 
@@ -577,7 +578,7 @@ class LookaheadSearch(
             if (action is LegalAction.Block) {
                 if (!timedOut(deadlineNanos)) {
                     val alt = applyAndSettle(
-                        state.copy(dice = MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SMASH))),
+                        state.copy(dice = dryRunDice(block = listOf(BlockDieFace.SMASH))),
                         action,
                         team,
                         10,
@@ -595,19 +596,24 @@ class LookaheadSearch(
     }
 
     /**
-     * Primary face queued, then [MatchDiceSupply.AWESOME] forever for secondary rolls
-     * (bounce D8, armour D6, …). Bare QUEUED queues alone exhaust on throw-fail bounce.
-     * Blocks blend an alternate smash face in [dryRun].
+     * Primary face at the head, then a seeded leftover tape ([MatchDiceScript.fromSeed]) for
+     * bounce / armour / … — same spirit as pre-fix “only script the primary”, without empty-queue
+     * exhaust or AWESOME forever-1 bounce ping-pong. Blocks blend smash in [dryRun].
      */
     private fun primaryDice(action: LegalAction): MatchDiceScript? =
         when (action) {
-            is LegalAction.DeclareRun    -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
-            is LegalAction.Throw         -> if (action.target.range == ThrowRange.HAND_OFF) null else MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
-            is LegalAction.ThrowTeammate -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, d6 = listOf(4))
-            is LegalAction.Block         -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SHOVE))
-            is LegalAction.Foul          -> MatchDiceScript(supply = MatchDiceSupply.AWESOME, block = listOf(BlockDieFace.SMASH))
+            is LegalAction.DeclareRun    -> dryRunDice(d6 = listOf(4))
+            is LegalAction.Throw         -> if (action.target.range == ThrowRange.HAND_OFF) null else dryRunDice(d6 = listOf(4))
+            is LegalAction.ThrowTeammate -> dryRunDice(d6 = listOf(4))
+            is LegalAction.Block         -> dryRunDice(block = listOf(BlockDieFace.SHOVE))
+            is LegalAction.Foul          -> dryRunDice(block = listOf(BlockDieFace.SMASH))
             else                         -> null
         }
+
+    private fun dryRunDice(d6: List<Int> = emptyList(), block: List<BlockDieFace> = emptyList()): MatchDiceScript {
+        val leftovers = MatchDiceScript.fromSeed(dryRunDiceSeed)
+        return leftovers.copy(d6 = d6 + leftovers.d6, block = block + leftovers.block)
+    }
 
     /** Compact key for TT within one evaluate() — not a cryptographic hash. */
     private fun positionKey(state: MatchState): Long {

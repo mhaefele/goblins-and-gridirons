@@ -145,7 +145,7 @@ class LookaheadOpponentStrategyTest : BaseApiTest() {
 
     @Test
     fun `evaluate dry-run throw that fails still settles bounce without exhausting D8`() {
-        // Bruiser TV6 short needs 6 — primaryDice scripts a 4 → Fail → bounce needs D8.
+        // Bruiser TV6 short needs 6 — primaryDice scripts a 4 → Fail → bounce uses seeded leftover D8.
         val scenario = GameScenario.board()
         scenario.holdingBall(scenario.addPlayer(Coordinate(5, 6), profile = TestProfiles.orcBruiser()))
         scenario.addPlayer(Coordinate(5, 4), profile = TestProfiles.withMove(2))

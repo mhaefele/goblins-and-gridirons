@@ -50,6 +50,16 @@ class ContextualDiceRollerTest {
     }
 
     @Test
+    fun `queued empty channel falls through to random`() {
+        // Script present but D8 queue empty (e.g. leftover placement tape) — must not crash bounce.
+        withSession(MatchDiceScript(d6 = listOf(3))) {
+            assertThat(bean.d6()).isEqualTo(3)
+            assertThat(bean.d8()).isBetween(1, 8)
+            assertThat(bean.d6()).isBetween(1, 6)
+        }
+    }
+
+    @Test
     fun `awesome match script forever`() {
         withSession(MatchDiceScript.awesome()) {
             assertThat(bean.d6()).isEqualTo(6)

@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.integration.support
 
 import com.mhaefele.gridiron.api.MatchGame
+import com.mhaefele.gridiron.api.MatchNotFoundException
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.shared.Direction
@@ -22,7 +23,13 @@ class MatchTestDice(
         }
 
     fun reset(): MatchTestDice {
-        if (hasMatchId()) matchGame.clearTestDice(matchId())
+        // Before/AfterEach always call reset; arena / deleteMatch may already have removed the match.
+        if (hasMatchId()) {
+            try {
+                matchGame.clearTestDice(matchId())
+            } catch (_: MatchNotFoundException) {
+            }
+        }
         return this
     }
 

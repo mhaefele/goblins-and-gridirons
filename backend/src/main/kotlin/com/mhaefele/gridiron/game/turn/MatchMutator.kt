@@ -107,8 +107,14 @@ class MatchMutator(
     /** Replace or clear the match-owned dice script (null → fall through to Spring roller). */
     fun replaceDice(script: MatchDiceScript?) { _dice = script }
 
-    /** True when [MatchState.dice] is set — [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] will consume here. */
+    /** True when [MatchState.dice] is set — [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] may consume here. */
     fun hasDiceScript(): Boolean = _dice != null
+
+    fun canTakeD6(): Boolean = _dice?.canProvideD6() == true
+
+    fun canTakeD8(): Boolean = _dice?.canProvideD8() == true
+
+    fun canTakeBlock(count: Int): Boolean = _dice?.canProvideBlock(count) == true
 
     fun takeD6(): Int {
         val script = checkNotNull(_dice) { "takeD6 requires MatchDiceScript" }

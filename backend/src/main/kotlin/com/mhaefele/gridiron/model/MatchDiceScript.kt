@@ -8,10 +8,13 @@ import kotlin.random.Random
  * upcoming rolls (and awesome/terrible supply) without a parallel roller side-channel.
  *
  * Consume order: non-empty queue heads first, then forever [MatchDiceSupply.AWESOME] /
- * [MatchDiceSupply.TERRIBLE], else [MatchDiceSupply.QUEUED] errors when that queue is empty.
+ * [MatchDiceSupply.TERRIBLE]. [MatchDiceSupply.QUEUED] with an empty channel is “no script face”
+ * — [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] falls through to live random
+ * ([canProvideD6] / [canProvideD8] / [canProvideBlock]); [takeD6] / [takeD8] / [takeBlock] still
+ * error if called when that channel cannot provide (direct unit / overlay misuse).
  */
 data class MatchDiceScript(
-    /** Forever faces after queues empty; [QUEUED] means no forever fallback. */
+    /** Forever faces after queues empty; [QUEUED] means no forever fallback (roller fallthrough). */
     val supply: MatchDiceSupply = MatchDiceSupply.QUEUED,
     /** Upcoming D6 faces (1–6), head-first. */
     val d6: List<Int> = emptyList(),
@@ -23,6 +26,15 @@ data class MatchDiceScript(
     init {
         d6.forEach { require(it in 1..6) { "MatchDiceScript D6 must be 1–6, got $it" } }
         d8.forEach { require(it in 1..8) { "MatchDiceScript D8 must be 1–8, got $it" } }
+    }
+
+    fun canProvideD6(): Boolean = d6.isNotEmpty() || supply != MatchDiceSupply.QUEUED
+
+    fun canProvideD8(): Boolean = d8.isNotEmpty() || supply != MatchDiceSupply.QUEUED
+
+    fun canProvideBlock(count: Int): Boolean {
+        require(count > 0) { "Block dice count must be positive" }
+        return block.size >= count || supply != MatchDiceSupply.QUEUED
     }
 
     fun takeD6(): Pair<Int, MatchDiceScript> {
@@ -88,7 +100,7 @@ data class MatchDiceScript(
 
 /** How [MatchDiceScript] produces faces. */
 enum class MatchDiceSupply {
-    /** Consume [MatchDiceScript.d6] / [d8] / [block] queues. */
+    /** Consume queues; empty channel → live random via [com.mhaefele.gridiron.game.dice.ContextualDiceRoller]. */
     QUEUED,
     /** Forever 6 / bounce-1 / SMASH. */
     AWESOME,

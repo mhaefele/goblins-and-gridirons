@@ -4,19 +4,18 @@ import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.shared.LegalActionId
 
 /**
- * Collects per-legal live `passingLegal` vs expand labels while expanding one state.
+ * Collects per-legal live `passingLegal` vs expand labels while classifying one state.
  *
- * Child [ScenarioBankExpandOutcome.Active] (incl. PASS terminal) ⇒ this legal **reaches PASS**
- * under the seeded tape; [ScenarioBankExpandOutcome.Dead] ⇒ not.
+ * [reachesPass] is seeded-dice reachability of drill PASS (not the heuristic).
  */
 class ScenarioBankMoveAccumulator {
     private val rows = ArrayList<Row>()
 
-    fun add(legal: LegalAction, heuristicPassing: Boolean, childOutcome: ScenarioBankExpandOutcome) {
+    fun add(legal: LegalAction, heuristicPassing: Boolean, reachesPass: Boolean) {
         rows += Row(
             actionId = legal.id,
             heuristicPassing = heuristicPassing,
-            reachesPass = childOutcome is ScenarioBankExpandOutcome.Active,
+            reachesPass = reachesPass,
         )
     }
 

@@ -321,6 +321,13 @@ class TrainingScenarios(
                 script.pickPlacementAdvanceMove(current, trainerSide, annotatedLegals(current))
             }
         }
+        // Held-check primes play a budgeted Block/Throw through MatchActionRunner → grader stamps
+        // OFF_PATH (prime is not `passingLegal`). That scaffolding is not the learner path — reset
+        // so the held window opens ON_PATH (same as a fresh episode).
+        state = resetPathAfterPlacementPrimes(state, script)
+        // Placement tape (QUEUED / awesome / terrible) must not survive onto the saved match —
+        // leftover QUEUED with empty D8 crashes live New Ball bounce / computer play.
+        state = state.copy(dice = null)
         require(state.currentTurnState.activeCoach == trainerSide) { "${script.scenario.name}: trainer $trainerSide must act first, was ${state.currentTurnState.activeCoach}" }
 
         if (script is AbstractChallengeClaimTrainingScenario) {
@@ -487,6 +494,14 @@ class TrainingScenarios(
             current = matchActionRunner.play(current, next)
         }
         return current
+    }
+
+    /** Clear OFF_PATH left by held-check placement primes so the learner seat starts ON_PATH. */
+    private fun resetPathAfterPlacementPrimes(state: MatchState, script: AbstractTrainingScenario): MatchState {
+        val episode = state.trainingEpisode ?: return state
+        if (!script.hasPassingLessonPath) return state
+        if (!episode.drillStatus.isInProgress) return state
+        return state.copy(trainingEpisode = episode.copy(drillStatus = TrainingDrillStatus.ON_PATH))
     }
 
     /**

@@ -154,6 +154,8 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
         val DRAW_OK_ON_PATH_WALK = setOf(
             TrainingScenarioEnum.CLAIM_CLEAN_SWEEP,
             TrainingScenarioEnum.CLAIM_ALL_HANDS,
+            // Sidestep→Run→Mark chain; AWESOME/TERRIBLE mid-path can still bank a wrong-lesson draw.
+            TrainingScenarioEnum.CLAIM_STAR_TURN,
         )
     }
 }

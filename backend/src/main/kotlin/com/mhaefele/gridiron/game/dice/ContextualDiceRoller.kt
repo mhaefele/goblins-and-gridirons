@@ -8,7 +8,8 @@ import org.springframework.stereotype.Component
 /**
  * Injected [DiceRoller] for d6 / d8 / block:
  * 0. [DiceRollerContext.withMatchMutator] must be active (else throw)
- * 1. Bound session [MatchState.dice] when set
+ * 1. Bound session [MatchState.dice] when that channel can still provide a face
+ *    (queue head, or awesome/terrible forever) — empty [MatchDiceSupply.QUEUED] → fall through
  * 2. [RandomDiceRoller]
  *
  * [shuffle] is always [random] (match script does not own deck entropy).
@@ -31,19 +32,19 @@ class ContextualDiceRoller(
 
     override fun d6(): Int {
         val session = diceRollerContext.matchMutator()
-        if (session.hasDiceScript()) return session.takeD6()
+        if (session.canTakeD6()) return session.takeD6()
         return random.d6()
     }
 
     override fun d8(): Int {
         val session = diceRollerContext.matchMutator()
-        if (session.hasDiceScript()) return session.takeD8()
+        if (session.canTakeD8()) return session.takeD8()
         return random.d8()
     }
 
     override fun blockDice(count: Int): List<BlockDieFace> {
         val session = diceRollerContext.matchMutator()
-        if (session.hasDiceScript()) return session.takeBlockDice(count)
+        if (session.canTakeBlock(count)) return session.takeBlockDice(count)
         return random.blockDice(count)
     }
 

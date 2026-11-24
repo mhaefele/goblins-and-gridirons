@@ -399,6 +399,14 @@ failed; rename in the same change.
 When adding solvable-move / deterministic search, show a pure search first;
 don’t spray curriculum special-cases through the search core on day one.
 
+### A6 — Bank expand must not gate on `passingLegal` / `isPassingScenarioMove`
+Scenario-bank search exists to **inform** heuristic passing moves (`addPassing` /
+`removePassing`). Filtering the expand frontier with `isPassingScenarioMove` is
+circular — search ≡ heuristic, no corrections. Trim on domain eligibility only
+(used player, used action type, claimable trio, star id, …), then **compare** to
+the heuristic. (When eligibility *is* the whole heuristic today — Keep Running /
+All Hands — say that in the filter KDoc; still don’t call `isPassingScenarioMove`.)
+
 ---
 
 ## Review rituals (agent side)

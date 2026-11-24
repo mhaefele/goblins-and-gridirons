@@ -12,6 +12,10 @@ import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.ALL_HANDS
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.KEEP_RUNNING
+import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -19,10 +23,14 @@ import kotlin.random.Random
 import kotlin.reflect.KClass
 
 /**
- * Offline seeded-dice expand — recursive eval into a [ScenarioBankExpandCache].
+ * Offline seeded-dice expand — classify menus into a [ScenarioBankExpandCache].
  *
- * Entry ([expand]) is the outline; [Eval.eval] is the recursion; [ScenarioBankMoveAccumulator]
- * and the cache own their jobs.
+ * Outline ([expand]): seed → [Eval.classify] → record.
+ *
+ * Per seat, each legal is labeled with short-circuit [Eval.reachesPass] (not a full classify of
+ * the child). Keep Running / All Hands then deepen **one** winning path per unused player so
+ * path-destination soup does not recurse 80³ classifications; Star Turn / Clean Sweep deepen
+ * every winning in-progress child.
  */
 @Component
 class ScenarioBankExpander(
@@ -36,12 +44,13 @@ class ScenarioBankExpander(
         val cache = ScenarioBankExpandCache()
         val seededOpening = opening.copy(dice = MatchDiceScript.fromSeed(diceSeed.value))
         val eval = Eval(episode.scenario, episode.trainerSide, trainingScenarios.implementation(episode.scenario), cache)
-        val rootOutcome = eval.eval(seededOpening, moveIndex = 0)
-        check(rootOutcome is ScenarioBankExpandOutcome.Active) { "${episode.scenario.name} d${episode.difficulty}: opening is Dead under seeded dice" }
+        eval.classify(seededOpening, moveIndex = 0)
+        val rootKey = ScenarioBankReachabilityKey(fingerprints.of(seededOpening), seededOpening.dice)
+        check(cache.get(rootKey) is ScenarioBankExpandOutcome.Active) { "${episode.scenario.name} d${episode.difficulty}: opening is Dead under seeded dice" }
         return cache.toOpeningRecord(opening, diceSeed, eval.applyCount)
     }
 
-    /** Per-opening recursion. Spring collaborators stay on the outer [@Component]. */
+    /** Per-opening workspace. Spring collaborators stay on the outer [@Component]. */
     private inner class Eval(
         private val scenario: TrainingScenarioEnum,
         private val trainerSide: TeamSide,
@@ -51,29 +60,47 @@ class ScenarioBankExpander(
         var applyCount: Int = 0
             private set
 
-        fun eval(state: MatchState, moveIndex: Int): ScenarioBankExpandOutcome {
+        /** Existential PASS reachability — short-circuits on the first winning legal. */
+        private val reachByKey = HashMap<ScenarioBankReachabilityKey, Boolean>()
+
+        fun classify(state: MatchState, moveIndex: Int) {
             val fingerprint = fingerprints.of(state)
             val key = ScenarioBankReachabilityKey(fingerprint, state.dice)
-            cache.get(key)?.let { return it }
+            if (cache.get(key) != null) return
 
             terminalOutcome(state, moveIndex, fingerprint)?.let { terminal ->
                 cache.put(key, terminal)
-                return terminal
+                return
             }
 
             val moveAccumulator = ScenarioBankMoveAccumulator()
+            val followUps = ArrayList<MatchState>()
+            val deepenedPlayers = HashSet<PlayerId>()
+            val deepenOnePathPerPlayer = scenario == TrainingScenarioEnum.CLAIM_KEEP_RUNNING || scenario == TrainingScenarioEnum.CLAIM_ALL_HANDS
+
             for (legal in filteredLegals(state)) {
                 logApply()
                 val childState = matchActionRunner.play(state, legal)
-                val childOutcome = eval(childState, moveIndex + 1)
                 val heuristicPassing = trainingScenarios.isPassingScenarioMove(legal, state)
+                // Keep-replace Dead-proofs exhaust run/path soup; skip search when focus title is gone.
+                val childReachesPass = when {
+                    legal is LegalAction.ReplaceChallenge && !heuristicPassing -> keepReplaceMayStillReachPass(childState) && reachesPass(childState)
+                    else                                                       -> reachesPass(childState)
+                }
                 // Keep/focus replace that still reaches PASS under this seed — lesson is “discard the
                 // bait”; bank that opening would teach the wrong discard. Retry a new seat/seed.
-                if (legal is LegalAction.ReplaceChallenge && !heuristicPassing && childOutcome is ScenarioBankExpandOutcome.Active) {
+                if (legal is LegalAction.ReplaceChallenge && !heuristicPassing && childReachesPass) {
                     throw IllegalStateException(
                         "${scenario.name}: keep-replace ${legal.id} (slot=${legal.slotIndex} ${legal.claimCondition}) " + "still reaches PASS under seeded dice — discard opening",)
                 }
-                moveAccumulator.add(legal, heuristicPassing, childOutcome)
+                moveAccumulator.add(legal, heuristicPassing, childReachesPass)
+                if (!childReachesPass) continue
+                if (!childState.trainingEpisode!!.drillStatus.isInProgress) continue
+                // One winning path per player for Run/Mark/… soup; always deepen claim/replace/skip.
+                if (deepenOnePathPerPlayer && legal is LegalAction.PlayerLegalAction) {
+                    if (!deepenedPlayers.add(legal.playerId)) continue
+                }
+                followUps += childState
             }
 
             val outcome = if (moveAccumulator.containsWin()) {
@@ -89,7 +116,51 @@ class ScenarioBankExpander(
                 ScenarioBankExpandOutcome.Dead
             }
             cache.put(key, outcome)
-            return outcome
+            for (followUp in followUps) classify(followUp, moveIndex + 1)
+        }
+
+        private fun reachesPass(state: MatchState): Boolean {
+            val key = ScenarioBankReachabilityKey(fingerprints.of(state), state.dice)
+            reachByKey[key]?.let { return it }
+            val result = computeReachesPass(state)
+            reachByKey[key] = result
+            return result
+        }
+
+        private fun computeReachesPass(state: MatchState): Boolean {
+            val drillStatus = state.trainingEpisode!!.drillStatus
+            if (drillStatus == TrainingDrillStatus.PASS) return true
+            if (!drillStatus.isInProgress) return false
+            val matchSession = MatchMutator(state)
+            if (matchSession.matchOver || !matchSession.needsPlayerInput()) return false
+            for (legal in filteredLegals(state)) {
+                logApply()
+                val childState = matchActionRunner.play(state, legal)
+                if (legal is LegalAction.ReplaceChallenge && !trainingScenarios.isPassingScenarioMove(legal, state) && !keepReplaceMayStillReachPass(childState)) {
+                    continue
+                }
+                if (reachesPass(childState)) return true
+            }
+            return false
+        }
+
+        /**
+         * After discarding a keep/focus title, full [reachesPass] Dead search is path soup.
+         * If that title is not active and not already banked, the claim lesson cannot PASS.
+         */
+        private fun keepReplaceMayStillReachPass(stateAfterKeepReplace: MatchState): Boolean {
+            val titles = focusTitlesForKeepReplace() ?: return true
+            val active = stateAfterKeepReplace.cards.activeChallengeClaims().toSet()
+            val hand = stateAfterKeepReplace.cards.handCards(trainerSide).map { it.challenge }.toSet()
+            return titles.any { it in active || it in hand }
+        }
+
+        private fun focusTitlesForKeepReplace(): Set<ChallengeClaimCondition>? = when (scenario) {
+            TrainingScenarioEnum.CLAIM_KEEP_RUNNING -> setOf(KEEP_RUNNING)
+            TrainingScenarioEnum.CLAIM_ALL_HANDS    -> setOf(ALL_HANDS)
+            TrainingScenarioEnum.CLAIM_STAR_TURN    -> setOf(ChallengeClaimCondition.STAR_TURN)
+            TrainingScenarioEnum.CLAIM_CLEAN_SWEEP  -> ClaimCleanSweepTrainingScenario.TRIO.toSet()
+            else                                    -> null
         }
 
         private fun terminalOutcome(
@@ -131,9 +202,7 @@ class ScenarioBankExpander(
             // Mid-action: keep full continuation menu (path squares, rerolls, …).
             if (state.currentTurnState.currentPlayerAction != null) return legals
             // Clean Sweep: each budgeted click banks a remaining trio title (replace/claim/skip stay).
-            // Kind soup (Throw/Foul/every Run) is dead for PASS on this cast — do not DFS it.
             if (scenario == TrainingScenarioEnum.CLAIM_CLEAN_SWEEP) {
-                // Claimable now: active ∩ TRIO. Unheld-but-off-tableau titles have no legal to expand.
                 val claimableTrio = state.cards.activeChallengeClaims()
                     .filter { it in ClaimCleanSweepTrainingScenario.TRIO }
                     .toSet()
@@ -142,14 +211,35 @@ class ScenarioBankExpander(
                         legal.potentialChallengeClaims.any { it.claimCondition in claimableTrio }
                 }
             }
+            // Keep Running / All Hands: subtract players (and types) that can no longer progress the
+            // card. Do **not** gate on isPassingScenarioMove — bank search informs that heuristic.
+            if (scenario == TrainingScenarioEnum.CLAIM_KEEP_RUNNING) {
+                val playersDone = state.currentTurnState.actionsThisTurn.map { it.playerId }.toSet()
+                return legals.filter { legal ->
+                    when (legal) {
+                        is LegalAction.ClaimChallenge, is LegalAction.ReplaceChallenge, is LegalAction.Skip -> true
+                        is LegalAction.Run                                                                  -> legal.playerId !in playersDone
+                        else                                                                                -> false
+                    }
+                }
+            }
+            if (scenario == TrainingScenarioEnum.CLAIM_ALL_HANDS) {
+                val log = state.currentTurnState.actionsThisTurn
+                val playersDone = log.map { it.playerId }.toSet()
+                val typesDone = log.map { it.actionType }.toSet()
+                return legals.filter { legal ->
+                    when (legal) {
+                        is LegalAction.ClaimChallenge, is LegalAction.ReplaceChallenge, is LegalAction.Skip -> true
+                        is LegalAction.BasicPlayerAction                                                    -> legal.playerId !in playersDone && legal.actionType !in typesDone
+                        else                                                                                -> false
+                    }
+                }
+            }
             val allowedActionKinds: List<KClass<out LegalAction>>? = when (scenario) {
-                TrainingScenarioEnum.CLAIM_KEEP_RUNNING -> listOf(LegalAction.Run::class)
-                TrainingScenarioEnum.CLAIM_ALL_HANDS    -> listOf(LegalAction.Run::class, LegalAction.Mark::class, LegalAction.Block::class)
-                TrainingScenarioEnum.CLAIM_STAR_TURN    -> listOf(LegalAction.Sidestep::class, LegalAction.Run::class, LegalAction.Mark::class, LegalAction.Block::class)
-                else                                    -> null
+                TrainingScenarioEnum.CLAIM_STAR_TURN -> listOf(LegalAction.Sidestep::class, LegalAction.Run::class, LegalAction.Mark::class, LegalAction.Block::class)
+                else                                 -> null
             }
             if (allowedActionKinds == null) return legals
-            // Coach-select / claim / replace: restrict budgeted kinds; keep claim|replace|skip prompts.
             return legals.filter { legal ->
                 legal is LegalAction.ClaimChallenge || legal is LegalAction.ReplaceChallenge || legal is LegalAction.Skip ||
                     allowedActionKinds.any { it.isInstance(legal) }

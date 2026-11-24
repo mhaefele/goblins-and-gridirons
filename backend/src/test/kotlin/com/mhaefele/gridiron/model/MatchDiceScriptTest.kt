@@ -39,8 +39,13 @@ class MatchDiceScriptTest {
     }
 
     @Test
-    fun `queued d6 exhausts`() {
-        assertThrows<IllegalStateException> { MatchDiceScript().takeD6() }
+    fun `queued empty cannot provide — take still errors`() {
+        val empty = MatchDiceScript()
+        assertThat(empty.canProvideD6()).isFalse()
+        assertThat(empty.canProvideD8()).isFalse()
+        assertThat(empty.canProvideBlock(1)).isFalse()
+        assertThrows<IllegalStateException> { empty.takeD6() }
+        assertThrows<IllegalStateException> { empty.takeD8() }
     }
 
     @Test

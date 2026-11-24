@@ -11,12 +11,14 @@ class ChallengeCardSetupApiTest : BaseApiTest() {
     fun `create match deals three actives and a visible deck top`() {
         val created = api.createMatch(api.defaultCreateMatchRequest())
         val challenges = created.snapshot.gameState.challenges
-        val catalogOrder = ChallengeCardCatalog.allCards().map { it.challenge }
+        val catalog = ChallengeCardCatalog.allCards().map { it.challenge }.toSet()
 
-        // Match-scoped scripts identity-shuffle → catalog deal order
-        assertThat(challenges.activeSlots.map { it!!.challengeCondition })
-            .containsExactly(catalogOrder[0], catalogOrder[1], catalogOrder[2])
-        assertThat(challenges.deckTop!!.challengeCondition).isEqualTo(catalogOrder[3])
+        // Create-time shuffle is live RandomDiceRoller (scripts do not own deck entropy) — assert shape.
+        assertThat(challenges.activeSlots).hasSize(3)
+        assertThat(challenges.activeSlots).allMatch { it != null }
+        assertThat(challenges.activeSlots.map { it!!.challengeCondition }).allMatch { it in catalog }
+        assertThat(challenges.deckTop).isNotNull
+        assertThat(challenges.deckTop!!.challengeCondition).isIn(catalog)
         assertThat(challenges.deckRemaining).isEqualTo(23)
         assertThat(challenges.discardCount).isZero()
         assertThat(challenges.activeSlots.map { it!!.title }).doesNotContain("Stick Close", "Do-Over")
