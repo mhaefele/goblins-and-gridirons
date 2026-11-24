@@ -53,20 +53,21 @@ class AiPlayerAffordanceApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `CLAIM_GRAB_IT marks mightClaim on pickup actor`() {
+    fun `CLAIM_GRAB_IT marks certainClaim on pickup actor`() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.CLAIM_GRAB_IT))
         matchId = response.matchId
         dice.useAwesome()
         playThroughForcedReplaceToPlayerAction(response.matchId)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val claimRows = step.harness.legalRows.filter { choice ->
-            choice.action.potentialChallengeClaims.any { it.certainty == ClaimCertainty.POTENTIAL }
+            choice.action.potentialChallengeClaims.any { it.certainty == ClaimCertainty.CERTAIN }
         }
         assertThat(claimRows).isNotEmpty()
         val actor = rosterPlayerIndex((claimRows.first().action as LegalAction.PlayerLegalAction).playerId)
         val player = step.policy.obs.cells.first { it.player?.playerIndex == actor }.player!!
 
-        assertThat(player.affordance.mightClaimChallenge).isTrue()
+        assertThat(player.affordance.certainClaimChallenge).isTrue()
+        assertThat(player.affordance.mightClaimChallenge).isFalse()
         assertThat(player.affordance.canPickupBall).isTrue()
     }
 

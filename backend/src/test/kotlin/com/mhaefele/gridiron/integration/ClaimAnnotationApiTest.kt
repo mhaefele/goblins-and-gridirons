@@ -12,6 +12,7 @@ import com.mhaefele.gridiron.shared.ActionType
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
+import com.mhaefele.gridiron.shared.ThrowRange
 import com.mhaefele.gridiron.support.TestProfiles
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -109,6 +110,59 @@ class ClaimAnnotationApiTest : BaseApiTest() {
         assertThat(scoringRun.potentialChallengeClaims.map { it.claimCondition })
             .doesNotContain(pushForwardId)
             .contains(playToTheStandsId)
+        assertThat(scoringRun.potentialChallengeClaims.single { it.claimCondition == playToTheStandsId }.certainty)
+            .isEqualTo(ClaimCertainty.CERTAIN)
+    }
+
+    @Test
+    fun `Grab It annotates a pickup Run as CERTAIN`() {
+        val match = match {
+            challengeCards(GRAB_IT, DROP_THEM, PLAY_TO_THE_STANDS)
+            actionsRemaining(1)
+            addPlayer(5, 6, profile = TestProfiles.withMove(6))
+            addLooseBall(5, 10)
+        }
+        val grabItId = match.gameState().challenges.activeSlots[0]!!.challengeCondition
+
+        val pickupRun = match.legalActions<LegalAction.Run>()
+            .first { it.path.squares.last() == Coordinate(5, 10) }
+
+        assertThat(pickupRun.potentialChallengeClaims.single { it.claimCondition == grabItId }.certainty)
+            .isEqualTo(ClaimCertainty.CERTAIN)
+    }
+
+    @Test
+    fun `Push Forward annotates a carrier Run of 4 as CERTAIN`() {
+        val match = match {
+            challengeCards(PUSH_FORWARD, GRAB_IT, PLAY_TO_THE_STANDS)
+            actionsRemaining(1)
+            holdingBall(addPlayer(5, 6, profile = TestProfiles.withMove(6)))
+        }
+        val pushForwardId = match.gameState().challenges.activeSlots[0]!!.challengeCondition
+
+        val pushRun = match.legalActions<LegalAction.Run>()
+            .first { it.path.squares.last() == Coordinate(5, 10) }
+
+        assertThat(pushRun.potentialChallengeClaims.single { it.claimCondition == pushForwardId }.certainty)
+            .isEqualTo(ClaimCertainty.CERTAIN)
+    }
+
+    @Test
+    fun `Push Forward annotates a Throw of 4 as POTENTIAL`() {
+        val match = match {
+            challengeCards(PUSH_FORWARD, GRAB_IT, PLAY_TO_THE_STANDS)
+            actionsRemaining(1)
+            val thrower = addPlayer(5, 6, profile = TestProfiles.withMove(6))
+            addPlayer(5, 10, profile = TestProfiles.lineman())
+            holdingBall(thrower)
+        }
+        val pushForwardId = match.gameState().challenges.activeSlots[0]!!.challengeCondition
+
+        val pushThrow = match.legalActions<LegalAction.Throw>()
+            .first { it.target.destination == Coordinate(5, 10) && it.target.range != ThrowRange.HAND_OFF }
+
+        assertThat(pushThrow.potentialChallengeClaims.single { it.claimCondition == pushForwardId }.certainty)
+            .isEqualTo(ClaimCertainty.POTENTIAL)
     }
 
     @Test
