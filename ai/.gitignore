@@ -14,6 +14,7 @@ output/evals/*
 output/runs/
 output/expert/*
 !output/expert/.gitkeep
+output/scenario-bank/
 output/scenario_catalog.json
 output/exported/
 *.zip
