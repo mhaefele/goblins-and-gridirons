@@ -64,7 +64,7 @@ class FoulResolver(
                 ),
             )
             if (violentRoll == 6) {
-                board.playerInjured(target.id)
+                injure(board, target.id)
                 return
             }
         }
@@ -76,17 +76,22 @@ class FoulResolver(
         when (result) {
             FoulResult.SPOTTED   -> eject(board, action.playerId)
             FoulResult.TAKE_THAT -> {
-                board.playerInjured(target.id)
+                injure(board, target.id)
                 eject(board, action.playerId)
             }
             FoulResult.SLIPPED   -> session.endPlayerTurn(action.playerId)
-            FoulResult.GOT_THEM  -> board.playerInjured(target.id)
+            FoulResult.GOT_THEM  -> injure(board, target.id)
         }
+    }
+
+    /** Injury / send-off — drop + bounce first; dugout tokens never hold the ball. */
+    private fun injure(board: BoardMutator, playerId: PlayerId) {
+        dropBallThen(board, playerId) { board.playerInjured(playerId) }
     }
 
     /** Spotted send-off — same dugout transition as injury. */
     private fun eject(board: BoardMutator, playerId: PlayerId) {
-        dropBallThen(board, playerId) { board.playerInjured(playerId) }
+        injure(board, playerId)
     }
 
     private inline fun dropBallThen(

@@ -432,7 +432,9 @@ class TrainingScenarios(
         fun farthestFromTrainers(coord: Coordinate): Int =
             if (trainerCoords.isEmpty()) 0
             else trainerCoords.minOf { t -> abs(coord.x - t.x) + abs(coord.y - t.y) }
-        val oppositionHolders = state.board.players.values.filter { it.team == trainer.opposite() && it.status != PlayerStatus.RESERVES && setup.canHoldBall(it) && it.heldBallId == null }
+        // Standing only — prone "holders" (e.g. Send Them Off Foul's sole opp) break foul injury
+        // unless the resolver drops first; prefer a standing carrier or deploy one below.
+        val oppositionHolders = state.board.players.values.filter { it.team == trainer.opposite() && it.status == PlayerStatus.STANDING && setup.canHoldBall(it) && it.heldBallId == null }
         if (oppositionHolders.isNotEmpty()) {
             val carrier = oppositionHolders.maxBy { farthestFromTrainers(state.board.findSquare(it.id).coordinate) }
             setup.giveBallTo(PlacedPlayer(carrier, setup))
