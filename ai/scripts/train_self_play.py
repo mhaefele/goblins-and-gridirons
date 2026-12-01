@@ -960,6 +960,26 @@ def _release_segment_env(env: Any, pool: WorkerPool | None) -> None:
     _close_vec_env(env)
 
 
+def _close_sb3_logger(model: MaskablePPO) -> None:
+    """Close the auto logger SB3 leaves behind after each ``learn()``.
+
+    Honest owner would be ``BaseAlgorithm._setup_learn``: it assigns a fresh
+    ``configure_logger(...)`` every segment when ``_custom_logger`` is false, but never
+    closes the previous ``Logger``. Each TensorBoard ``SummaryWriter`` starts an async
+    flush thread; a week of cycle × scenario ``learn()`` calls orphans those threads until
+    ``RuntimeError: can't start new thread``. We are not the owner — we only tear down the
+    orphan after our segment so the next ``learn()`` can open one writer again.
+    Skip when ``_custom_logger`` is true (caller owns that logger for the whole process).
+    ``name_to_value`` stays readable after close — only output formats shut down.
+    """
+    if getattr(model, "_custom_logger", False):
+        return
+    logger = getattr(model, "_logger", None)
+    close = getattr(logger, "close", None) if logger is not None else None
+    if callable(close):
+        close()
+
+
 def _close_vec_env(env: Any) -> None:
     """Close a VecEnv; SB3 SubprocVecEnv leaves parent Pipe FDs open after ``close()``.
 
@@ -1206,6 +1226,9 @@ def _train_segment(
     except (GridironApiError, EOFError):
         _release_segment_env(env, pool)
         raise SystemExit(1) from None
+    finally:
+        # SB3 replaces _logger on the next learn without closing — kill the flush thread now.
+        _close_sb3_logger(model)
     clk.lap("learn", indent=lap_indent)
     _save_vecnormalize(env, save_stem)
     clk.lap("vecnormalize save", indent=lap_indent)
