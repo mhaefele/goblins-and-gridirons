@@ -45,10 +45,10 @@ Sidecar track **shelved** until a named design (see PPO § Next model upgrades).
 product stays pick-one; atom/bonus off Discrete unless reopen S4.
 
 - [ ] Re-export expert JSONL under live schema (ops — old npz unusable).
-- [ ] Schema **26** ONNX export + Kotlin seat — later (not blocking train/BC).
-- [ ] Then SCHEMA15_DELETE entire `schema15/` package + factory arms.
-- [ ] Rewrite `export_onnx.py` with schema-26 catalog seat.
-- [ ] Invalidation: join-era zips / 16–25 ONNX must not silently load as 26.
+- [x] Schema **27** catalog ONNX export + Kotlin seat (`export_onnx.py` / `OnnxPolicySession`).
+- [x] SCHEMA15_DELETE entire `schema15/` package + factory arms.
+- [ ] Invalidation: join-era zips / 16–25 ONNX must not silently load as 27.
+
 
 ### Tests / docs
 

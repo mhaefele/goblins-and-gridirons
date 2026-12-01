@@ -2,7 +2,6 @@ package com.mhaefele.gridiron.game.opponent.onnx
 
 import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
-import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
 import com.mhaefele.gridiron.integration.playthrough.SingleGameArenaRunner
@@ -10,22 +9,16 @@ import com.mhaefele.gridiron.integration.playthrough.dtos.TeamSetup
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
-import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.catalog.TeamCatalog
-import com.mhaefele.gridiron.model.pending.OfferGangUp
 import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.OnnxOpponentProfile
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TrainingEpisodeMode
-import com.mhaefele.gridiron.shared.TurnPhase
 import com.mhaefele.gridiron.spring.InMemoryMatchRepository
-import com.mhaefele.gridiron.support.TestProfiles
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatCode
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -97,46 +90,6 @@ class OnnxOpponentPlaythroughTest : BaseApiTest() {
         assertThat(result.matchProgress.result)
             .describedAs("onnx/${profile.id} should reach a MatchResult")
             .isNotNull()
-    }
-
-    /**
-     * SCHEMA15_DELETE — remove with the schema15 package (see Schema15Delete; grep SCHEMA15_DELETE).
-     *
-     * Regression: PlayGangUp carries `requiredBonusCard` but schema-15 AttachedBonus sugar is only
-     * for expandFromHand geometry twins — chooseAction must not throw on the Gang Up offer menu.
-     */
-    @ParameterizedTest(name = "onnx/{0} chooses on Gang Up offer")
-    @MethodSource("availableProfiles")
-    fun `chooses on Gang Up offer without AttachedBonus crash`(profile: OnnxOpponentProfile) {
-        val apiMatch = match {
-            homeBonus(BonusPlay.`Gang Up`)
-            phase(TurnPhase.TURN_START)
-            pendingDecision(OfferGangUp(TeamSide.HOME))
-            addPlayer(5, 6, profile = TestProfiles.withMove(2))
-            addPlayer(6, 6, team = TeamSide.AWAY)
-        }
-        matchId = apiMatch.matchId
-        val state = loadMatch(apiMatch)
-        val legals = legalMovesGenerator.forActingCoach(state)
-        assertThat(legals.filterIsInstance<LegalAction.PlayGangUp>()).isNotEmpty()
-        val onnx = onnxFactory.forProfile(profile)
-        assertThatCode { onnx.chooseAction(state, legals) }.doesNotThrowAnyException()
-    }
-
-    /**
-     * SCHEMA15_DELETE — remove with the schema15 package (see Schema15Delete; grep SCHEMA15_DELETE).
-     * Extra full-game soak while classpath ONNX is still schema 15.
-     */
-    @Test
-    fun `schema15 onnx vs onnx finishes a full game`() {
-        assumeTrue(onnxPolicy.availableProfiles().isNotEmpty())
-        val profile = onnxPolicy.availableProfiles().first()
-        val team = TeamCatalog.team("human")
-        val home = TeamSetup(strategy = onnxFactory.forProfile(profile), team = team, label = "onnx-home")
-        val away = TeamSetup(strategy = onnxFactory.forProfile(profile), team = team, label = "onnx-away")
-        val result = arena.playGame(home, away, maxActions = 800)
-        assertThat(result.actionsPlayed).isGreaterThan(0).isLessThan(800)
-        assertThat(result.matchProgress.result).isNotNull()
     }
 
     @ParameterizedTest(name = "onnx/{0} TD_RUN d1")

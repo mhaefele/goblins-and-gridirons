@@ -163,19 +163,12 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Partial.** Kotlin path (`OnnxPolicySession.chooseRow` / obs+`legal_moves`→row index) landed; classpath artifacts lag live **schema 23** until re-export. |
+| **Status** | **Done (schema 27 catalog).** `export_onnx.py` + `OnnxPolicySession` / `OnnxOpponentFactory`; classpath `baseline`/`general`/`spread`/`defense`; schema-15 fork deleted. |
 | **Goal** | Freeze obs + action schema version; export trained policy to ONNX; Kotlin `OpponentStrategy` builds the same obs/mask, runs the model, submits the chosen legal action. Expose alongside heuristic/lookahead. |
 | **Depends on** | AI2.3+ with a schema worth freezing; preferably AI2.4 so quality is measured. |
-| **Files** | Export script under `ai/`; ONNX artifact convention; `backend/.../opponent/` model-backed strategy; match create / coach control wiring. |
+| **Files** | [`export_onnx.py`](gridiron_ai/model/export_onnx.py); `backend/.../opponent/onnx/`; `ai/export_opponent.sh`. |
 | **Acceptance** | A match can seat the ONNX opponent; it only ever submits currently legal actions; smoke playthrough completes; version mismatch fails loudly. |
 | **Rulebook** | n/a |
-
-**After next ONNX regen (match `SCHEMA_VERSION`):**
-
-- [ ] Re-export every classpath profile (`export_opponent.sh`) from a current-schema zip; drop leftover factor-logit / wrong-schema `.onnx` / manifests under `backend/.../resources/ai-opponent/`.
-- [ ] Resume zips must be `MultiHeadActorCriticPolicy` / catalog Discrete(1870) — join-era / MultiDiscrete zips will not load.
-- [ ] Smoke: match create with ONNX seat + vs-lookahead/heuristic eval; confirm manifest `schemaVersion` matches Python; hard-fail on mismatch.
-- [ ] Drop temporary “broken until re-export” comments once artifacts are live ([`OnnxPolicySession`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/opponent/onnx/OnnxPolicySession.kt)); manifest output is `action` (masked-argmax row index).
 
 ---
 

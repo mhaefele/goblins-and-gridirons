@@ -49,6 +49,12 @@ object AiPolicyHeadAxes {
     const val BAND_H8 = BAND_H7 + H7_CATALOG // 1705
     const val GYM_CATALOG_N = BAND_H8 + H8_CATALOG // 1870
 
+    /**
+     * Pad width for ONNX / gym gather sidecars (`legal_catalog_index` etc.) — covers expert max menu ~835.
+     * Must match Python `LEGAL_GATHER_PAD`.
+     */
+    const val LEGAL_GATHER_PAD = 1024
+
     const val H1E_ESCAPE_INDEX = BAND_ESCAPE
     const val H7_DECLINE_INDEX = 12
 
@@ -76,6 +82,7 @@ object AiPolicyHeadAxes {
         check(H7_DECLINE_INDEX == H7_LEFTOVER_PLAYS.size)
         check(H1_CATALOG == 1650)
         check(GYM_CATALOG_N == 1870) { "GYM_CATALOG_N=$GYM_CATALOG_N != 1870" }
+        check(LEGAL_GATHER_PAD == 1024) { "LEGAL_GATHER_PAD=$LEGAL_GATHER_PAD != 1024" }
         check(H1E_ESCAPE_INDEX == BAND_ESCAPE)
         check(com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.entries.size == CHALLENGE_TYPE) { "ChallengeClaimCondition.entries != CHALLENGE_TYPE=$CHALLENGE_TYPE" }
     }

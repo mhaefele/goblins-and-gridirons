@@ -118,7 +118,8 @@ REWARD_PROFILES: tuple[RewardProfileName, ...] = ("baseline", *SHAPED_PROFILES)
 # pin-able and appears in summary ``all`` (``profiles_for_all``).
 TRAIN_ALL_SHAPED_PROFILES: tuple[RewardProfileName, ...] = ("general", "spread", "defense")
 # Full-game train/eval seats these as ``ComputerOpponentKind.ONNX`` (classpath
-# ``ai-opponent/{id}/`` — same ids as reward profiles). Equal parts with heuristic/lookahead.
+# ``ai-opponent/{id}/`` — same ids as reward profiles). Timesteps: see ``train_mix`` defaults
+# (lookahead tilt; ONNX 20k × each name here).
 FULL_GAME_ONNX_OPPONENT_PROFILES: tuple[RewardProfileName, ...] = ("general", "defense")
 
 

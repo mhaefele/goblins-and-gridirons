@@ -1,6 +1,9 @@
 import argparse
 
 from gridiron_ai.train.train_mix import (
+    DEFAULT_TRAIN_HEURISTIC,
+    DEFAULT_TRAIN_LOOKAHEAD,
+    DEFAULT_TRAIN_ONNX,
     FULL_GAME_EVAL_EVERY_CYCLES,
     HEALTHY_D5_EVAL_EVERY_CYCLES,
     TrainMix,
@@ -12,9 +15,9 @@ def _args(**overrides: object) -> argparse.Namespace:
     base = dict(
         train_scenario_learning=3840,
         train_scenario_mastered=0,
-        train_heuristic=20_000,
-        train_lookahead=20_000,
-        train_onnx=20_000,
+        train_heuristic=DEFAULT_TRAIN_HEURISTIC,
+        train_lookahead=DEFAULT_TRAIN_LOOKAHEAD,
+        train_onnx=DEFAULT_TRAIN_ONNX,
         eval_heuristic=200,
         eval_lookahead=200,
         eval_onnx=200,

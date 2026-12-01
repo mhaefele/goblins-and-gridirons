@@ -175,6 +175,13 @@ Already in `scope-discipline.mdc`.
 Be highly suspicious of anything that feels like a new architectural departure
 when an existing Pass / Claim / Recruit / neighbor pattern already solves it.
 
+Same for product seats that already have a neighbor outline: e.g. ONNX on
+`main` is a short `OnnxOpponentFactory` / `OnnxPolicySession` (pack → run →
+pick). Re-exporting under a new schema should stay that size — dual-path /
+`SCHEMA15_DELETE` forks were the bloat, not catalog I/O itself. Compare the
+touch site to `main` (or the last single-schema seat) before inventing a
+wider session API.
+
 ### C11 — Prefer `else` after early-return guards
 When the local / guided pattern is early-return then `else` for the main case,
 match it. Do not fight the style on successive files after being told once —

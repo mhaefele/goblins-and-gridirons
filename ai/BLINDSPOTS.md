@@ -34,50 +34,69 @@ Backlog follow-ups: [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena
 
 ## Sample run — fat lookahead (snapshot)
 
-Captured from `BlindSpotArenaTest` fat-lookahead defaults (`games=30`, `seed=42`, ONNX `general`, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
+Captured 2026-12-01 from `BlindSpotArenaTest` fat-lookahead defaults (`games=30`, `seed=42`, ONNX `general` **schema 27** catalog export, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
 
 | Metric | Value |
 |--------|------:|
 | Games | 30 |
-| Action disagreements (model ≠ advisor) | 1203 |
-| Interesting findings | 469 |
+| Action disagreements (model ≠ advisor) | 1098 |
+| Interesting findings | 430 |
 | Interesting / disagreements | 39% |
 
 ### Offense vs defense (mutually exclusive family split)
 
-Among the 469 interesting findings:
+Among the 430 interesting findings:
 
 | Bucket | Count | Share |
 |--------|------:|------:|
-| **Offense only** (`offense-miss`, no `defense-leak`) | 205 | 44% |
-| **Defense only** (`defense-leak`, no `offense-miss`) | 135 | 29% |
-| **Both** (missed our score *and* leaked theirs) | 128 | 27% |
-| Neither family (structural / catch-all only) | 1 | &lt;1% |
+| **Offense only** (`offense-miss`, no `defense-leak`) | 176 | 41% |
+| **Defense only** (`defense-leak`, no `offense-miss`) | 127 | 30% |
+| **Both** (missed our score *and* leaked theirs) | 127 | 30% |
+| Neither family (structural / catch-all only) | 0 | 0% |
 
-So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about a quarter** are both at once.
+So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about 30%** are both at once.
 
 ### Leaf + family tag rates
 
-Shares are of the 469 interesting findings. Tags stack (213 findings had ≥2 leaf tags). Family rows count any leaf in that family.
+Shares are of the 430 interesting findings. Tags stack (173 findings had ≥2 leaf tags). Family rows count any leaf in that family.
 
 | Tag | Count | Share | Role |
 |-----|------:|------:|------|
-| `offense-miss` | 333 | 71% | family |
-| `defense-leak` | 263 | 56% | family |
-| `missed-claim` | 295 | 63% | offense — we missed a claim |
-| `left-claim-open` | 230 | 49% | defense — they claimed more on our fork |
-| `tableau-replace` | 74 | 16% | structural — wrong challenge discard |
-| `missed-td` | 59 | 13% | offense — we missed a TD |
-| `left-td-open` | 47 | 10% | defense — they TD’d on our fork |
-| `bonus-choice` | 15 | 3% | structural — Play vs Decline / adjust |
-| `missed-clean-sweep` | 10 | 2% | offense — we missed the +2 sweep |
-| `turn-shape` | 1 | &lt;1% | catch-all |
+| `offense-miss` | 303 | 71% | family |
+| `defense-leak` | 254 | 59% | family |
+| `missed-claim` | 301 | 70% | offense — we missed a claim |
+| `left-claim-open` | 234 | 54% | defense — they claimed more on our fork |
+| `left-td-open` | 40 | 9% | defense — they TD’d on our fork |
+| `bonus-choice` | 23 | 5% | structural — Play vs Decline / adjust |
+| `tableau-replace` | 21 | 5% | structural — wrong challenge discard |
+| `missed-clean-sweep` | 11 | 3% | offense — we missed the +2 sweep |
+| `missed-td` | 3 | 1% | offense — we missed a TD |
 
-**Read:** Claim economy dominates both sides (missed-claim + left-claim-open). TD misses and TD leaks are smaller but clear and separate. Tableau replace is common (~1/6) and is **not** a scoring-type miss — it changes which cards exist for later claim fights.
+**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). Vs the prior schema-15 snapshot, **TD finishing improved a lot** (`missed-td` ~13% → ~1%) and tableau-replace dropped (~16% → ~5%). The remaining shy-of-lookahead story is almost entirely claim fights, not endzone finishes.
 
 ### Remediation
 
 Tickets + difficulty SWAG live under [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics) (and children). This file owns **taxonomy + sample rates**; do not keep a second remediation table here. Prefer the cheapest lever that moves the BlindSpotArena tag rate (scenario/curriculum → reward/shaping → obs).
+
+---
+
+## Reward-profile separation (full-game evals)
+
+Same day as the schema-27 ONNX export. Latest `eval_vs-lookahead_*.json` / `eval_vs-heuristic_*.json` under `ai/output/evals/{profile}/` (~200 games each; eval is **shaping-off**).
+
+| Profile | WR vs LA | score_diff | TD us / them | WR vs heuristic |
+|---------|---------:|-----------:|-------------:|----------------:|
+| baseline | 0.295 | −3.45 | 2.79 / 2.23 | 0.43 |
+| general | 0.335 | −2.97 | 2.49 / 1.57 | 0.57 |
+| spread | 0.340 | −2.21 | 2.55 / 1.64 | 0.535 |
+| defense | 0.305 | −3.13 | 2.19 / 1.41 | 0.545 |
+
+**Where profiles actually move the needle**
+
+- **Baseline vs any shaped** is the clear split — especially vs-heuristic (43% → 53–57%). Specialist-vs-specialist headline WR only moves ~4–5pp.
+- **Defense** hits its intended axis: fewest TDs conceded (and fewest scored). WR stays near baseline because offense pays for that.
+- **Spread ≈ general** by construction: the only extra term is `covering_radius_delta_bonus=0.02` (same scale as approach-ball). Too quiet to pull WR apart; best score_diff is a soft hint only.
+- **Why they feel close overall:** shared `scenario_b` fork, shared train opponent mix, shared light ball base across shaped presets, and eval with shaping off — so only train-time policy drift remains, and most of the shaping stack is identical.
 
 ---
 

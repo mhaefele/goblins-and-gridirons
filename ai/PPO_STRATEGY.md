@@ -223,7 +223,7 @@ Schema 26 **invalidates** join-score zips.
 
 | Schema | ONNX status |
 |-------:|-------------|
-| 15 | Factor-logit fork still seatable (`SCHEMA15_DELETE` when gone) |
+| 15 | Factor-logit fork deleted (`SCHEMA15_DELETE` done) |
 | 16–25 | Join-score — **refused** |
 | 26 | Catalog export / seat — **TODO** |
 

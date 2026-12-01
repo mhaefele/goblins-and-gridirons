@@ -11,11 +11,8 @@ import org.springframework.web.bind.annotation.RestController
  * Product computer-opponent catalog for match create / MatchupSplash / train harness.
  *
  * [ComputerOpponentCatalogDto.opponents] = seatable only (LOOKAHEAD/HEURISTIC always; ONNX when
- * [OnnxPolicySession.isSeatable] — schema 15 factor-logit or schema 16 legal-row).
- * [ComputerOpponentCatalogDto.unavailable] explains skipped ONNX profiles (unsupported schema,
- * missing files, …) so clients can log a clear skip reason.
- *
- * SCHEMA15_DELETE: drop “schema 15 factor-logit or” once the schema15 package is gone.
+ * [OnnxPolicySession.isSeatable]). [ComputerOpponentCatalogDto.unavailable] explains skipped ONNX
+ * profiles (unsupported schema, missing files, …) so clients can log a clear skip reason.
  */
 @RestController
 @RequestMapping("/api/computer-opponents")

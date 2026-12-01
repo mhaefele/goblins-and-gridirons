@@ -169,8 +169,9 @@ Full games stay **off**.
 
 **Do**
 
-- Unlock full-game train **only after** scenario_b gate — equal parts vs HEURISTIC,
-  LOOKAHEAD, and ONNX seats from `FULL_GAME_ONNX_OPPONENT_PROFILES` (today: general, defense)
+- Unlock full-game train **only after** scenario_b gate — vs HEURISTIC / LOOKAHEAD /
+  ONNX seats from `FULL_GAME_ONNX_OPPONENT_PROFILES` (today: general, defense); defaults
+  tilt toward LOOKAHEAD (30k) vs heuristic (10k), ONNX 20k each
 - Scenario drills: **stragglers** (< d5) keep learning budget; **soft d5** (imperfect
   after-eval at MAX) get maintenance budget; healthy d5 stay train-skipped (game phase
   evals them every cycle; climbing used every-2-cycle drift-eval on scenario_a/b)
@@ -260,7 +261,7 @@ epoch 0/1 (≥3 updates; escapes the watch-band hold where `n_epochs` is effecti
 | Scenario mastered (d=5) | `scenario_curriculum` — 0 ts | Healthy d5 never rehearse; soft-d5 uses maintenance |
 | Scenario soft-d5 maintenance | `scenario_curriculum` — 3840 ts/drill/cycle | Imperfect after-eval at MAX (15–17/20); pass (≥18) clears soft → healthy 0× |
 | Healthy d5 drift-eval | `train_mix.HEALTHY_D5_EVAL_EVERY_CYCLES` (2) | scenario_a / scenario_b climbing only; demote/gate-fail still apply; game phase evals all each cycle |
-| vs HEURISTIC / LOOKAHEAD / ONNX train | `train_mix.TrainMix` — 20k ts each per cycle (ONNX × `FULL_GAME_ONNX_OPPONENT_PROFILES`: general, defense) | 0 until full-game unlock (all drills d5) |
+| vs HEURISTIC / LOOKAHEAD / ONNX train | `train_mix.TrainMix` — heuristic 10k / lookahead 30k / onnx 20k×`FULL_GAME_ONNX_OPPONENT_PROFILES` (general, defense) per cycle | 0 until full-game unlock (all drills d5) |
 | vs HEURISTIC / LOOKAHEAD / ONNX eval | `train_mix.TrainMix` — 200 games each seat, every 4 visits per profile (`FULL_GAME_EVAL_EVERY_CYCLES`; eval-only each pass) | Shaping off, `deterministic=True`; ONNX seats use reward-profile ids as `onnxProfile`; multi-wave up to `n_envs` |
 | `n_envs` / `n_steps` / `batch_size` | `train_self_play` — 30 / 128 / 256 | See [PPO vs SB3 stock](#ppo-vs-sb3-stock) |
 | `learning_rate` / `n_epochs` / `clip_range` / `target_kl` | stock SB3 | See table above |
