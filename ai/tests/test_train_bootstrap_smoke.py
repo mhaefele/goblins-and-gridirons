@@ -80,7 +80,7 @@ def test_close_sb3_logger_closes_auto_logger_keeps_health_readable() -> None:
     closed: list[bool] = []
 
     class _FakeLogger:
-        name_to_value = {"train/approx_kl": 0.02}
+        name_to_value = {"train/approx_kl": 0.02, "train/entropy_loss": -0.48}
 
         def close(self) -> None:
             closed.append(True)
@@ -90,7 +90,7 @@ def test_close_sb3_logger_closes_auto_logger_keeps_health_readable() -> None:
     model = type("M", (), {"_logger": fake, "logger": fake, "_custom_logger": False})()
     _close_sb3_logger(model)  # type: ignore[arg-type]
     assert closed == [True]
-    assert _ppo_train_health(model) == {"approx_kl": 0.02}  # type: ignore[arg-type]
+    assert _ppo_train_health(model) == {"approx_kl": 0.02, "policy_entropy": 0.48}  # type: ignore[arg-type]
 
 
 def test_close_sb3_logger_skips_custom_logger() -> None:

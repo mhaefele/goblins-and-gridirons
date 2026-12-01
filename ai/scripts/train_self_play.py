@@ -264,7 +264,12 @@ def _remember_scenario_eval(
 
 
 def _ppo_train_health(model: MaskablePPO) -> dict[str, float]:
-    """Last-update PPO scalars from SB3 logger (empty when learn has not logged yet)."""
+    """Last-update PPO scalars from SB3 logger (empty when learn has not logged yet).
+
+    Fed into ``PpoStabilityController.observe`` as one sample per train segment.
+    ``policy_entropy`` is −``train/entropy_loss`` (nats) so it matches summarize's
+    entropy bands; do not pass raw ``entropy_loss`` (negative) into the controller.
+    """
     logger = getattr(model, "logger", None)
     values = getattr(logger, "name_to_value", None) if logger is not None else None
     if not isinstance(values, dict):
@@ -280,6 +285,12 @@ def _ppo_train_health(model: MaskablePPO) -> dict[str, float]:
             continue
         try:
             out[dest] = float(raw)
+        except (TypeError, ValueError):
+            pass
+    raw_entropy_loss = values.get("train/entropy_loss")
+    if raw_entropy_loss is not None:
+        try:
+            out["policy_entropy"] = -float(raw_entropy_loss)
         except (TypeError, ValueError):
             pass
     return out
@@ -845,9 +856,14 @@ def _set_learning_rate(model: MaskablePPO, learning_rate: float) -> None:
         group["lr"] = rate
 
 
-def _set_ent_coef(model: MaskablePPO) -> None:
-    """Apply ent_coef on create and resume (zip may still carry an older 0.0)."""
-    model.ent_coef = DEFAULT_ENT_COEF
+def _set_ent_coef(model: MaskablePPO, ent_coef: float | None = None) -> None:
+    """Apply ent_coef on create and resume (zip may still carry an older 0.0).
+
+    ``None`` → stock ``DEFAULT_ENT_COEF``. Cycle loop passes
+    ``stability.knobs.ent_coef`` after observe so a collapsed stem keeps its bump
+    across segments; do not hardcode stock here once adaptation has run.
+    """
+    model.ent_coef = DEFAULT_ENT_COEF if ent_coef is None else float(ent_coef)
 
 
 def _set_vf_coef(model: MaskablePPO) -> None:
@@ -856,17 +872,27 @@ def _set_vf_coef(model: MaskablePPO) -> None:
 
 
 def _set_ppo_stability(model: MaskablePPO, knobs: PpoKnobs | None = None) -> None:
-    """Apply PPO epoch/clip/KL knobs on create and resume (zip may carry factor-era values)."""
+    """Apply PPO epoch/clip/KL/ent knobs on create and resume (zip may carry factor-era values).
+
+    ``knobs is None`` → stock both ladders (level 0, ent_level 0). Create/load paths
+    call this with None first; the cycle loop then re-applies loaded adaptive knobs
+    via ``_apply_ppo_knobs`` before train.
+    """
     from stable_baselines3.common.utils import FloatSchedule
 
     live = knobs if knobs is not None else knobs_for_level(0)
     model.n_epochs = live.n_epochs
     model.clip_range = FloatSchedule(float(CLIP_RANGE))
     model.target_kl = live.target_kl
+    _set_ent_coef(model, live.ent_coef)
 
 
 def _apply_ppo_knobs(model: MaskablePPO, knobs: PpoKnobs) -> None:
-    """Push adaptive (or stock) lr + epoch/KL knobs onto a live model."""
+    """Push adaptive (or stock) lr + epoch/KL/ent knobs onto a live model.
+
+    Called at cycle start (sidecar → live) and again after ``observe`` so the
+    *next* segment already uses the updated leash without waiting for reload.
+    """
     _set_learning_rate(model, knobs.learning_rate)
     _set_ppo_stability(model, knobs)
 
@@ -2933,10 +2959,11 @@ def main() -> None:
             print(
                 f"\n=== Cycle {cycle_index} phase={target.phase} key={target.checkpoint_key} "
                 f"profile={target.reward_profile} {_fmt_utc(start)} "
-                f"ent_coef={DEFAULT_ENT_COEF} "
+                f"ent_coef={knobs.ent_coef:g} "
                 f"vf_coef={DEFAULT_VF_COEF} "
                 f"n_epochs={knobs.n_epochs} clip_range={CLIP_RANGE} target_kl={knobs.target_kl} "
                 f"lr={knobs.learning_rate:g} ppo_stability_level={stability.level} "
+                f"ppo_ent_level={stability.ent_level} "
                 f"shaping(idle={reward_config.shaping.idle_turn_penalty}, ball={reward_config.shaping.ball_possession_bonus}, "
                 f"approach={reward_config.shaping.approach_ball_bonus}, gained={reward_config.shaping.us_gained_ball_bonus}, "
                 f"uncert={reward_config.shaping.uncertain_challenge_bonus}, "
@@ -2987,10 +3014,13 @@ def main() -> None:
             row["end_utc"] = _fmt_utc(_utc_now())
             row["wall_s"] = f"{wall_s:.3f}"
             row["ppo_stability_level"] = stability.level
+            row["ppo_ent_level"] = stability.ent_level
             if stability.last_approx_kl is not None:
                 row["ppo_approx_kl"] = f"{stability.last_approx_kl:.6f}"
             if stability.last_clip_fraction is not None:
                 row["ppo_clip_fraction"] = f"{stability.last_clip_fraction:.6f}"
+            if stability.last_policy_entropy is not None:
+                row["ppo_policy_entropy"] = f"{stability.last_policy_entropy:.6f}"
             _append_tsv_row(cycle_log, row)
             _append_tsv_row(
                 session_log,

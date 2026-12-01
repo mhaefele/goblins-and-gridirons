@@ -491,7 +491,7 @@ relative** of baseline (no silent board regression).
 | Eval US rate / THEM rate per drill family | US ↑, THEM ↓ on claims; boards hold |
 | Opening rank of expected move (soft-mask off) | Median rank ↓ on claims |
 | BlindSpotArena `missed-claim` + `left-claim-open` share (30-game scan) | ↓ vs last ONNX/general snapshot when you re-export |
-| PPO `approx_kl` / `clip_fraction` stability sidecar | Not exploding vs 26 overnight |
+| PPO `approx_kl` / `clip_fraction` / entropy stability sidecar | Not exploding vs 26 overnight; bump `ent_coef` on entropy collapse |
 | Entropy on H2/H3 steps only (if logged) | Falling while boards stay stable |
 
 ### Do not use as the sole verdict

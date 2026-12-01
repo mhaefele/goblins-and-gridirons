@@ -220,8 +220,9 @@ Ask before merging:
 ## PPO vs SB3 stock
 
 Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
-**Update this section whenever a knob moves.** Profile rows share these PPO values
-(reward shaping differs; no per-profile `ent_coef` / `vf_coef` overrides).
+**Update this section whenever a knob moves.** Profile rows share these PPO base
+values (reward shaping differs; no static per-profile `ent_coef` / `vf_coef`
+overrides — `ent_coef` may still adapt per stem from observed entropy).
 
 | Knob | SB3 stock | Ours | Why |
 |------|-----------|------|-----|
@@ -229,7 +230,7 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 | `n_epochs` | `10` | `10` (base) | Stock. Was `4` to stop factor-head thrash. **Adaptive:** may drop to `6`/`4` under violent updates. |
 | `clip_range` | `0.2` | `0.2` | Stock. Was `0.1`. (Not adapted.) |
 | `target_kl` | `None` | `None` (base) | Stock (no KL early-stop). Was `0.02`. **Adaptive:** enables `0.02`/`0.015` when updates thrash; clears after calm streak. |
-| `ent_coef` | `0.0` | `0.005` | **Intentional** — large catalog Discrete peaks fast at 0; keep exploration. |
+| `ent_coef` | `0.0` | `0.005` (base) | **Intentional** — large catalog Discrete peaks fast at 0; keep exploration. **Adaptive:** bump to `0.01`/`0.02` when median cycle `policy_entropy` is in summarize `bad` (&lt;0.5 nats); relax after 2 ok cycles (≥0.8). Independent of the KL/lr ladder. |
 | `vf_coef` | `0.5` | `0.5` | Stock. Removed former `td=0.8` profile override. |
 | `net_arch` (pi/vf) | `[64, 64]` | `[]` / `[]` | **Intentional** — stock crushed the board trunk to 64 before legal-row join; empty MLPs keep `latent_pi ==` board features (**512**). |
 | board features / join hidden | (custom) | `512` / `512` | Trunk + join MLP track each other (was 256 / 256 after an earlier widen from 128). Pitch trunk = emb→Conv2d→GAP (see [`PPO_STRATEGY.md`](PPO_STRATEGY.md)). |
@@ -241,11 +242,13 @@ Standing record of MaskablePPO hyperparameters vs Stable-Baselines3 defaults.
 
 Apply on create **and** resume via `_set_learning_rate` / `_set_ent_coef` / `_set_vf_coef` /
 `_set_ppo_stability` / `_apply_ppo_knobs` so old zips cannot silently keep factor-era schedules.
-Per-cycle adaptation: `gridiron_ai.train.ppo_stability` — escalate on median
-`approx_kl>0.05` or `clip_fraction>0.2`, **or** when ≥50% of PPO updates in the
-cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold where
-`n_epochs` is effectively 1). Relax one level after 2 calm cycles
-(`approx_kl≤0.02` and `clip_fraction≤0.05`); sidecar `{stem}.ppo_stability.json`.
+Per-cycle adaptation: `gridiron_ai.train.ppo_stability` — two independent axes in
+`{stem}.ppo_stability.json`. **KL/lr:** escalate on median `approx_kl>0.05` or
+`clip_fraction>0.2`, **or** when ≥50% of PPO updates in the cycle KL-early-stop at
+epoch 0/1 (≥3 updates; escapes the watch-band hold where `n_epochs` is effectively
+1). Relax one level after 2 calm cycles (`approx_kl≤0.02` and `clip_fraction≤0.05`).
+**Entropy:** escalate `ent_coef` when median `policy_entropy` (&lt;0.5 nats, summarize
+`bad`); watch (0.5–0.8) holds; relax after 2 ok cycles (≥0.8).
 
 ---
 
@@ -261,7 +264,7 @@ cycle KL-early-stop at epoch 0/1 (≥3 updates; escapes the watch-band hold wher
 | vs HEURISTIC / LOOKAHEAD / ONNX eval | `train_mix.TrainMix` — 200 games each seat, every 4 visits per profile (`FULL_GAME_EVAL_EVERY_CYCLES`; eval-only each pass) | Shaping off, `deterministic=True`; ONNX seats use reward-profile ids as `onnxProfile`; multi-wave up to `n_envs` |
 | `n_envs` / `n_steps` / `batch_size` | `train_self_play` — 30 / 128 / 256 | See [PPO vs SB3 stock](#ppo-vs-sb3-stock) |
 | `learning_rate` / `n_epochs` / `clip_range` / `target_kl` | stock SB3 | See table above |
-| `ent_coef` `0.005` / `vf_coef` `0.5` | shared all profiles | Create **and** resume; no profile overrides |
+| `ent_coef` `0.005` / `vf_coef` `0.5` | shared base; `ent_coef` adaptive per stem | Create **and** resume; no static profile overrides |
 | VecNormalize `norm_reward` | scenario + full-game train; `{stem}_vecnormalize.pkl` | Obs not normalized; raw-scenario trial reverted |
 | Soft-mask bias `2.5` | `SOFT_MASK_LOGIT_BIAS` × `policy.soft_mask_strength` | Obs flags stay int8 0/1; strength defaults to `1.0` (not the gym Box / zip schema) — [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#soft-mask-preference) |
 | Scenario PASS +0.5 / window loss −0.5 | `reward.SCENARIO_TERMINAL_*` | +0.5 on `trainingOutcome` → US edge; −0.5 on ended+THEM |

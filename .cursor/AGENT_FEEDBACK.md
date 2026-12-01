@@ -198,10 +198,14 @@ id↔definition is a smell — fix callers to speak squares/definitions.
 - Don’t hide a weird one-off behind a boolean that pretends it’s normal — if
   it’s weird, name the case honestly (or make it a real type/arm).
 
-### C15 — Don’t delete clarifying comments
+### C15 — Don’t delete clarifying comments; dense controllers need why-comments
 If a comment carries rulebook / invariant intent, put it back. Deleting comments
 “while cleaning” is a recurring miss. Weird glue needs **more** comment, not
-less (`document-the-smell.mdc`).
+less (`document-the-smell.mdc`). Same bar for dense adaptive / multi-axis
+controllers (e.g. PPO stability KL-lr vs ent_coef ladders): module + method
+KDoc should say *why two axes*, what the bands mean, and what watch/missing
+does — not just name the fields. “More comments please… this is some dense
+code” is a quality miss, not polish.
 
 ### C16 — Comments don’t redeem a method that shouldn’t exist
 A pile of comments on a smelly helper (e.g. mid-action bridge that could be part
