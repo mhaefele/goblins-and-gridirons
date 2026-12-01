@@ -100,8 +100,13 @@ profile_names() {
 # Conceptual + phase-based only (phase / profile / scenario). Ship just what we need now —
 # never a free-form model path (asks are always “this phase’s artifact”); edit source for
 # one-offs instead of stacking escape-hatch flags.
+# Help is kind-specific (train vs eval) — same flag parser, different usage text.
 train_cli_usage() {
-  cat <<'EOF'
+  local kind="${1:?train_cli_usage needs train|eval}"
+  local rc="${2:-0}"
+  case "$kind" in
+    train)
+      cat <<'EOF'
 Usage (from ai/; backend must be up — ./dev.sh from repo root):
 
   ./train.sh
@@ -112,36 +117,64 @@ Usage (from ai/; backend must be up — ./dev.sh from repo root):
 Options:
   --profile baseline|general|spread|td|defense|all   profile (default: all)
   --scenario NAME                  one drill only (skips full-game train/eval)
-  --difficulty N                   eval-only: pin drill difficulty 0–5 (requires --scenario; ignores curriculum JSON)
   --cycles N                       stop after N train/eval cycles (default: forever)
   --train-heuristic N              PPO timesteps vs HEURISTIC per cycle (0 = skip)
   --train-lookahead N              PPO timesteps vs LOOKAHEAD per cycle (0 = skip)
   --train-onnx N                   PPO timesteps per ONNX profile seat (general,defense; 0 = skip)
-  --eval-heuristic N               eval games vs HEURISTIC (train: every 4 visits/profile; eval-only: each pass; 0 = skip)
-  --eval-lookahead N               eval games vs LOOKAHEAD (train: every 4 visits/profile; eval-only: each pass; 0 = skip)
+  --eval-heuristic N               eval games vs HEURISTIC (every 4 visits/profile; 0 = skip)
+  --eval-lookahead N               eval games vs LOOKAHEAD (every 4 visits/profile; 0 = skip)
   --eval-onnx N                    eval games per ONNX profile (general,defense; same cadence; 0 = skip)
   --eval-episode-mode EVAL|TRAIN   eval episodeMode (default EVAL=unaided; TRAIN=soft-mask logit bias on + claim soft-mask search)
-  --verbose                          scenario eval opening-mispick policy_diag; also drill PASS + PPO update evidence
-  --super-verbose                    implies --verbose; also dumps full ranked legal menu (idx/probs) on THEM mispicks
-  --phase seed|scenario_a|scenario_b  eval.sh only: load the zip that phase produced (seed end =
-                                   scenario_a start; scenario_a end = scenario_b start); read-only; one pass
-  --skip-scenarios                   skip scenario train; on eval.sh skip scenario eval too
-  --train-scenario-learning N        PPO timesteps per drill below max difficulty
-  --train-scenario-mastered N        PPO timesteps per drill at max while pack climbs
-  --force-promote                    persist next phase gate without live curriculum
-                                     (already at profiles: sticky full-game unlock)
-  --from-scratch                     scenario_a only: random-init PPO — no expert
-                                     clone weights. Opposite of the default fork from
-                                     maskable_ppo_seed.zip. Skips dump/pack/clone even
-                                     when the seed zip is missing; does not delete it.
-                                     Skips the climb-until-fail floor probe (all drills
-                                     start at d0). ./start_over.sh --phase scenario_a
-                                     --from-scratch … (want expert prior after a shape
-                                     change? wipe --phase seed)
+  --verbose                        scenario eval opening-mispick policy_diag; also drill PASS + PPO update evidence
+  --super-verbose                  implies --verbose; also dumps full ranked legal menu (idx/probs) on THEM mispicks
+  --skip-scenarios                 skip scenario train
+  --train-scenario-learning N      PPO timesteps per drill below max difficulty
+  --train-scenario-mastered N      PPO timesteps per drill at max while pack climbs
+  --force-promote                  persist next phase gate without live curriculum
+                                   (already at profiles: sticky full-game unlock)
+  --from-scratch                   scenario_a only: random-init PPO — no expert
+                                   clone weights. Opposite of the default fork from
+                                   maskable_ppo_seed.zip. Skips dump/pack/clone even
+                                   when the seed zip is missing; does not delete it.
+                                   Skips the climb-until-fail floor probe (all drills
+                                   start at d0). ./start_over.sh --phase scenario_a
+                                   --from-scratch … (want expert prior after a shape
+                                   change? wipe --phase seed)
 
 Mix defaults live in scripts/train_self_play.py / TRAINING_ROADMAP.md.
 EOF
-  exit "${1:-0}"
+      ;;
+    eval)
+      cat <<'EOF'
+Usage (from ai/; backend must be up — ./dev.sh from repo root):
+
+  ./eval.sh
+  ./eval.sh --profile td
+  ./eval.sh --scenario MARKED_RUN
+  ./eval.sh --scenario TD_RUN --difficulty 5
+  ./eval.sh --phase scenario_a
+
+Options:
+  --profile baseline|general|spread|td|defense|all   profile (default: all)
+  --scenario NAME                  one drill only (skips full-game eval)
+  --difficulty N                   pin drill difficulty 0–5 (requires --scenario; ignores curriculum JSON)
+  --cycles N                       how many eval passes (default: once per profile target)
+  --eval-heuristic N               eval games vs HEURISTIC (each pass; 0 = skip)
+  --eval-lookahead N               eval games vs LOOKAHEAD (each pass; 0 = skip)
+  --eval-onnx N                    eval games per ONNX profile (general,defense; each pass; 0 = skip)
+  --eval-episode-mode EVAL|TRAIN   eval episodeMode (default EVAL=unaided; TRAIN=soft-mask logit bias on + claim soft-mask search)
+  --verbose                        scenario eval opening-mispick policy_diag; also drill PASS evidence
+  --super-verbose                  implies --verbose; also dumps full ranked legal menu (idx/probs) on THEM mispicks
+  --phase seed|scenario_a|scenario_b  load the zip that phase produced (seed end =
+                                   scenario_a start; scenario_a end = scenario_b start); read-only; one pass
+  --skip-scenarios                 skip scenario eval
+
+Eval defaults live in scripts/train_self_play.py / TRAINING_ROADMAP.md.
+EOF
+      ;;
+    *) die "train_cli_usage: unknown kind $kind (train|eval)" ;;
+  esac
+  exit "$rc"
 }
 
 # Set by train_cli_parse; read in train.sh / eval.sh / start_over.sh.
@@ -149,13 +182,22 @@ TRAIN_CLI_PROFILE="all"
 TRAIN_CLI_FORWARD=()
 
 # Parse train/eval CLI flags into TRAIN_CLI_PROFILE and TRAIN_CLI_FORWARD for train_self_play.py.
+# First arg is help kind: train | eval (selects ./train.sh vs ./eval.sh usage text).
 train_cli_parse() {
+  local kind="${1:?train_cli_parse needs train|eval}"
+  shift
+  local help_script
+  case "$kind" in
+    train) help_script="./train.sh" ;;
+    eval) help_script="./eval.sh" ;;
+    *) die "train_cli_parse: unknown kind $kind (train|eval)" ;;
+  esac
   TRAIN_CLI_PROFILE="all"
   # bash 3.2 + set -u: TRAIN_CLI_FORWARD=() here unsets the global array.
   unset TRAIN_CLI_FORWARD
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h|--help) train_cli_usage 0 ;;
+      -h|--help) train_cli_usage "$kind" 0 ;;
       --profile)
         TRAIN_CLI_PROFILE="${2:?missing value for --profile}"
         profile_names "$TRAIN_CLI_PROFILE" >/dev/null
@@ -170,9 +212,9 @@ train_cli_parse() {
         shift 2
         ;;
       --)
-        die "'--' is not used — pass flags directly (see ./train.sh --help)"
+        die "'--' is not used — pass flags directly (see ${help_script} --help)"
         ;;
-      *) die "unknown arg: $1 (see ./train.sh --help)" ;;
+      *) die "unknown arg: $1 (see ${help_script} --help)" ;;
     esac
   done
 }

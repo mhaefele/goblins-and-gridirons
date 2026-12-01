@@ -34,7 +34,8 @@ Backend must be up for train/eval (`./dev.sh` from repo root — Spring `:18080`
 ./train.sh --scenario MARKED_RUN --cycles 1
 ./eval.sh                  # eval train rotation once (baseline + general + spread + defense post-split)
 ./eval.sh --profile td
-./train.sh --help          # full flag list
+./train.sh --help          # train flags
+./eval.sh --help           # eval flags
 ./check.sh                 # compileall + ruff F821… + import/CLI entry smokes (no backend)
 ```
 

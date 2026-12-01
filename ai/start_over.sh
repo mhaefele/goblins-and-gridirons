@@ -89,7 +89,7 @@ fi
 [[ -n "$PHASE" ]] || die "missing --phase (or pass --undo; see --help)"
 validate_phase "$PHASE"
 
-train_cli_parse "$@"
+train_cli_parse train "$@"
 TRAIN_PROFILE="$TRAIN_CLI_PROFILE"
 
 profile_names "$TRAIN_PROFILE" >/dev/null

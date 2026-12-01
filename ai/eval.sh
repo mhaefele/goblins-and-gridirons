@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 PROFILE="all"
-train_cli_parse "$@"
+train_cli_parse eval "$@"
 PROFILE="$TRAIN_CLI_PROFILE"
 
 ensure_python
