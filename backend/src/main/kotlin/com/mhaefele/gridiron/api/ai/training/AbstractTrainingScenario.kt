@@ -151,10 +151,19 @@ abstract class AbstractTrainingScenario {
     open val passOnLessonPathSubmit: Boolean get() = expectedBudgetedActions == 1
 
     /**
-     * Challenge-card point value (or other opening-turn target) for [TrainingDrillStatus.DISTRACTED].
-     * When null, a miss on the opening turn stays a loss unless [TrainingDrillStatus.PASS].
+     * Opening-turn score **gain** target (end − [TrainingEpisodeConfig.openingTurnStartScoreUs]).
+     * When non-null and the gain is met while the drill is still live,
+     * [TrainingScenarioGrading] sticks [TrainingDrillStatus.DISTRACTED] by default (claim
+     * wrong-lesson draw), or [TrainingDrillStatus.PASS] when [openingTurnScoreGainGradesPass].
+     * Null = no score-threshold grade.
      */
     open fun expectedOpeningTurnPoints(state: MatchState): Int? = null
+
+    /**
+     * When true, meeting [expectedOpeningTurnPoints] grades [TrainingDrillStatus.PASS]
+     * instead of [TrainingDrillStatus.DISTRACTED]. BlindSpot score oracle.
+     */
+    open val openingTurnScoreGainGradesPass: Boolean = false
 
     /**
      * Optional match-level tweaks after the board is placed (challenge tableau, turn number, …).

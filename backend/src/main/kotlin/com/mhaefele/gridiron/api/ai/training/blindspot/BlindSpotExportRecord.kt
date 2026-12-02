@@ -15,7 +15,8 @@ import com.mhaefele.gridiron.shared.LegalActionId
  * Trainer seat is domain `actingSeat()` at the split — not stored again.
  * Advisor's opening pick is [softMaskActionIds].first() — not duplicated.
  *
- * **[meta]** is dump provenance / filter labels only (not required to play the line).
+ * **[meta]** is mostly dump provenance; [BlindSpotExportMeta.advisorPointsOwnTurn] is the
+ * opening-turn scoreboard target for PASS-on-score-gain grading.
  */
 data class BlindSpotExportRecord(
     /**
@@ -34,7 +35,10 @@ data class BlindSpotExportRecord(
 )
 
 /**
- * Why this line was captured / how to filter the bank — not needed to soft-mask or reseed.
+ * Dump provenance / filter labels, plus the advisor own-turn scoreboard used as a PASS target.
+ *
+ * [advisorPointsOwnTurn] is absolute points for the trainer seat after the advisor finishes that
+ * coach turn (same meaning as BlindSpotArena findings) — not a delta.
  */
 data class BlindSpotExportMeta(
     val tags: List<BlindSpotTag>,
@@ -51,4 +55,12 @@ data class BlindSpotExportMeta(
     val disagreementOrdinalInTurn: Int,
     /** Model's wrong pick at the split (advisor pick = runtime softMaskActionIds.first()). */
     val modelActionId: LegalActionId,
+    /**
+     * Trainer-seat scoreboard points after the advisor's own turn when that is a useful PASS
+     * target (advisor outscored the split on **own points**). Null when score-on-own-turn is
+     * not the lesson — after-opp / defense-only, tableau replace, bonus choice, or 0 own gain.
+     * Own-turn **differential** is not a substitute for after-opp defense (needs an opp-turn
+     * grade window). Hydrate: PASS when `end − start ≥ advisorPointsOwnTurn − start`.
+     */
+    val advisorPointsOwnTurn: Int? = null,
 )

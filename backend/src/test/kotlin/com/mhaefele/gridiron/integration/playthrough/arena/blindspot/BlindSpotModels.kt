@@ -85,6 +85,19 @@ internal fun touchdownsFor(progress: MatchProgress, side: TeamSide): Int =
 internal fun differential(progress: MatchProgress, side: TeamSide): Int =
     progress.scorePoints(side) - progress.scorePoints(side.opposite())
 
+/**
+ * Absolute advisor own-turn points only when own-turn **scoring** moved the needle.
+ * Null for after-opp/defense-only, replace/bonus, or no own-points gain (diff-only / 0-0).
+ * Own-turn differential is not enough for after-opp defense — that needs an opp-turn grade window.
+ */
+internal fun ownTurnScorePassTarget(snapshot: MatchState, finding: BlindSpotFinding): Int? {
+    if (BlindSpotTag.TABLEAU_REPLACE in finding.tags || BlindSpotTag.BONUS_CHOICE in finding.tags) return null
+    if (BlindSpotTag.AFTER_OPP_ONLY in finding.tags && !finding.advisorBetterOwnTurn) return null
+    val start = pointsFor(snapshot.progress, finding.modelSeat)
+    if (finding.advisorPointsOwnTurn <= start) return null
+    return finding.advisorPointsOwnTurn
+}
+
 /** Compact action label — prefer id token; claims/replaces use the printed title. */
 internal fun LegalAction.brief(): String =
     when (this) {

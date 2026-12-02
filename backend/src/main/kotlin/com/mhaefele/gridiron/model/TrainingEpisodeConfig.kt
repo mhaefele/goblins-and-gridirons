@@ -151,8 +151,8 @@ enum class TrainingScenarioEnum {
     CLAIM_CLEAN_SWEEP,
 
     /**
-     * Hydrated BlindSpotArena JSONL exposure — board + seeded dice + advisor soft-mask chain.
-     * No lesson PASS; [gatesProgress] false. Opens by cycling an in-memory bank (not placement).
+     * Hydrated BlindSpotArena JSONL — soft-mask advisor chain; PASS when opening-turn score
+     * gain meets the advisor own-turn scoreboard (no `passingLegal` path). [gatesProgress] false.
      */
     BLINDSPOT_EXPOSURE,
 }
@@ -198,6 +198,11 @@ data class TrainingEpisodeConfig(
      * playing it drops the head.
      */
     val softMaskActionIds: List<LegalActionId> = emptyList(),
+    /**
+     * Opening-turn score **gain** target for BlindSpot PASS-on-score (advisor absolute points
+     * minus [openingTurnStartScoreUs]). Null = no score oracle (pure exposure / other drills).
+     */
+    val openingTurnScoreGainTarget: Int? = null,
 ) {
     init {
         require(difficulty in 0..5) { "difficulty must be 0–5, was $difficulty" }

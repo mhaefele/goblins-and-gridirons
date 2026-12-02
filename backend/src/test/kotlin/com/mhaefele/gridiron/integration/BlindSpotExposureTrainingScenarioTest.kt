@@ -45,6 +45,7 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
         assertThat(episode.drillStatus.isInProgress).isTrue()
         assertThat(episode.softMaskActionIds).isNotEmpty()
         assertThat(opened.actingSeat()).isEqualTo(TeamSide.HOME)
+        assertThat(episode.openingTurnScoreGainTarget).isEqualTo(4)
 
         val legals = legalMovesGenerator.forActingCoach(opened)
         val soft = legals.filter { trainingScenarios.isSoftMaskScenarioMove(it, opened) }
@@ -77,6 +78,7 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
                 gameIndex = 0,
                 disagreementOrdinalInTurn = 1,
                 modelActionId = softIds.first(),
+                advisorPointsOwnTurn = 4,
             ),
         )
         val json = jsonMapper.writeValueAsString(record)

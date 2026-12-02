@@ -297,6 +297,15 @@ class TrainingScenarios(
         require(hydrated.actingSeat() == trainerSide) { "${script.scenario.name}: bank line acting seat ${hydrated.actingSeat()} != trainerSide $trainerSide " + "(bank size=${blindSpotEpisodeBank.size()})" }
         val softMaskIds = record.softMaskActionIds
         require(softMaskIds.isNotEmpty()) { "${script.scenario.name}: bank line has empty softMaskActionIds" }
+        val startScore = when (trainerSide) {
+            TeamSide.HOME -> hydrated.progress.homeScore.points
+            TeamSide.AWAY -> hydrated.progress.awayScore.points
+        }
+        val scoreGainTarget = record.meta.advisorPointsOwnTurn?.let { advisorPts ->
+            val gain = advisorPts - startScore
+            require(gain > 0) { "${script.scenario.name}: advisorPointsOwnTurn $advisorPts must exceed start score $startScore" }
+            gain
+        }
         val opened = hydrated.copy(
             id = blank.id,
             config = hydrated.config.copy(
@@ -311,7 +320,9 @@ class TrainingScenarios(
                 episodeMode = episodeMode,
                 openingTurnNumber = hydrated.progress.turnNumber,
                 drillStatus = TrainingDrillStatus.EXPOSURE,
+                openingTurnStartScoreUs = startScore,
                 softMaskActionIds = softMaskIds,
+                openingTurnScoreGainTarget = scoreGainTarget,
             ),
         )
         val legals = annotatedLegals(opened)

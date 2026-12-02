@@ -274,6 +274,7 @@ class BlindSpotArena(
                     gameIndex = finding.gameIndex,
                     disagreementOrdinalInTurn = finding.disagreementOrdinalInTurn,
                     modelActionId = modelAction.id,
+                    advisorPointsOwnTurn = ownTurnScorePassTarget(snapshot, finding),
                 ),
             )
         }

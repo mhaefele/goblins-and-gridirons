@@ -7,7 +7,8 @@ import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
 /**
- * BlindSpotArena JSONL exposures — hydrate + soft-mask advisor chain; no lesson PASS.
+ * BlindSpotArena JSONL exposures — hydrate + soft-mask advisor chain; PASS on opening-turn
+ * score gain ≥ advisor own-turn scoreboard (no lesson-path `passingLegal`).
  *
  * Opens via [TrainingScenarios] bank path (not [buildBoard] / placement). Soft-mask is the
  * head of [com.mhaefele.gridiron.model.TrainingEpisodeConfig.softMaskActionIds]; playing it
@@ -19,10 +20,14 @@ class BlindSpotExposureTrainingScenario : AbstractTrainingScenario() {
     override val gatesProgress = false
     override val lookaheadSolveEval = false
     override val hasPassingLessonPath = false
+    override val openingTurnScoreGainGradesPass = true
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         error("${scenario.name}: hydrates from BlindSpotEpisodeBank — buildBoard is unused")
     }
+
+    override fun expectedOpeningTurnPoints(state: MatchState): Int? =
+        requireTrainingEpisode(state).openingTurnScoreGainTarget
 
     override fun isAdditionalSoftMaskMove(
         action: LegalAction,

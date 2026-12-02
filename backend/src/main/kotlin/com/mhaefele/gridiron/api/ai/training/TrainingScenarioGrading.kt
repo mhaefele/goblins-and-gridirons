@@ -11,7 +11,7 @@ import com.mhaefele.gridiron.shared.TeamSide
  * Submit-time curriculum grades for training episodes.
  *
  * Owns: [finalDrillStatus] (isPass / TD policy / lesson-path PASS) and opening-turn score
- * stamp → wrong-lesson [TrainingDrillStatus.DISTRACTED].
+ * stamp → score-threshold grade ([DISTRACTED] for claims, [PASS] for BlindSpot).
  *
  * Play-end clocks and [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome] stay in
  * [TrainingEpisodeEnd].
@@ -48,7 +48,7 @@ internal object TrainingScenarioGrading {
 
     fun afterDrillStatusUpdate(script: AbstractTrainingScenario, after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
         val withEndScore = recordOpeningTurnEndScore(after, episode)
-        return maybeGradeDistracted(script, after, withEndScore)
+        return maybeGradeOpeningTurnScore(script, after, withEndScore)
     }
 
     private fun recordOpeningTurnEndScore(after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
@@ -57,11 +57,21 @@ internal object TrainingScenarioGrading {
         else return episode.copy(openingTurnEndScoreUs = trainerScore(after, episode))
     }
 
-    private fun maybeGradeDistracted(script: AbstractTrainingScenario, state: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
-        // Wrong-lesson score draw — only while still live (incl. PATH_DRIED / OFF_PATH).
+    /**
+     * Opening-turn score threshold while still live (incl. PATH_DRIED / OFF_PATH / EXPOSURE):
+     * claim wrong-lesson → [DISTRACTED]; BlindSpot → [PASS] when [AbstractTrainingScenario.openingTurnScoreGainGradesPass].
+     */
+    private fun maybeGradeOpeningTurnScore(script: AbstractTrainingScenario, state: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
         if (!episode.drillStatus.isInProgress) return episode
         else if (!openingTurnScoreGainMeetsExpected(script, episode, state)) return episode
-        else return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
+        else {
+            val grade = if (script.openingTurnScoreGainGradesPass) {
+                TrainingDrillStatus.PASS
+            } else {
+                TrainingDrillStatus.DISTRACTED
+            }
+            return episode.copy(drillStatus = grade)
+        }
     }
 
     private fun openingTurnScoreGainMeetsExpected(script: AbstractTrainingScenario, episode: TrainingEpisodeConfig, state: MatchState): Boolean {
