@@ -17,7 +17,13 @@ from gridiron_ai.train.scenario_curriculum import (
     record_gate_failure,
 )
 from gridiron_ai.train.api.scenarios import ScenarioCatalog, ScenarioInfo, set_catalog
-from gridiron_ai.train.training_phases import PHASE_SCENARIO_A, PHASE_SCENARIO_B, TrainTarget, resolve_targets
+from gridiron_ai.train.training_phases import (
+    PHASE_PROFILES,
+    PHASE_SCENARIO_A,
+    PHASE_SCENARIO_B,
+    TrainTarget,
+    resolve_targets,
+)
 from scripts.summarize_models import (
     _approx_kl_level,
     _approx_kl_level_from_series,
@@ -34,6 +40,7 @@ from scripts.summarize_models import (
     _fmt_profiles_bottom_summary,
     _fmt_scenario_drills,
     _fmt_train_health_table,
+    _fmt_train_multiplier_blocks,
     _fmt_warnings_section,
     _latest_scenario_eval,
     _policy_entropy_level,
@@ -863,10 +870,12 @@ def test_compact_board_guide_before_tables(monkeypatch, tmp_path: Path) -> None:
     text = _fmt_compact_board(targets, trend_steps=100_000, include_guide=True)
     assert text.startswith("Train column guide")
     assert "scenario drills" in text
+    assert "train multipliers" in text
     assert "config (PPO shared" in text
     assert "train (TensorBoard" in text
     assert text.index("Train column guide") < text.index("scenario drills")
-    assert text.index("scenario drills") < text.index("config (PPO")
+    assert text.index("scenario drills") < text.index("train multipliers")
+    assert text.index("train multipliers") < text.index("config (PPO")
     assert text.index("config (PPO") < text.index("train (TensorBoard")
     assert text.index("train (TensorBoard") < text.index("\nsummary\n")
 
@@ -881,7 +890,7 @@ def test_compact_board_is_train_then_summary(monkeypatch, tmp_path: Path) -> Non
     runs_root.mkdir()
 
     levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
-    _plant(ckpt_root, PHASE_SCENARIO_B, levels, steps=10_000)
+    _plant(ckpt_root, "baseline", levels, steps=10_000)
     _plant(ckpt_root, "general", levels, steps=20_000)
 
     eval_payload = {
@@ -924,14 +933,14 @@ def test_compact_board_is_train_then_summary(monkeypatch, tmp_path: Path) -> Non
         ),
     )
 
-    from gridiron_ai.train.training_phases import PHASE_PROFILES
-
     targets = [
         TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
         TrainTarget(phase=PHASE_PROFILES, checkpoint_key="general", reward_profile="general"),
     ]
     text = _fmt_compact_board(targets, trend_steps=100_000)
+    # Healthy d5 → no × blocks; status tables open with config.
     assert text.startswith("config (PPO")
+    assert "train multipliers" not in text
     assert "\n\nsummary\n" in text
     assert "Goblins & Gridirons model summary" not in text
 
@@ -962,6 +971,7 @@ def test_compact_board_includes_train_multipliers_when_drills_run(monkeypatch, t
     assert "train multipliers (next cycle):" in text
     assert "td_run" in text
     assert "0×: all others" in text
+    assert text.index("train multipliers") < text.index("config (PPO")
 
 
 def test_compact_board_omits_train_multipliers_when_nothing_trains(monkeypatch, tmp_path: Path) -> None:
@@ -986,6 +996,34 @@ def test_compact_board_omits_train_multipliers_when_nothing_trains(monkeypatch, 
     targets = [TrainTarget(phase=PHASE_SCENARIO_B, checkpoint_key=PHASE_SCENARIO_B, reward_profile="baseline")]
     text = _fmt_compact_board(targets, trend_steps=100_000)
     assert "train multipliers" not in text
+
+
+def test_train_multiplier_blocks_skip_summary_only_profiles(monkeypatch, tmp_path: Path) -> None:
+    """Summary ``all`` lists td for eval rows; × blocks only for train-rotation profiles."""
+    ckpt_root = tmp_path / "checkpoints"
+    levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
+    levels["TD_RUN"] = 3
+    for key in ("baseline", "general", "td", "defense"):
+        _plant(ckpt_root, key, levels, steps=10_000)
+        (tmp_path / "evals" / key).mkdir(parents=True)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    targets = [
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="general", reward_profile="general"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="td", reward_profile="td"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="defense", reward_profile="defense"),
+    ]
+    text = _fmt_train_multiplier_blocks(targets)
+    assert "baseline train multipliers" in text
+    assert "general train multipliers" in text
+    assert "defense train multipliers" in text
+    assert "td train multipliers" not in text
+
+    pinned = _fmt_train_multiplier_blocks(
+        [TrainTarget(phase=PHASE_PROFILES, checkpoint_key="td", reward_profile="td")]
+    )
+    assert "train multipliers (next cycle):" in pinned
+    assert "td_run" in pinned
 
 
 def test_winrate_arrow() -> None:
