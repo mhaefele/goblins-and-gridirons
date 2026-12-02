@@ -1,6 +1,10 @@
 package com.mhaefele.gridiron.integration.playthrough.arena.blindspot
 
 import com.mhaefele.gridiron.api.MatchGame
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportMeta
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportRecord
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportWriter
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotTag
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
@@ -17,6 +21,8 @@ import com.mhaefele.gridiron.shared.OnnxOpponentProfile
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.spring.InMemoryMatchRepository
 import org.springframework.stereotype.Component
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Random
 
 /**
@@ -25,6 +31,8 @@ import java.util.Random
  * to [ScriptedOpponentStrategy]. On each model/advisor action disagreement, shared-dice forks
  * finish the turn (and the opponent's following turn) and record cases where the advisor path
  * scores better.
+ *
+ * Optional [Config.export] appends [BlindSpotExportRecord] JSONL for exposure training dumps.
  *
  * Test/harness only — lives under playthrough (surefire-excluded) and does not change product
  * paths beyond [LookaheadSearch.apply].
@@ -38,6 +46,7 @@ class BlindSpotArena(
     private val lookahead: LookaheadOpponentStrategy,
     private val scriptedOpponentStrategy: ScriptedOpponentStrategy,
     private val onnxFactory: OnnxOpponentFactory,
+    private val exportWriter: BlindSpotExportWriter,
 ) {
     data class Config(
         val games: Int = 4,
@@ -51,6 +60,19 @@ class BlindSpotArena(
         val modelSeat: TeamSide = TeamSide.HOME,
         /** When true, advisor and live opponent are both [ScriptedOpponentStrategy] (no fat LA). */
         val useHeuristicAdvisorOpponent: Boolean = false,
+        /** When set, append matching interesting forks as JSONL and stop the series once [Export.maxRecords] is hit. */
+        val export: Export? = null,
+    )
+
+    data class Export(
+        val out: Path,
+        val maxRecords: Int = 5,
+        /** Only export findings that carry every listed tag (default: missed-claim dumps). */
+        val requireTags: Set<BlindSpotTag> = setOf(BlindSpotTag.MISSED_CLAIM),
+        /** Advisor own-turn soft-mask chain length from the split. */
+        val softMaskChainMax: Int = 3,
+        /** Truncate [out] before the series when true. */
+        val truncate: Boolean = true,
     )
 
     fun playSeries(config: Config = Config()): BlindSpotSeriesReport {
@@ -70,11 +92,20 @@ class BlindSpotArena(
             opponent = fatLookahead(config.opponentThinkNanos)
         }
 
+        val export = config.export
+        if (export != null && export.truncate) {
+            Files.deleteIfExists(export.out)
+        }
+        var exported = 0
+
         val findings = ArrayList<BlindSpotFinding>()
         val gameReports = ArrayList<BlindSpotGameReport>(config.games)
         var disagreements = 0
+        var gamesPlayed = 0
 
-        repeat(config.games) { gameIndex ->
+        for (gameIndex in 0 until config.games) {
+            if (export != null && exported >= export.maxRecords) break
+
             val homeTeam = teams[rng.nextInt(teams.size)]
             var awayTeam = teams[rng.nextInt(teams.size)]
             while (awayTeam.id == homeTeam.id) awayTeam = teams[rng.nextInt(teams.size)]
@@ -89,12 +120,16 @@ class BlindSpotArena(
                 modelSeat = config.modelSeat,
                 maxActions = config.maxActions,
                 diceSeedBase = config.seed + gameIndex * 1_000_003L,
+                export = export,
+                exportedSoFar = exported,
             )
             disagreements += report.disagreements
             findings.addAll(report.interesting)
             gameReports.add(report)
+            exported += report.exported
+            gamesPlayed++
             System.err.printf(
-                "blind-spot game %d/%d %s vs %s | score %d-%d | disagreements=%d interesting=%d actions=%d%n",
+                "blind-spot game %d/%d %s vs %s | score %d-%d | disagreements=%d interesting=%d actions=%d exported=%d%n",
                 gameIndex + 1,
                 config.games,
                 homeTeam.id.value,
@@ -104,15 +139,17 @@ class BlindSpotArena(
                 report.disagreements,
                 report.interesting.size,
                 report.actionsPlayed,
+                exported,
             )
         }
 
         return BlindSpotSeriesReport(
-            games = config.games,
+            games = gamesPlayed,
             disagreements = disagreements,
             interesting = findings.size,
             findings = findings,
             gamesDetail = gameReports,
+            exported = exported,
         )
     }
 
@@ -126,6 +163,8 @@ class BlindSpotArena(
         modelSeat: TeamSide,
         maxActions: Int,
         diceSeedBase: Long,
+        export: Export?,
+        exportedSoFar: Int,
     ): BlindSpotGameReport {
         var state = matchGame.createMatch(
             homeTeamId = homeTeam.id,
@@ -139,11 +178,14 @@ class BlindSpotArena(
         val interesting = ArrayList<BlindSpotFinding>()
         var disagreements = 0
         var actionsPlayed = 0
-        var splitInTurn = 0
+        var disagreementOrdinalInTurn = 0
         var lastTurnNumber = state.progress.turnNumber
         var forkOrdinal = 0
+        var exported = 0
 
         while (state.progress.result == null && actionsPlayed < maxActions) {
+            if (export != null && exportedSoFar + exported >= export.maxRecords) break
+
             val inputRequired = lastOutcome.events.map { it.event }.filterIsInstance<DomainEvent.InputRequired>()
             check(inputRequired.isNotEmpty()) { "No InputRequired at action $actionsPlayed" }
             val acting = inputRequired.last().team
@@ -152,7 +194,7 @@ class BlindSpotArena(
 
             if (state.progress.turnNumber != lastTurnNumber) {
                 lastTurnNumber = state.progress.turnNumber
-                splitInTurn = 0
+                disagreementOrdinalInTurn = 0
             }
 
             val chosen: LegalAction
@@ -161,14 +203,14 @@ class BlindSpotArena(
                 val advisorPick = advisor.chooseAction(state, legal)
                 if (modelPick.id != advisorPick.id) {
                     disagreements++
-                    splitInTurn++
+                    disagreementOrdinalInTurn++
                     forkOrdinal++
                     val diceSeed = diceSeedBase xor (forkOrdinal.toLong() shl 17) xor state.progress.turnNumber.toLong()
-                    val finding = compareFork(
+                    val fork = compareFork(
                         gameIndex = gameIndex,
                         snapshot = state,
-                        focal = modelSeat,
-                        splitIndexInTurn = splitInTurn,
+                        modelSeat = modelSeat,
+                        disagreementOrdinalInTurn = disagreementOrdinalInTurn,
                         modelAction = modelPick,
                         advisorAction = advisorPick,
                         modelStrategy = model,
@@ -176,9 +218,16 @@ class BlindSpotArena(
                         opponentStrategy = opponent,
                         diceSeed = diceSeed,
                     )
-                    if (finding.interesting) {
-                        interesting.add(finding)
-                        logFinding(finding)
+                    if (fork.finding.interesting) {
+                        interesting.add(fork.finding)
+                        logFinding(fork.finding)
+                        if (export != null &&
+                            exportedSoFar + exported < export.maxRecords &&
+                            export.requireTags.all { it in fork.finding.tags }
+                        ) {
+                            exportWriter.append(export.out, fork.toExportRecord(export.softMaskChainMax))
+                            exported++
+                        }
                     }
                 }
                 chosen = modelPick
@@ -201,26 +250,51 @@ class BlindSpotArena(
             homeScore = state.progress.homeScore.points,
             awayScore = state.progress.awayScore.points,
             actionsPlayed = actionsPlayed,
+            exported = exported,
         )
+    }
+
+    private data class ForkCompare(
+        val finding: BlindSpotFinding,
+        val snapshot: MatchState,
+        val modelAction: LegalAction,
+        val advisorOwnTurnActions: List<LegalAction>,
+    ) {
+        fun toExportRecord(softMaskChainMax: Int): BlindSpotExportRecord {
+            val softMaskIds = advisorOwnTurnActions.map { it.id }.take(softMaskChainMax.coerceAtLeast(1))
+            return BlindSpotExportRecord(
+                state = snapshot.copy(dice = null),
+                diceSeed = finding.diceSeed,
+                softMaskActionIds = softMaskIds,
+                meta = BlindSpotExportMeta(
+                    tags = finding.tags,
+                    missedClaims = missedClaims(finding),
+                    leftOpenClaims = leftOpenClaims(finding),
+                    gameIndex = finding.gameIndex,
+                    disagreementOrdinalInTurn = finding.disagreementOrdinalInTurn,
+                    modelActionId = modelAction.id,
+                ),
+            )
+        }
     }
 
     private fun compareFork(
         gameIndex: Int,
         snapshot: MatchState,
-        focal: TeamSide,
-        splitIndexInTurn: Int,
+        modelSeat: TeamSide,
+        disagreementOrdinalInTurn: Int,
         modelAction: LegalAction,
         advisorAction: LegalAction,
         modelStrategy: OpponentStrategy,
         advisorStrategy: OpponentStrategy,
         opponentStrategy: OpponentStrategy,
         diceSeed: Long,
-    ): BlindSpotFinding {
+    ): ForkCompare {
         val (modelDice, advisorDice) = SharedDiceFactory.identicalPair(diceSeed)
         val modelPath = forkPlayer.playSplit(
             snapshot = snapshot,
             firstAction = modelAction,
-            focal = focal,
+            focal = modelSeat,
             ownStrategy = modelStrategy,
             oppStrategy = opponentStrategy,
             dice = modelDice,
@@ -228,41 +302,47 @@ class BlindSpotArena(
         val advisorPath = forkPlayer.playSplit(
             snapshot = snapshot,
             firstAction = advisorAction,
-            focal = focal,
+            focal = modelSeat,
             ownStrategy = advisorStrategy,
             oppStrategy = opponentStrategy,
             dice = advisorDice,
         )
 
-        return BlindSpotFinding(
+        val finding = BlindSpotFinding(
             gameIndex = gameIndex,
             liveTurnNumber = snapshot.progress.turnNumber,
-            focal = focal,
-            splitIndexInTurn = splitIndexInTurn,
+            modelSeat = modelSeat,
+            disagreementOrdinalInTurn = disagreementOrdinalInTurn,
             activeChallenges = formatActiveChallenges(snapshot.cards),
             modelAction = modelAction.brief(),
             advisorAction = advisorAction.brief(),
             modelOwnTurnActions = modelPath.ownTurnSteps.map { it.annotated() },
             advisorOwnTurnActions = advisorPath.ownTurnSteps.map { it.annotated() },
-            modelPointsOwnTurn = pointsFor(modelPath.afterOwnTurn.progress, focal),
-            advisorPointsOwnTurn = pointsFor(advisorPath.afterOwnTurn.progress, focal),
-            modelDiffOwnTurn = differential(modelPath.afterOwnTurn.progress, focal),
-            advisorDiffOwnTurn = differential(advisorPath.afterOwnTurn.progress, focal),
-            modelDiffAfterOppTurn = differential(modelPath.afterOppTurn.progress, focal),
-            advisorDiffAfterOppTurn = differential(advisorPath.afterOppTurn.progress, focal),
+            modelPointsOwnTurn = pointsFor(modelPath.afterOwnTurn.progress, modelSeat),
+            advisorPointsOwnTurn = pointsFor(advisorPath.afterOwnTurn.progress, modelSeat),
+            modelDiffOwnTurn = differential(modelPath.afterOwnTurn.progress, modelSeat),
+            advisorDiffOwnTurn = differential(advisorPath.afterOwnTurn.progress, modelSeat),
+            modelDiffAfterOppTurn = differential(modelPath.afterOppTurn.progress, modelSeat),
+            advisorDiffAfterOppTurn = differential(advisorPath.afterOppTurn.progress, modelSeat),
             modelScoringThroughOpp = modelPath.scoringSummaryThroughOpp(),
             advisorScoringThroughOpp = advisorPath.scoringSummaryThroughOpp(),
             diceSeed = diceSeed,
+        )
+        return ForkCompare(
+            finding = finding,
+            snapshot = snapshot,
+            modelAction = modelAction,
+            advisorOwnTurnActions = advisorPath.ownTurnSteps.map { it.action },
         )
     }
 
     private fun logFinding(f: BlindSpotFinding) {
         System.err.printf(
-            "  INTERESTING g=%d turn=%d split=%d tags=%s | model=%s advisor=%s | " + "ownPts m=%d a=%d ownDiff m=%d a=%d | after-opp diff m=%d a=%d | dice=%d%n" + "    active: %s%n" + "    model turn: %s%n" + "    advisor turn: %s%n" + "    model scored through opp: %s%n" + "    advisor scored through opp: %s%n",
+            "  INTERESTING g=%d turn=%d disagree=%d tags=%s | model=%s advisor=%s | " + "ownPts m=%d a=%d ownDiff m=%d a=%d | after-opp diff m=%d a=%d | dice=%d%n" + "    active: %s%n" + "    model turn: %s%n" + "    advisor turn: %s%n" + "    model scored through opp: %s%n" + "    advisor scored through opp: %s%n",
             f.gameIndex,
             f.liveTurnNumber,
-            f.splitIndexInTurn,
-            f.tags.joinToString(","),
+            f.disagreementOrdinalInTurn,
+            f.tags.joinToString(",") { it.wire },
             f.modelAction,
             f.advisorAction,
             f.modelPointsOwnTurn,

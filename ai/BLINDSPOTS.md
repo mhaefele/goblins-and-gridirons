@@ -232,7 +232,7 @@ Advisor better without a clear offense/defense leaf. Almost empty once families 
 ## Reading a finding
 
 ```text
-g=1 turn=1 split=5 tags=missed-td,offense-miss model=RUN_h5_… advisor=RUN_h4_…
+g=1 turn=1 disagree=5 tags=missed-td,offense-miss model=RUN_h5_… advisor=RUN_h4_…
   active: "Keep Running!"(+2), "Fan Out!"(+1), "Play to the Stands!"(+1)
   ownPts m=0 a=4 ownDiff m=0 a=4 oppDiff m=0 a=4
   model scored through opp: (none)

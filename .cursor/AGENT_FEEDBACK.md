@@ -204,6 +204,9 @@ id↔definition is a smell — fix callers to speak squares/definitions.
   match the rulebook beat.
 - Don’t hide a weird one-off behind a boolean that pretends it’s normal — if
   it’s weird, name the case honestly (or make it a real type/arm).
+- Adjective-without-noun is a naming smell (`focal` → what? Prefer
+  `modelSeat` / drop the field if [MatchState.actingSeat] already says it).
+  (2026-12-02 BlindSpot export.)
 
 ### C15 — Don’t delete clarifying comments; dense controllers need why-comments
 If a comment carries rulebook / invariant intent, put it back. Deleting comments
@@ -348,9 +351,12 @@ Gated by `code-style.mdc`.
 ## Types, tests, and git hygiene
 
 ### T1 — No stringly typing when a real type exists
-Team ids, card ids, steps, modes, statuses — use the enum / value class /
-catalog type. Stringly typing is treated as incompatible with “careful senior
-engineer” craft here.
+Team ids, card ids, steps, modes, statuses, closed tag sets — use the enum /
+value class / catalog type. **Default to the enum** when the set is closed;
+do not ship `List<String>` / `"missed-claim"` filters and “upgrade later.”
+Stringly typing is treated as incompatible with “careful senior engineer”
+craft here. (2026-12-02: BlindSpot export tags / claim titles →
+`BlindSpotTag` / `ChallengeClaimCondition`, not display-name strings.)
 
 ### T2 — Prefer API / integration tests; don’t grow random unit tests
 Backend features go through the HTTP / BaseApiTest path. Domain unit tests can

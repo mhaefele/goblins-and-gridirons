@@ -1,10 +1,12 @@
 package com.mhaefele.gridiron.integration.playthrough.arena.blindspot
 
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotTag
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.CardState
 import com.mhaefele.gridiron.model.MatchProgress
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.catalog.ChallengeCardDefinition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.model.catalog.TeamCatalogId
 import com.mhaefele.gridiron.shared.TeamSide
 
@@ -12,8 +14,13 @@ import com.mhaefele.gridiron.shared.TeamSide
 data class BlindSpotFinding(
     val gameIndex: Int,
     val liveTurnNumber: Int,
-    val focal: TeamSide,
-    val splitIndexInTurn: Int,
+    /** ONNX seat at the split (same as [MatchState.actingSeat] when the disagreement was recorded). */
+    val modelSeat: TeamSide,
+    /**
+     * 1-based count of model≠advisor disagreements so far in this live turn
+     * (not budgeted-action index).
+     */
+    val disagreementOrdinalInTurn: Int,
     /** Active challenge tableau at the split (slot order; `—` = empty). */
     val activeChallenges: String,
     val modelAction: String,
@@ -43,7 +50,7 @@ data class BlindSpotFinding(
         get() = advisorBetterOwnTurn || advisorBetterAfterOppTurn
 
     /** Coarse failure tags — see `ai/BLINDSPOTS.md`. */
-    val tags: List<String>
+    val tags: List<BlindSpotTag>
         get() = classifyBlindSpot(this)
 }
 
@@ -57,6 +64,7 @@ data class BlindSpotGameReport(
     val homeScore: Int,
     val awayScore: Int,
     val actionsPlayed: Int,
+    val exported: Int = 0,
 )
 
 data class BlindSpotSeriesReport(
@@ -65,6 +73,7 @@ data class BlindSpotSeriesReport(
     val interesting: Int,
     val findings: List<BlindSpotFinding>,
     val gamesDetail: List<BlindSpotGameReport>,
+    val exported: Int = 0,
 )
 
 internal fun pointsFor(progress: MatchProgress, side: TeamSide): Int =
@@ -191,12 +200,12 @@ internal fun themScoring(summary: String): List<String> =
  * Heuristic from scoring summaries + opening action kinds — not a full causal diagnosis.
  *
  * Family tags (always when a leaf matches):
- * - `offense-miss` — we scored less (TD / claim / Clean Sweep) than the advisor fork
- * - `defense-leak` — they scored more (TD / claim) on our fork than on the advisor fork
- * Structural tags (`tableau-replace`, `bonus-choice`) are orthogonal.
+ * - [BlindSpotTag.OFFENSE_MISS] — we scored less (TD / claim / Clean Sweep) than the advisor fork
+ * - [BlindSpotTag.DEFENSE_LEAK] — they scored more (TD / claim) on our fork than on the advisor fork
+ * Structural tags ([BlindSpotTag.TABLEAU_REPLACE], [BlindSpotTag.BONUS_CHOICE]) are orthogonal.
  */
-internal fun classifyBlindSpot(f: BlindSpotFinding): List<String> {
-    val tags = LinkedHashSet<String>()
+internal fun classifyBlindSpot(f: BlindSpotFinding): List<BlindSpotTag> {
+    val tags = LinkedHashSet<BlindSpotTag>()
     val modelUs = usScoring(f.modelScoringThroughOpp)
     val advisorUs = usScoring(f.advisorScoringThroughOpp)
     val modelThem = themScoring(f.modelScoringThroughOpp)
@@ -204,95 +213,99 @@ internal fun classifyBlindSpot(f: BlindSpotFinding): List<String> {
 
     val modelTdUs = modelUs.count { "Touchdown" in it }
     val advisorTdUs = advisorUs.count { "Touchdown" in it }
-    if (advisorTdUs > modelTdUs) tags.add("missed-td")
+    if (advisorTdUs > modelTdUs) tags.add(BlindSpotTag.MISSED_TD)
 
     val modelTdThem = modelThem.count { "Touchdown" in it }
     val advisorTdThem = advisorThem.count { "Touchdown" in it }
-    if (modelTdThem > advisorTdThem) tags.add("left-td-open")
+    if (modelTdThem > advisorTdThem) tags.add(BlindSpotTag.LEFT_TD_OPEN)
 
-    val modelClaims = claimTitleBag(modelUs)
-    val advisorClaims = claimTitleBag(advisorUs)
-    if (advisorClaims.any { (title, count) -> count > (modelClaims[title] ?: 0) }) tags.add("missed-claim")
+    val modelClaims = claimConditionBag(modelUs)
+    val advisorClaims = claimConditionBag(advisorUs)
+    if (advisorClaims.any { (claim, count) -> count > (modelClaims[claim] ?: 0) }) tags.add(BlindSpotTag.MISSED_CLAIM)
 
-    val modelThemClaims = claimTitleBag(modelThem)
-    val advisorThemClaims = claimTitleBag(advisorThem)
-    if (modelThemClaims.any { (title, count) -> count > (advisorThemClaims[title] ?: 0) }) {
-        tags.add("left-claim-open")
+    val modelThemClaims = claimConditionBag(modelThem)
+    val advisorThemClaims = claimConditionBag(advisorThem)
+    if (modelThemClaims.any { (claim, count) -> count > (advisorThemClaims[claim] ?: 0) }) {
+        tags.add(BlindSpotTag.LEFT_CLAIM_OPEN)
     }
 
     if (advisorUs.any { "Clean Sweep" in it } && modelUs.none { "Clean Sweep" in it }) {
-        tags.add("missed-clean-sweep")
+        tags.add(BlindSpotTag.MISSED_CLEAN_SWEEP)
     }
 
     if (f.modelAction.startsWith("Replace") || f.advisorAction.startsWith("Replace")) {
-        tags.add("tableau-replace")
+        tags.add(BlindSpotTag.TABLEAU_REPLACE)
     }
 
     fun looksBonus(s: String): Boolean =
         s.startsWith("Play") || s.startsWith("PLAY") || s.startsWith("Decline") ||
             s.startsWith("Adjust") || s.startsWith("ADJUST")
 
-    if (looksBonus(f.modelAction) || looksBonus(f.advisorAction)) tags.add("bonus-choice")
+    if (looksBonus(f.modelAction) || looksBonus(f.advisorAction)) tags.add(BlindSpotTag.BONUS_CHOICE)
 
-    val offense = listOf("missed-td", "missed-claim", "missed-clean-sweep")
-    val defense = listOf("left-td-open", "left-claim-open")
-    if (tags.any { it in offense }) tags.add("offense-miss")
-    if (tags.any { it in defense }) tags.add("defense-leak")
+    val offense = setOf(BlindSpotTag.MISSED_TD, BlindSpotTag.MISSED_CLAIM, BlindSpotTag.MISSED_CLEAN_SWEEP)
+    val defense = setOf(BlindSpotTag.LEFT_TD_OPEN, BlindSpotTag.LEFT_CLAIM_OPEN)
+    if (tags.any { it in offense }) tags.add(BlindSpotTag.OFFENSE_MISS)
+    if (tags.any { it in defense }) tags.add(BlindSpotTag.DEFENSE_LEAK)
 
-    if (tags.none { it in offense || it in defense || it == "tableau-replace" || it == "bonus-choice" }) {
-        if (f.advisorBetterOwnTurn) tags.add("turn-shape")
-        if (f.advisorBetterAfterOppTurn && !f.advisorBetterOwnTurn) tags.add("after-opp-only")
+    if (tags.none { it in offense || it in defense || it == BlindSpotTag.TABLEAU_REPLACE || it == BlindSpotTag.BONUS_CHOICE }) {
+        if (f.advisorBetterOwnTurn) tags.add(BlindSpotTag.TURN_SHAPE)
+        if (f.advisorBetterAfterOppTurn && !f.advisorBetterOwnTurn) tags.add(BlindSpotTag.AFTER_OPP_ONLY)
     }
 
     return tags.toList()
 }
 
 private val CHALLENGE_TITLE_IN_NOTE = Regex("\"([^\"]+)\"")
+private val CLAIM_BY_DISPLAY = ChallengeClaimCondition.entries.associateBy { it.displayName }
 
-/** Challenge display names from scoring / active-tableau strings (`"All Hands!"`). */
-internal fun challengeTitlesIn(text: String): List<String> =
-    CHALLENGE_TITLE_IN_NOTE.findAll(text).map { it.groupValues[1] }.toList()
+/** Challenge conditions from scoring / active-tableau strings (`"All Hands!"`). */
+internal fun challengeConditionsIn(text: String): List<ChallengeClaimCondition> =
+    CHALLENGE_TITLE_IN_NOTE.findAll(text).mapNotNull { CLAIM_BY_DISPLAY[it.groupValues[1]] }.toList()
 
-private fun claimTitleBag(notes: List<String>): Map<String, Int> =
-    notes.filter { "\"" in it }.flatMap { challengeTitlesIn(it) }.groupingBy { it }.eachCount()
-
-/**
- * Challenge titles advisor banked (us) that the model fork did not — multiset excess.
- * Empty when [BlindSpotFinding.tags] lack `missed-claim`.
- */
-internal fun missedClaimTitles(f: BlindSpotFinding): List<String> {
-    if ("missed-claim" !in f.tags) return emptyList()
-    val model = claimTitleBag(usScoring(f.modelScoringThroughOpp))
-    val advisor = claimTitleBag(usScoring(f.advisorScoringThroughOpp))
-    return titleBagExcess(advisor, model)
-}
+private fun claimConditionBag(notes: List<String>): Map<ChallengeClaimCondition, Int> =
+    notes.filter { "\"" in it }.flatMap { challengeConditionsIn(it) }.groupingBy { it }.eachCount()
 
 /**
- * Challenge titles they banked more on the model fork than the advisor fork — multiset excess.
- * Empty when [BlindSpotFinding.tags] lack `left-claim-open`.
+ * Claims advisor banked (us) that the model fork did not — multiset excess.
+ * Empty when [BlindSpotFinding.tags] lack [BlindSpotTag.MISSED_CLAIM].
  */
-internal fun leftOpenClaimTitles(f: BlindSpotFinding): List<String> {
-    if ("left-claim-open" !in f.tags) return emptyList()
-    val model = claimTitleBag(themScoring(f.modelScoringThroughOpp))
-    val advisor = claimTitleBag(themScoring(f.advisorScoringThroughOpp))
-    return titleBagExcess(model, advisor)
+internal fun missedClaims(f: BlindSpotFinding): List<ChallengeClaimCondition> {
+    if (BlindSpotTag.MISSED_CLAIM !in f.tags) return emptyList()
+    val model = claimConditionBag(usScoring(f.modelScoringThroughOpp))
+    val advisor = claimConditionBag(usScoring(f.advisorScoringThroughOpp))
+    return conditionBagExcess(advisor, model)
 }
 
-/** Titles present on the active tableau at claim-related interesting findings. */
-internal fun activeClaimRelatedTitles(f: BlindSpotFinding): List<String> {
-    if ("missed-claim" !in f.tags && "left-claim-open" !in f.tags) return emptyList()
-    return challengeTitlesIn(f.activeChallenges)
+/**
+ * Claims they banked more on the model fork than the advisor fork — multiset excess.
+ * Empty when [BlindSpotFinding.tags] lack [BlindSpotTag.LEFT_CLAIM_OPEN].
+ */
+internal fun leftOpenClaims(f: BlindSpotFinding): List<ChallengeClaimCondition> {
+    if (BlindSpotTag.LEFT_CLAIM_OPEN !in f.tags) return emptyList()
+    val model = claimConditionBag(themScoring(f.modelScoringThroughOpp))
+    val advisor = claimConditionBag(themScoring(f.advisorScoringThroughOpp))
+    return conditionBagExcess(model, advisor)
 }
 
-/** Count → sorted desc (title, count) for BlindSpotArena stdout / `ai/BLINDSPOTS.md`. */
-internal fun aggregateChallengeTitleCounts(titles: List<String>): List<Pair<String, Int>> =
-    titles.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+/** Active-tableau claims at claim-related interesting findings. */
+internal fun activeClaimRelatedConditions(f: BlindSpotFinding): List<ChallengeClaimCondition> {
+    if (BlindSpotTag.MISSED_CLAIM !in f.tags && BlindSpotTag.LEFT_CLAIM_OPEN !in f.tags) return emptyList()
+    return challengeConditionsIn(f.activeChallenges)
+}
 
-private fun titleBagExcess(more: Map<String, Int>, fewer: Map<String, Int>): List<String> {
-    val out = ArrayList<String>()
-    for ((title, moreCount) in more) {
-        val excess = moreCount - (fewer[title] ?: 0)
-        repeat(excess.coerceAtLeast(0)) { out.add(title) }
+/** Count → sorted desc (displayName, count) for BlindSpotArena stdout / `ai/BLINDSPOTS.md`. */
+internal fun aggregateClaimDisplayCounts(claims: List<ChallengeClaimCondition>): List<Pair<String, Int>> =
+    claims.groupingBy { it.displayName }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+
+private fun conditionBagExcess(
+    more: Map<ChallengeClaimCondition, Int>,
+    fewer: Map<ChallengeClaimCondition, Int>,
+): List<ChallengeClaimCondition> {
+    val out = ArrayList<ChallengeClaimCondition>()
+    for ((claim, moreCount) in more) {
+        val excess = moreCount - (fewer[claim] ?: 0)
+        repeat(excess.coerceAtLeast(0)) { out.add(claim) }
     }
     return out
 }
