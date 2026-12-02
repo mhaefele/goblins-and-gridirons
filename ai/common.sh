@@ -11,7 +11,8 @@
 #               --from-scratch skips that probe and starts all drills at d0)
 #   scenario_b checkpoints/scenario_b/, runs/scenario_b/
 #              + shared scenario artifacts: scenario_catalog.json,
-#                runs/train_eval_cycles.tsv, runs/scenario_draws.log,
+#                runs/train_eval_cycles.tsv, runs/train_eval_cycle_times.tsv,
+#                runs/scenario_draws.log,
 #                runs/eval_phase/ (ephemeral --phase eval TB stem),
 #                evals/baseline/ (pre-split + post-split baseline evals)
 #   checkpoint checkpoints/{baseline,general,spread,td,defense}/, runs/{…}/,
@@ -40,6 +41,8 @@ EVAL_DIR="$OUTPUT_DIR/evals"
 START_OVER_TRASH="$OUTPUT_DIR/.start_over_last"
 SCENARIO_CATALOG="$OUTPUT_DIR/scenario_catalog.json"
 CYCLE_LOG="$RUNS_DIR/train_eval_cycles.tsv"
+# Fixed-schema time mix (summary.sh); wiped with CYCLE_LOG.
+CYCLE_TIME_LOG="$RUNS_DIR/train_eval_cycle_times.tsv"
 # Append-only per-episode scenario diary (train+eval); not gated on --verbose.
 SCENARIO_DRAWS_LOG="$RUNS_DIR/scenario_draws.log"
 # Ephemeral TensorBoard stem for ``train_self_play --phase … --eval-only`` (not a train phase).
@@ -502,6 +505,8 @@ wipe_scenario_training_shared() {
   _rm_tree "$EVAL_PHASE_RUNS_DIR"
   _rm_file "$SCENARIO_CATALOG"
   _rm_file "$CYCLE_LOG"
+  _rm_file "$CYCLE_TIME_LOG"
+  _rm_file "$RUNS_DIR/train_eval_cycle_walls.tsv" # pre-rename sidecar
   _rm_file "$SCENARIO_DRAWS_LOG"
 }
 
@@ -576,6 +581,8 @@ wipe_from_phase() {
     wipe_scenario_training_shared
   elif [[ "$wipe_cycle_log" == true ]]; then
     _rm_file "$CYCLE_LOG"
+    _rm_file "$CYCLE_TIME_LOG"
+    _rm_file "$RUNS_DIR/train_eval_cycle_walls.tsv" # pre-rename sidecar
   fi
   rewind_pipeline "$phase" "$profile"
   _end_start_over_trash

@@ -58,7 +58,14 @@ from gridiron_ai.train.checkpoints import (
     trim_step_checkpoints,
 )
 from gridiron_ai.train.dev_stack import DEFAULT_BASE_URL, require_backend
-from gridiron_ai.train.paths import CHECKPOINT_DIR, CYCLE_LOG_PATH, EVAL_DIR, EXPERT_SEED_ZIP, RUNS_DIR
+from gridiron_ai.train.paths import (
+    CHECKPOINT_DIR,
+    CYCLE_LOG_PATH,
+    CYCLE_TIME_LOG_PATH,
+    EVAL_DIR,
+    EXPERT_SEED_ZIP,
+    RUNS_DIR,
+)
 
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.wrappers import ActionMasker
@@ -145,14 +152,15 @@ from gridiron_ai.train.scenario_curriculum import (
     stuck_watch_scenarios,
     train_multiplier_drill_label,
 )
-from gridiron_ai.train.cycle_wall import (
-    add_wall,
-    add_wall_from_stats,
+from gridiron_ai.train.cycle_time import (
+    add_time,
+    add_time_from_stats,
     format_mix_line,
     job_key_bucket,
     merge_segment_row,
-    seed_wall_fields,
-    walls_from_row,
+    seed_time_fields,
+    time_log_row,
+    times_from_row,
 )
 from gridiron_ai.train.train_mix import (
     DEFAULT_EVAL_HEURISTIC,
@@ -1077,7 +1085,7 @@ def _fmt_wall_s(seconds: float) -> str:
 
 
 class _SegmentTimer:
-    """Wall-clock laps for train/eval segments (stdout + ``stats['wall_s']``)."""
+    """Elapsed-time laps for train/eval segments (stdout + ``stats['elapsed_s']``)."""
 
     __slots__ = ("_t0", "_last")
 
@@ -1271,7 +1279,7 @@ def _train_segment(
     _save_step_checkpoint(model, save_dir, name_prefix=name_prefix, timesteps=timesteps)
     clk.lap("checkpoint save", indent=lap_indent)
     stats = metrics_cb.session_summary()
-    stats["wall_s"] = clk.total_s()
+    stats["elapsed_s"] = clk.total_s()
     if scenario is not None:
         stats["scenario_difficulty"] = scenario_difficulty
     _release_segment_env(env, pool)
@@ -1553,7 +1561,7 @@ def _train_scenarios_segment(
                     source=LAST_EVAL_SOURCE_BEFORE,
                 )
                 row.update(_cycle_stats_fields(f"eval_scenario_{slug}_before", before))
-                add_wall_from_stats(row, "eval_scenario", before)
+                add_time_from_stats(row, "eval_scenario", before)
                 _scenario_phase_banner(
                     f"before-eval complete — {tag} ({_fmt_wall_s(time.perf_counter() - phase_t0)})"
                 )
@@ -1604,7 +1612,7 @@ def _train_scenarios_segment(
             )
             did_train = True
             row.update(_cycle_stats_fields(f"train_scenario_{slug}", stats))
-            add_wall_from_stats(row, "train_scenario", stats)
+            add_time_from_stats(row, "train_scenario", stats)
             train_health = _ppo_train_health(model)
             if train_health and ppo_health_samples is not None:
                 ppo_health_samples.append(train_health)
@@ -1637,7 +1645,7 @@ def _train_scenarios_segment(
                     source=LAST_EVAL_SOURCE_AFTER,
                 )
                 row.update(_cycle_stats_fields(f"eval_scenario_{slug}_after", after))
-                add_wall_from_stats(row, "eval_scenario", after)
+                add_time_from_stats(row, "eval_scenario", after)
                 _print_scenario_learn_line(
                     scenario=scenario,
                     difficulty=difficulty,
@@ -1678,7 +1686,7 @@ def _train_scenarios_segment(
                 scenario_names=scenarios,
                 game_phase=game_phase,
             )
-            add_wall(row, "eval_scenario", peer_wall)
+            add_time(row, "eval_scenario", peer_wall)
             _eval_section_break()
     finally:
         clear_focus(focus_path)
@@ -1777,7 +1785,7 @@ def _probe_stuck_watches_after_peer(
             source=LAST_EVAL_SOURCE_PEER,
             peer=peer_scenario,
         )
-        spent += float(after.get("wall_s") or (time.perf_counter() - phase_t0))
+        spent += float(after.get("elapsed_s") or (time.perf_counter() - phase_t0))
         before_rate = float(prior["winrate"]) if prior and prior.get("winrate") is not None else None
         after_rate = float(after.get("winrate") or 0.0)
         rate_bit = format_rate_bit(after_rate, before_rate, with_delta=before_rate is not None)
@@ -2145,7 +2153,7 @@ def _eval_segment(
         # Phase banner carries wall time; only note write cost + basename here.
         if not quiet_peer:
             _section_print(f"wrote {out.name} (write {_fmt_wall_s(write_s)})", indent=body_indent)
-    stats["wall_s"] = clk.total_s()
+    stats["elapsed_s"] = clk.total_s()
     return stats
 
 
@@ -2318,7 +2326,7 @@ def _eval_scenarios_segment(
                     drill_stats_path=drill_stats_path,
                 )
             row.update(_cycle_stats_fields(f"eval_scenario_{scenario.lower()}", stats))
-            add_wall_from_stats(row, "eval_scenario", stats)
+            add_time_from_stats(row, "eval_scenario", stats)
     finally:
         clear_focus(focus_path)
     return row
@@ -2524,7 +2532,7 @@ def _run_one_cycle(
         "phase": target.phase,
         "checkpoint_key": target.checkpoint_key,
         "profile": profile,
-        **seed_wall_fields(),
+        **seed_time_fields(),
     }
     did_train = False
     health_samples = ppo_health_samples if ppo_health_samples is not None else []
@@ -2680,7 +2688,7 @@ def _run_one_cycle(
             row.update(_cycle_stats_fields(key, stats))
             bucket = job_key_bucket(key)
             if bucket is not None:
-                add_wall_from_stats(row, bucket, stats)
+                add_time_from_stats(row, bucket, stats)
             health = _ppo_train_health(model)
             if health:
                 health_samples.append(health)
@@ -2703,7 +2711,7 @@ def _run_one_cycle(
             row.update(_cycle_stats_fields(key, stats))
             bucket = job_key_bucket(key)
             if bucket is not None:
-                add_wall_from_stats(row, bucket, stats)
+                add_time_from_stats(row, bucket, stats)
 
     t_cycle = time.perf_counter()
     if game_phase:
@@ -3053,6 +3061,19 @@ def main() -> None:
                 row["ppo_policy_entropy"] = f"{stability.last_policy_entropy:.6f}"
             _append_tsv_row(cycle_log, row)
             _append_tsv_row(
+                CYCLE_TIME_LOG_PATH,
+                time_log_row(
+                    cycle=cycle_index,
+                    phase=target.phase,
+                    checkpoint_key=target.checkpoint_key,
+                    profile=target.reward_profile,
+                    start_utc=str(row["start_utc"]),
+                    end_utc=str(row["end_utc"]),
+                    time_s=wall_s,
+                    buckets=times_from_row(row),
+                ),
+            )
+            _append_tsv_row(
                 session_log,
                 {
                     "start_utc": row["start_utc"],
@@ -3068,7 +3089,7 @@ def main() -> None:
             )
             print(f"Cycle log → {cycle_log}", flush=True)
             print(
-                format_mix_line(walls_from_row(row), total_s=wall_s),
+                format_mix_line(times_from_row(row), total_s=wall_s),
                 flush=True,
             )
             print(f"=== Cycle {cycle_index} finished in {_fmt_wall_s(wall_s)} ===", flush=True)

@@ -24,9 +24,14 @@ from typing import Any, Callable
 from gridiron_ai.debug.eval_debug import format_eval_game_line
 from gridiron_ai.debug.scenario_draws import format_imperfect_draws_section
 from gridiron_ai.train.metrics import format_scenario_eval_headline
-from gridiron_ai.train.cycle_wall import format_mix_line, sum_cycle_log_walls
-from gridiron_ai.train.paths import CYCLE_LOG_PATH, EVAL_DIR
-from gridiron_ai.model.reward import FULL_GAME_ONNX_OPPONENT_PROFILES, REWARD_PROFILES, SHAPED_PROFILES
+from gridiron_ai.train.cycle_time import format_mix_line, last_cycle_log_times
+from gridiron_ai.train.paths import CYCLE_TIME_LOG_PATH, EVAL_DIR
+from gridiron_ai.model.reward import (
+    FULL_GAME_ONNX_OPPONENT_PROFILES,
+    REWARD_PROFILES,
+    SHAPED_PROFILES,
+    profiles_for_all,
+)
 from scripts.train_self_play import (
     CLIP_RANGE,
     DEFAULT_BATCH_SIZE,
@@ -1400,11 +1405,18 @@ def _fmt_profiles_bottom_summary(targets: list[TrainTarget]) -> str:
 
 
 def _fmt_train_multiplier_blocks(targets: list[TrainTarget]) -> str:
-    """Next-cycle train × lines for compact summary; omit targets with nothing to train."""
+    """Next-cycle train × lines for compact summary; omit targets with nothing to train.
+
+    Summary ``all`` includes pin-only specialists (e.g. ``td``) for eval rows — skip
+    their × blocks. A lone pinned target still shows (that profile is what we train).
+    """
     names = require_catalog().names()
+    train_keys = set(profiles_for_all("train"))
     multi = len(targets) > 1
     blocks: list[str] = []
     for target in targets:
+        if multi and target.checkpoint_key in REWARD_PROFILES and target.checkpoint_key not in train_keys:
+            continue
         lines = train_multiplier_summary_lines(
             target.load_levels(),
             names,
@@ -1582,6 +1594,10 @@ def _fmt_compact_board(
             drills = _fmt_scenario_drills(target)
             if drills:
                 sections.append(drills)
+    # Train × first among status tables — next-cycle budget before health/eval noise.
+    multipliers = _fmt_train_multiplier_blocks(targets)
+    if multipliers:
+        sections.append(multipliers)
     sections.append(_fmt_model_config_table())
     train = _fmt_train_health_table(targets, trend_steps=trend_steps)
     warnings = _fmt_warnings_section(_collect_all_warnings(targets, trend_steps=trend_steps))
@@ -1591,12 +1607,6 @@ def _fmt_compact_board(
     tables = "\n\n".join(part for part in (train, warnings, summary, la_trend) if part)
     if tables:
         sections.append(tables)
-    multipliers = _fmt_train_multiplier_blocks(targets)
-    if multipliers:
-        sections.append(multipliers)
-    wall_mix = _fmt_cycle_wall_mix()
-    if wall_mix:
-        sections.append(wall_mix)
     return "\n\n".join(section for section in sections if section)
 
 
@@ -1686,13 +1696,16 @@ def _newest_eval_stamp() -> str:
     return f"newest eval artifact {when}"
 
 
-def _fmt_cycle_wall_mix() -> str:
-    """Lifetime mix from ``runs/train_eval_cycles.tsv`` (empty when no wall columns yet)."""
-    buckets, total_wall, n_rows = sum_cycle_log_walls(CYCLE_LOG_PATH)
-    if n_rows <= 0 or sum(buckets.values()) <= 0:
+def _fmt_cycle_time_mix() -> str:
+    """Last-cycle mix from ``runs/train_eval_cycle_times.tsv`` (empty until a train cycle writes it)."""
+    parsed = last_cycle_log_times(CYCLE_TIME_LOG_PATH)
+    if parsed is None:
         return ""
-    line = format_mix_line(buckets, total_s=total_wall if total_wall > 0 else None)
-    return f"cycle wall ({n_rows} cycles): {line.removeprefix('mix wall: ')}"
+    buckets, total_time = parsed
+    if sum(buckets.values()) <= 0:
+        return ""
+    line = format_mix_line(buckets, total_s=total_time if total_time > 0 else None)
+    return f"last cycle time: {line.removeprefix('time mix: ')}"
 
 
 def main() -> None:
@@ -1736,6 +1749,8 @@ def main() -> None:
 
     footer = "\n".join(phase_status_lines())
 
+    time_mix = _fmt_cycle_time_mix()
+
     if args.verbose:
         print("Goblins & Gridirons model summary")
         print(_newest_eval_stamp())
@@ -1750,6 +1765,9 @@ def main() -> None:
             print(compact)
         print()
         print(footer)
+        if time_mix:
+            print()
+            print(time_mix)
         return
 
     compact = _fmt_compact_board(
@@ -1761,6 +1779,9 @@ def main() -> None:
         print(compact)
         print()
     print(footer)
+    if time_mix:
+        print()
+        print(time_mix)
 
 
 if __name__ == "__main__":
