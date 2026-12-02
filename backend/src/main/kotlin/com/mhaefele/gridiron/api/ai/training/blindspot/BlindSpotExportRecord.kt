@@ -1,18 +1,18 @@
 package com.mhaefele.gridiron.api.ai.training.blindspot
 
-import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.persistence.PersistentMatchState
 import com.mhaefele.gridiron.shared.LegalActionId
 
 /**
  * One JSONL line from BlindSpotArena: divergence board + seeded dice + advisor soft-mask chain.
  *
  * **Runtime** (enough to open an exposure episode):
- * - deserialize [state]
- * - `state.copy(dice = MatchDiceScript.fromSeed(diceSeed))`
+ * - deserialize [state] → [com.mhaefele.gridiron.model.persistence.PersistentMatchStates.toDomain]
+ * - `domain.copy(dice = MatchDiceScript.fromSeed(diceSeed))`
  * - soft-mask [softMaskActionIds] while the learner stays on that prefix
  *
- * Trainer seat is [MatchState.actingSeat] at the split — not stored again.
+ * Trainer seat is domain `actingSeat()` at the split — not stored again.
  * Advisor's opening pick is [softMaskActionIds].first() — not duplicated.
  *
  * **[meta]** is dump provenance / filter labels only (not required to play the line).
@@ -22,7 +22,7 @@ data class BlindSpotExportRecord(
      * Match at the model≠advisor split (often mid-turn). Dice queues are not persisted —
      * rebuild from [diceSeed].
      */
-    val state: MatchState,
+    val state: PersistentMatchState,
     /** Seed for [com.mhaefele.gridiron.model.MatchDiceScript.fromSeed]. */
     val diceSeed: Long,
     /**

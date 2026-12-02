@@ -4,6 +4,7 @@ import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportMeta
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportRecord
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportWriter
+import com.mhaefele.gridiron.model.persistence.PersistentMatchStates
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotTag
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
@@ -263,7 +264,7 @@ class BlindSpotArena(
         fun toExportRecord(softMaskChainMax: Int): BlindSpotExportRecord {
             val softMaskIds = advisorOwnTurnActions.map { it.id }.take(softMaskChainMax.coerceAtLeast(1))
             return BlindSpotExportRecord(
-                state = snapshot.copy(dice = null),
+                state = PersistentMatchStates.fromDomain(snapshot.copy(dice = null)),
                 diceSeed = finding.diceSeed,
                 softMaskActionIds = softMaskIds,
                 meta = BlindSpotExportMeta(

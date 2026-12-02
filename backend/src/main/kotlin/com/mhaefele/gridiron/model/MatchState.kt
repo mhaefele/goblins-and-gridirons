@@ -6,12 +6,10 @@ import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TurnPhase
 
 /**
- * Root persisted match aggregate — board layout, frozen config, cumulative progress, and current turn.
+ * Root runtime match aggregate — board layout, frozen config, cumulative progress, and current turn.
  * Turn transitions live in [com.mhaefele.gridiron.game.turn.TurnEngine] (Phase 5).
  *
- * JSON: [Player.profile][com.mhaefele.gridiron.model.board.Player] is omitted on the wire; after
- * bean deserialize, [com.mhaefele.gridiron.model.jackson.MatchStatePlayerProfileInflationModifier]
- * fills profiles from the team catalog.
+ * Persistence wire shape is [com.mhaefele.gridiron.model.persistence.PersistentMatchState], not this type.
  */
 data class MatchState(
     val id: MatchId,

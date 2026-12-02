@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.model.pending
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.shared.PlayerId
@@ -38,6 +39,7 @@ sealed class PendingDecision {
     open val delegate: PendingDecision? get() = null
 
     /** When set, this coach responds — not necessarily activeCoach (e.g. Quick Release). Follows [delegate]. */
+    @get:JsonIgnore
     val respondingCoach: TeamSide?
         get() {
             val child = delegate
@@ -51,6 +53,7 @@ sealed class PendingDecision {
      * When true, this play is appended to actionsThisTurn. **Default false**.
      * Budget [RegularPlayerAction]s override to true.
      */
+    @get:JsonIgnore
     open val countsAsPlayerAction: Boolean get() = false
 
     fun awaitsCoachInput(): Boolean {
@@ -65,6 +68,7 @@ sealed class PendingDecision {
      * Finished pending — clear via MatchMutator.completePendingDecision.
      * Default: not awaiting coach. [ActionContinuation] overrides for Ongoing* auto-crank.
      */
+    @JsonIgnore
     open fun isFinished(): Boolean = !awaitsCoachInput()
 
     open fun awaitsOpenActionComplete(): Boolean {

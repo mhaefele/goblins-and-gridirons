@@ -1,20 +1,10 @@
 package com.mhaefele.gridiron.model.board
 
-import com.fasterxml.jackson.annotation.JsonSubTypes
-import com.fasterxml.jackson.annotation.JsonTypeInfo
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 
-/** Pitch cell — JSON polymorphism via [type] for MatchState persistence. */
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
-@JsonSubTypes(
-    JsonSubTypes.Type(value = OutOfBoundsSquare::class, name = "outOfBounds"),
-    JsonSubTypes.Type(value = EndZoneSquare::class, name = "endZone"),
-    JsonSubTypes.Type(value = FieldSquare::class, name = "field"),
-    JsonSubTypes.Type(value = BlockedSquare::class, name = "blocked"),
-    JsonSubTypes.Type(value = TrapdoorSquare::class, name = "trapdoor"),
-)
+/** Pitch cell — terrain + optional occupants. JSON dumps put coords on [com.mhaefele.gridiron.model.persistence.PersistentPlayer] / [com.mhaefele.gridiron.model.persistence.PersistentBall]. */
 sealed class BoardSquare {
     abstract val coordinate: Coordinate
     /** Null when no player occupies this square. */

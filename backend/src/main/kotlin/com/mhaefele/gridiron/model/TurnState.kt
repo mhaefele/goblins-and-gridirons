@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.model
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.mhaefele.gridiron.model.pending.PendingDecision
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
@@ -66,6 +67,7 @@ data class TurnState(
     val regularActionSlotsRemaining: Int = 0,
 ) {
     /** Action types already taken by each player this turn (digest § Turn budget — same action once). */
+    @get:JsonIgnore
     val actionsUsedThisTurn: Map<PlayerId, Set<ActionType>>
         get() = actionsThisTurn
             .filter { it.countsTowardSameActionOnce }
@@ -73,6 +75,7 @@ data class TurnState(
             .mapValues { (_, entries) -> entries.map { it.actionType }.toSet() }
 
     /** Actions left this turn for [activeCoach] — unspent budget slots (parked RPA not yet begun still counts). */
+    @get:JsonIgnore
     val actionsRemaining: Int get() = regularActionSlotsRemaining
 
     fun actionSequenceFor(playerId: PlayerId): List<ActionType> =

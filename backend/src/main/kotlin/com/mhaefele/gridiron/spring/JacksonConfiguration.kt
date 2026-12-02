@@ -4,7 +4,6 @@ import com.mhaefele.gridiron.model.board.BallId
 import com.mhaefele.gridiron.model.catalog.ChallengeCardId
 import com.mhaefele.gridiron.model.catalog.PitchDefinitionId
 import com.mhaefele.gridiron.model.catalog.TeamCatalogId
-import com.mhaefele.gridiron.model.jackson.MatchStatePlayerProfileInflationModifier
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.DomainId
 import com.mhaefele.gridiron.shared.LegalActionId
@@ -23,8 +22,8 @@ import tools.jackson.databind.ser.std.StdSerializer
 
 /**
  * Jackson module for cross-cutting serializers that annotations cannot express cleanly
- * (e.g. [DomainId] value types, [Coordinate] map keys, MatchState profile fill-up).
- * Type-specific wire shape belongs on the type itself — see `.cursor/rules/api-design.mdc`.
+ * (e.g. [DomainId] value types, [Coordinate] map keys).
+ * Match dumps use [com.mhaefele.gridiron.model.persistence.PersistentMatchState] — not domain ser/deser glue.
  */
 @Configuration
 class JacksonConfiguration {
@@ -32,7 +31,6 @@ class JacksonConfiguration {
     @Bean
     fun gridironFDomainModule(): SimpleModule =
         SimpleModule("gridiron-domain")
-            .setDeserializerModifier(MatchStatePlayerProfileInflationModifier)
             .registerDomainId(PlayerId::class.java, ::PlayerId)
             .registerDomainId(MatchId::class.java, ::MatchId)
             .registerDomainId(TeamCatalogId::class.java, ::TeamCatalogId)
