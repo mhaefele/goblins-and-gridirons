@@ -24,7 +24,8 @@ from typing import Any, Callable
 from gridiron_ai.debug.eval_debug import format_eval_game_line
 from gridiron_ai.debug.scenario_draws import format_imperfect_draws_section
 from gridiron_ai.train.metrics import format_scenario_eval_headline
-from gridiron_ai.train.paths import EVAL_DIR
+from gridiron_ai.train.cycle_wall import format_mix_line, sum_cycle_log_walls
+from gridiron_ai.train.paths import CYCLE_LOG_PATH, EVAL_DIR
 from gridiron_ai.model.reward import FULL_GAME_ONNX_OPPONENT_PROFILES, REWARD_PROFILES, SHAPED_PROFILES
 from scripts.train_self_play import (
     CLIP_RANGE,
@@ -1593,6 +1594,9 @@ def _fmt_compact_board(
     multipliers = _fmt_train_multiplier_blocks(targets)
     if multipliers:
         sections.append(multipliers)
+    wall_mix = _fmt_cycle_wall_mix()
+    if wall_mix:
+        sections.append(wall_mix)
     return "\n\n".join(section for section in sections if section)
 
 
@@ -1680,6 +1684,15 @@ def _newest_eval_stamp() -> str:
         return "no eval artifacts found"
     when = datetime.fromtimestamp(newest, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return f"newest eval artifact {when}"
+
+
+def _fmt_cycle_wall_mix() -> str:
+    """Lifetime mix from ``runs/train_eval_cycles.tsv`` (empty when no wall columns yet)."""
+    buckets, total_wall, n_rows = sum_cycle_log_walls(CYCLE_LOG_PATH)
+    if n_rows <= 0 or sum(buckets.values()) <= 0:
+        return ""
+    line = format_mix_line(buckets, total_s=total_wall if total_wall > 0 else None)
+    return f"cycle wall ({n_rows} cycles): {line.removeprefix('mix wall: ')}"
 
 
 def main() -> None:

@@ -145,6 +145,15 @@ from gridiron_ai.train.scenario_curriculum import (
     stuck_watch_scenarios,
     train_multiplier_drill_label,
 )
+from gridiron_ai.train.cycle_wall import (
+    add_wall,
+    add_wall_from_stats,
+    format_mix_line,
+    job_key_bucket,
+    merge_segment_row,
+    seed_wall_fields,
+    walls_from_row,
+)
 from gridiron_ai.train.train_mix import (
     DEFAULT_EVAL_HEURISTIC,
     DEFAULT_EVAL_LOOKAHEAD,
@@ -1068,7 +1077,7 @@ def _fmt_wall_s(seconds: float) -> str:
 
 
 class _SegmentTimer:
-    """Wall-clock laps for train/eval segments (stdout only)."""
+    """Wall-clock laps for train/eval segments (stdout + ``stats['wall_s']``)."""
 
     __slots__ = ("_t0", "_last")
 
@@ -1262,6 +1271,7 @@ def _train_segment(
     _save_step_checkpoint(model, save_dir, name_prefix=name_prefix, timesteps=timesteps)
     clk.lap("checkpoint save", indent=lap_indent)
     stats = metrics_cb.session_summary()
+    stats["wall_s"] = clk.total_s()
     if scenario is not None:
         stats["scenario_difficulty"] = scenario_difficulty
     _release_segment_env(env, pool)
@@ -1543,6 +1553,7 @@ def _train_scenarios_segment(
                     source=LAST_EVAL_SOURCE_BEFORE,
                 )
                 row.update(_cycle_stats_fields(f"eval_scenario_{slug}_before", before))
+                add_wall_from_stats(row, "eval_scenario", before)
                 _scenario_phase_banner(
                     f"before-eval complete — {tag} ({_fmt_wall_s(time.perf_counter() - phase_t0)})"
                 )
@@ -1593,6 +1604,7 @@ def _train_scenarios_segment(
             )
             did_train = True
             row.update(_cycle_stats_fields(f"train_scenario_{slug}", stats))
+            add_wall_from_stats(row, "train_scenario", stats)
             train_health = _ppo_train_health(model)
             if train_health and ppo_health_samples is not None:
                 ppo_health_samples.append(train_health)
@@ -1625,6 +1637,7 @@ def _train_scenarios_segment(
                     source=LAST_EVAL_SOURCE_AFTER,
                 )
                 row.update(_cycle_stats_fields(f"eval_scenario_{slug}_after", after))
+                add_wall_from_stats(row, "eval_scenario", after)
                 _print_scenario_learn_line(
                     scenario=scenario,
                     difficulty=difficulty,
@@ -1650,7 +1663,7 @@ def _train_scenarios_segment(
                 )
 
             # Catch-up (≥2×) drills: peer-impact after this peer trained.
-            _probe_stuck_watches_after_peer(
+            peer_wall = _probe_stuck_watches_after_peer(
                 model,
                 args=args,
                 pool=pool,
@@ -1665,6 +1678,7 @@ def _train_scenarios_segment(
                 scenario_names=scenarios,
                 game_phase=game_phase,
             )
+            add_wall(row, "eval_scenario", peer_wall)
             _eval_section_break()
     finally:
         clear_focus(focus_path)
@@ -1715,15 +1729,16 @@ def _probe_stuck_watches_after_peer(
     drill_stats: dict[str, dict[str, int]],
     scenario_names: list[str],
     game_phase: bool,
-) -> None:
+) -> float:
     """After ``peer`` trains: eval each catch-up (≥2×) drill and attribute the delta to peer.
 
     Same train-× scale as the multiplier listing / summarize STUCK!. Soft/healthy d5 stay out.
     Peer probes write ``source=peer`` into the shared last-eval file (filtered out of trends).
     Stdout is only consecutive ``peer-impact:`` lines (rate + wall time) — no eval chatter.
+    Returns wall seconds spent in peer probes (0 when skipped).
     """
     if args.eval_only:
-        return
+        return 0.0
     watches = stuck_watch_scenarios(
         scenario_names,
         levels=levels,
@@ -1732,9 +1747,10 @@ def _probe_stuck_watches_after_peer(
         game_phase=game_phase,
     )
     if not watches:
-        return
+        return 0.0
     catalog = require_catalog()
     peer_short = catalog.short_name(peer_scenario)
+    spent = 0.0
     for watch, watch_d, units in watches:
         if watch == peer_scenario:
             continue
@@ -1761,6 +1777,7 @@ def _probe_stuck_watches_after_peer(
             source=LAST_EVAL_SOURCE_PEER,
             peer=peer_scenario,
         )
+        spent += float(after.get("wall_s") or (time.perf_counter() - phase_t0))
         before_rate = float(prior["winrate"]) if prior and prior.get("winrate") is not None else None
         after_rate = float(after.get("winrate") or 0.0)
         rate_bit = format_rate_bit(after_rate, before_rate, with_delta=before_rate is not None)
@@ -1769,6 +1786,7 @@ def _probe_stuck_watches_after_peer(
             f"drill_rate {rate_bit} ({_fmt_wall_s(time.perf_counter() - phase_t0)})",
             indent=1,
         )
+    return spent
 
 
 def _format_eval_game_line(
@@ -2127,6 +2145,7 @@ def _eval_segment(
         # Phase banner carries wall time; only note write cost + basename here.
         if not quiet_peer:
             _section_print(f"wrote {out.name} (write {_fmt_wall_s(write_s)})", indent=body_indent)
+    stats["wall_s"] = clk.total_s()
     return stats
 
 
@@ -2299,6 +2318,7 @@ def _eval_scenarios_segment(
                     drill_stats_path=drill_stats_path,
                 )
             row.update(_cycle_stats_fields(f"eval_scenario_{scenario.lower()}", stats))
+            add_wall_from_stats(row, "eval_scenario", stats)
     finally:
         clear_focus(focus_path)
     return row
@@ -2504,6 +2524,7 @@ def _run_one_cycle(
         "phase": target.phase,
         "checkpoint_key": target.checkpoint_key,
         "profile": profile,
+        **seed_wall_fields(),
     }
     did_train = False
     health_samples = ppo_health_samples if ppo_health_samples is not None else []
@@ -2597,7 +2618,8 @@ def _run_one_cycle(
         nonlocal trained_scenarios, did_train
         if mix.skip_scenario_train():
             if game_phase and not mix.skip_scenario_eval():
-                row.update(
+                merge_segment_row(
+                    row,
                     _eval_scenarios_segment(
                         model,
                         args=args,
@@ -2606,7 +2628,7 @@ def _run_one_cycle(
                         profile=profile,
                         runs_key=runs_key,
                         save_stem=save_stem,
-                    )
+                    ),
                 )
             return
         scenario_row = _train_scenarios_segment(
@@ -2625,7 +2647,7 @@ def _run_one_cycle(
             ppo_health_samples=health_samples,
             kl_early_stop=kl_early_stop,
         )
-        row.update(scenario_row)
+        merge_segment_row(row, scenario_row)
         if scenario_row:
             trained_scenarios = True
             did_train = True
@@ -2656,6 +2678,9 @@ def _run_one_cycle(
             )
             did_train = True
             row.update(_cycle_stats_fields(key, stats))
+            bucket = job_key_bucket(key)
+            if bucket is not None:
+                add_wall_from_stats(row, bucket, stats)
             health = _ppo_train_health(model)
             if health:
                 health_samples.append(health)
@@ -2676,6 +2701,9 @@ def _run_one_cycle(
                 runs_key=runs_key,
             )
             row.update(_cycle_stats_fields(key, stats))
+            bucket = job_key_bucket(key)
+            if bucket is not None:
+                add_wall_from_stats(row, bucket, stats)
 
     t_cycle = time.perf_counter()
     if game_phase:
@@ -2687,7 +2715,8 @@ def _run_one_cycle(
         if mix.skip_scenario_eval():
             pass
         elif not trained_scenarios:
-            row.update(
+            merge_segment_row(
+                row,
                 _eval_scenarios_segment(
                     model,
                     args=args,
@@ -2696,10 +2725,11 @@ def _run_one_cycle(
                     profile=profile,
                     runs_key=runs_key,
                     save_stem=save_stem,
-                )
+                ),
             )
         elif run_healthy_d5_eval:
-            row.update(
+            merge_segment_row(
+                row,
                 _eval_scenarios_segment(
                     model,
                     args=args,
@@ -2709,7 +2739,7 @@ def _run_one_cycle(
                     runs_key=runs_key,
                     save_stem=save_stem,
                     healthy_d5_only=True,
-                )
+                ),
             )
         elif scenarios_for_healthy_d5_eval(levels, scenarios, gate_failures):
             next_eval = mix.next_healthy_d5_eval_cycle(
@@ -3037,6 +3067,10 @@ def main() -> None:
                 },
             )
             print(f"Cycle log → {cycle_log}", flush=True)
+            print(
+                format_mix_line(walls_from_row(row), total_s=wall_s),
+                flush=True,
+            )
             print(f"=== Cycle {cycle_index} finished in {_fmt_wall_s(wall_s)} ===", flush=True)
             _print_scenario_perfect_summaries()
 

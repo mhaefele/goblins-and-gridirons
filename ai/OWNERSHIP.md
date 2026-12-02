@@ -51,6 +51,7 @@ Old flat module paths are gone — no pickle remaps for them. Re-clone / retrain
 | Harness wire TypedDicts / closed wire enums | `train/api/harness_wire.py` | Mirror scenario catalog membership |
 | Reward margin / terminal / profile shaping / scenario coach-window ± | `model/reward.py` — `RewardConfig` + `step_reward` | Soft-mask sampling tilt (look-at, not grade); packed-row business logic |
 | Train/eval mix knobs + cadence (do we run X / how many?) | `train/train_mix.py` — `TrainMix.from_args` | Re-read CLI amounts / cadence in `train_self_play` call sites; curriculum *policy* stays in `scenario_curriculum` |
+| Cycle wall-time mix (% scenario vs heuristic/lookahead/onnx train+eval) | `train/cycle_wall.py` → `wall_*_s` on `runs/train_eval_cycles.tsv`; summarize folds to % | Invent parallel timing ledgers; soft-code bucket names in shell |
 | Episode metrics / TB aggregates / eval·learn stdout lines | `train/metrics.py`, `train/tb_callback.py` (opening bits → `debug/eval_opening_diag`) | Re-format winrate/opening deltas in `train_self_play` |
 | Verbose PPO update evidence (Passed/Failed / buf adv) | `debug/ppo_update_evidence.py` (sidecar; `--verbose` only) | Stuff evidence into `tb_callback` / core train loop |
 | **Drill board / expected moves / coach window** | Kotlin `api/ai/training/**` + `TrainingScenarioEnum`; semantics in [`backend/TRAINING_SCENARIOS.md`](../backend/TRAINING_SCENARIOS.md) | Script boards in Python |

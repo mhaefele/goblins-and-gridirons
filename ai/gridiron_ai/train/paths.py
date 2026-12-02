@@ -19,7 +19,8 @@ EXPERT_DIR = OUTPUT_DIR / "expert"
 EXPERT_SEED_ZIP = EXPERT_DIR / "maskable_ppo_seed.zip"
 # Cached GET /api/ai/training/scenarios (refreshed at train startup from scenario_a onward).
 SCENARIO_CATALOG_PATH = OUTPUT_DIR / "scenario_catalog.json"
-# Append-only cycle metrics; train driver (``train_self_play``). Wiped from scenario_a rollback.
+# Append-only cycle metrics + ``wall_*_s`` mix buckets (``cycle_wall``); train driver.
+# Wiped from scenario_a rollback.
 CYCLE_LOG_PATH = RUNS_DIR / "train_eval_cycles.tsv"
 # Lifetime chosen-move kind totals per checkpoint key (under ``runs/{key}/``; wiped with that runs tree).
 KIND_TOTALS_JSON_NAME = "kind_totals.json"
