@@ -26,6 +26,8 @@ Log lines include `tags=…`. **Family tags** separate *we failed to score* from
 
 Structural tags (`tableau-replace`, `bonus-choice`) are orthogonal — not “scoring type,” but decision-class at the split.
 
+Stdout also prints **per-challenge title aggregates** (advisor-us excess on `missed-claim`, model-them excess on `left-claim-open`, plus titles on the active tableau at those splits). Paste those tables under the sample run when refreshing.
+
 **Reading heuristic results:** high interesting/disagreement rate ⇒ the model often loses shared-dice turn forks to the scripted bot (decision-quality gaps). Low interesting rate but weak full-game `eval_vs-heuristic` ⇒ style / long-horizon / opponent-induced positions, not single-step “heuristic pick scored better.” Slightly worse full-game winrate vs heuristic than vs lookahead is plausible (expert/LA training style-matches the model; heuristic creates different trees).
 
 Backlog follow-ups: [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics) (and children).
@@ -39,40 +41,85 @@ Captured 2026-12-01 from `BlindSpotArenaTest` fat-lookahead defaults (`games=30`
 | Metric | Value |
 |--------|------:|
 | Games | 30 |
-| Action disagreements (model ≠ advisor) | 1098 |
-| Interesting findings | 430 |
+| Action disagreements (model ≠ advisor) | 1055 |
+| Interesting findings | 415 |
 | Interesting / disagreements | 39% |
 
 ### Offense vs defense (mutually exclusive family split)
 
-Among the 430 interesting findings:
+Among the 415 interesting findings:
 
 | Bucket | Count | Share |
 |--------|------:|------:|
-| **Offense only** (`offense-miss`, no `defense-leak`) | 176 | 41% |
-| **Defense only** (`defense-leak`, no `offense-miss`) | 127 | 30% |
-| **Both** (missed our score *and* leaked theirs) | 127 | 30% |
+| **Offense only** (`offense-miss`, no `defense-leak`) | 178 | 43% |
+| **Defense only** (`defense-leak`, no `offense-miss`) | 116 | 28% |
+| **Both** (missed our score *and* leaked theirs) | 121 | 29% |
 | Neither family (structural / catch-all only) | 0 | 0% |
 
-So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about 30%** are both at once.
+So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about 29%** are both at once.
 
 ### Leaf + family tag rates
 
-Shares are of the 430 interesting findings. Tags stack (173 findings had ≥2 leaf tags). Family rows count any leaf in that family.
+Shares are of the 415 interesting findings. Tags stack (159 findings had ≥2 leaf tags). Family rows count any leaf in that family.
 
 | Tag | Count | Share | Role |
 |-----|------:|------:|------|
-| `offense-miss` | 303 | 71% | family |
-| `defense-leak` | 254 | 59% | family |
-| `missed-claim` | 301 | 70% | offense — we missed a claim |
-| `left-claim-open` | 234 | 54% | defense — they claimed more on our fork |
-| `left-td-open` | 40 | 9% | defense — they TD’d on our fork |
-| `bonus-choice` | 23 | 5% | structural — Play vs Decline / adjust |
-| `tableau-replace` | 21 | 5% | structural — wrong challenge discard |
-| `missed-clean-sweep` | 11 | 3% | offense — we missed the +2 sweep |
-| `missed-td` | 3 | 1% | offense — we missed a TD |
+| `offense-miss` | 299 | 72% | family |
+| `defense-leak` | 237 | 57% | family |
+| `missed-claim` | 299 | 72% | offense — we missed a claim |
+| `left-claim-open` | 209 | 50% | defense — they claimed more on our fork |
+| `left-td-open` | 48 | 12% | defense — they TD’d on our fork |
+| `bonus-choice` | 21 | 5% | structural — Play vs Decline / adjust |
+| `tableau-replace` | 15 | 4% | structural — wrong challenge discard |
+| `missed-clean-sweep` | 6 | 1% | offense — we missed the +2 sweep |
+| `missed-td` | 2 | 0.5% | offense — we missed a TD |
 
-**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). Vs the prior schema-15 snapshot, **TD finishing improved a lot** (`missed-td` ~13% → ~1%) and tableau-replace dropped (~16% → ~5%). The remaining shy-of-lookahead story is almost entirely claim fights, not endzone finishes.
+**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). Vs the prior schema-15 snapshot, **TD finishing improved a lot** (`missed-td` ~13% → ~0.5%) and tableau-replace dropped (~16% → ~4%). The remaining shy-of-lookahead story is almost entirely claim fights, not endzone finishes.
+
+### Challenge titles (claim economy)
+
+Multiset excess from scoring notes (`+"Title"`). Counts can exceed finding counts when one fork banks several claims.
+
+**Missed-claim** — advisor banked these; we did not (n=331 title hits):
+
+| Challenge | Count |
+|-----------|------:|
+| All Hands! | 79 |
+| Keep Running! | 43 |
+| Star Turn! | 41 |
+| Huddle Up! | 34 |
+| Lock Them Down! | 34 |
+| Send Them Off! | 27 |
+| Drop Them! | 17 |
+| Fan Out! | 13 |
+| Push Forward! | 12 |
+| Connect! | 10 |
+| Strip It! | 7 |
+| Hold the Pit! | 7 |
+| Thread the Needle! | 5 |
+| Grab It! | 2 |
+
+**Left-claim-open** — they banked these more on our fork (n=237 title hits):
+
+| Challenge | Count |
+|-----------|------:|
+| Send Them Off! | 37 |
+| Star Turn! | 34 |
+| Keep Running! | 30 |
+| All Hands! | 28 |
+| Drop Them! | 22 |
+| Lock Them Down! | 16 |
+| Huddle Up! | 14 |
+| Push Forward! | 14 |
+| Grab It! | 12 |
+| Play to the Stands! | 9 |
+| Hold the Pit! | 6 |
+| Fan Out! | 5 |
+| Strip It! | 4 |
+| Connect! | 3 |
+| Thread the Needle! | 3 |
+
+**Active tableau** at claim-related splits (context only; n=1133 slot titles) — top: All Hands! (137), Lock Them Down! (119), Keep Running! (102), Star Turn! (99), Drop Them! (97), Send Them Off! (95).
 
 ### Remediation
 
@@ -119,7 +166,7 @@ Advisor fork banks `+4us Touchdown`; model path does not on the same shared-dice
 
 #### A2. Missed challenge claim (`missed-claim`) — [AI2.17b](BACKLOG.md#ai217b--missed-challenge-claims)
 
-Advisor earns named claims the model never banks (many **auto-claims** on the completing action). Highest-volume leaf in the 30-game sample (~63%).
+Advisor earns named claims the model never banks (many **auto-claims** on the completing action). Highest-volume leaf in the 30-game sample (~72%). Per-title ranking lives in the sample run’s **Challenge titles** table (refresh with BlindSpotArena).
 
 - **Fix type:** Scenario/curriculum by claim title → expert/soft-mask
 - **Difficulty:** **M**
@@ -145,7 +192,7 @@ Advisor banks three claims + `+2us Clean Sweep` in the window; model stops short
 
 #### B2. Left claim open (`left-claim-open`) — [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims)
 
-**They** bank more / different challenge claims on the model fork (~49%). Often paired with offense misses (same soft turn shape).
+**They** bank more / different challenge claims on the model fork (~50%). Often paired with offense misses (same soft turn shape). Per-title ranking in the sample run’s **Challenge titles** table.
 
 - **Fix type:** Scenario/curriculum (deny their claim facts) → defense shaping
 - **Difficulty:** **M–L**

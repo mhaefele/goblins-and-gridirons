@@ -24,7 +24,7 @@ import kotlin.system.measureTimeMillis
  * Heuristic only:
  * `mvn test -Dtest='BlindSpotArenaTest#scan general vs heuristic for scoring blind spots' -Dsurefire.useFile=false`
  *
- * Paste the printed tag table into `ai/BLINDSPOTS.md` when refreshing the sample run.
+ * Paste the printed tag + challenge-title tables into `ai/BLINDSPOTS.md` when refreshing.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BlindSpotArenaTest : BaseApiTest() {
@@ -106,6 +106,25 @@ class BlindSpotArenaTest : BaseApiTest() {
         }
         val leafMulti = report.findings.count { f -> f.tags.count { it !in family } > 1 }
         println("  multi-leaf findings\t$leafMulti\t${"%.1f".format(100.0 * leafMulti / n)}%")
+
+        val missedTitles = aggregateChallengeTitleCounts(report.findings.flatMap { missedClaimTitles(it) })
+        val leftOpenTitles = aggregateChallengeTitleCounts(report.findings.flatMap { leftOpenClaimTitles(it) })
+        val activeTitles = aggregateChallengeTitleCounts(report.findings.flatMap { activeClaimRelatedTitles(it) })
+        println()
+        println("=== Missed-claim titles (advisor us excess; n=${missedTitles.sumOf { it.second }}) ===")
+        for ((title, count) in missedTitles) {
+            println("  $title\t$count")
+        }
+        println()
+        println("=== Left-claim-open titles (model them excess; n=${leftOpenTitles.sumOf { it.second }}) ===")
+        for ((title, count) in leftOpenTitles) {
+            println("  $title\t$count")
+        }
+        println()
+        println("=== Active tableau at claim-related splits (n=${activeTitles.sumOf { it.second }}) ===")
+        for ((title, count) in activeTitles) {
+            println("  $title\t$count")
+        }
 
         assertThat(report.games).isEqualTo(30)
         assertThat(report.gamesDetail).hasSize(30)

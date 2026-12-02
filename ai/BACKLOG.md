@@ -367,7 +367,7 @@ Do **not** revive independent factor heads or join-score. Live contract: [`PPO_S
 | **Fix type** | Scenario/curriculum (by claim title) → expert / soft-mask |
 | **Difficulty** | **M** (many titles; weeks of board coverage + retrain) |
 | **Goal** | Model more often satisfies active claim facts (including **auto-claims** on the completing action). |
-| **Suggested fixes** | Claim-family scenario coverage for high-frequency misses (`Star Turn!`, `Fan Out!`, `Keep Running!`, `Push Forward!`, … — refresh list from BlindSpotArena aggregates); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
+| **Suggested fixes** | Claim-family scenario coverage for high-frequency misses — refresh from BlindSpotArena **Missed-claim titles** table in [`BLINDSPOTS.md`](BLINDSPOTS.md) (2026-12-01 top: `All Hands!`, `Keep Running!`, `Star Turn!`, `Huddle Up!`, `Lock Them Down!`, `Send Them Off!`, …); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
 | **Acceptance** | Higher claim points / game in eval; fewer `missed-claim` tags on fixed blind-spot runs. |
 
 - [x] **PASS credit anywhere in the turn (one-shot claim throws)** — one-shot claim follow-up PASS/soft-mask now uses live `claimsFocus` (not frozen opening ids). See [`AbstractChallengeClaimTrainingScenario`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/claim/AbstractChallengeClaimTrainingScenario.kt).

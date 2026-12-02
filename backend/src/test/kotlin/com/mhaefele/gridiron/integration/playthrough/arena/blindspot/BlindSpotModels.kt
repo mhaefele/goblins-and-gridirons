@@ -210,13 +210,13 @@ internal fun classifyBlindSpot(f: BlindSpotFinding): List<String> {
     val advisorTdThem = advisorThem.count { "Touchdown" in it }
     if (modelTdThem > advisorTdThem) tags.add("left-td-open")
 
-    val modelClaims = modelUs.filter { "\"" in it }.toSet()
-    val advisorClaims = advisorUs.filter { "\"" in it }
-    if (advisorClaims.any { it !in modelClaims }) tags.add("missed-claim")
+    val modelClaims = claimTitleBag(modelUs)
+    val advisorClaims = claimTitleBag(advisorUs)
+    if (advisorClaims.any { (title, count) -> count > (modelClaims[title] ?: 0) }) tags.add("missed-claim")
 
-    val modelThemClaims = modelThem.filter { "\"" in it }.toSet()
-    val advisorThemClaims = advisorThem.filter { "\"" in it }
-    if (modelThemClaims.any { it !in advisorThemClaims } || modelThemClaims.size > advisorThemClaims.size) {
+    val modelThemClaims = claimTitleBag(modelThem)
+    val advisorThemClaims = claimTitleBag(advisorThem)
+    if (modelThemClaims.any { (title, count) -> count > (advisorThemClaims[title] ?: 0) }) {
         tags.add("left-claim-open")
     }
 
@@ -245,4 +245,54 @@ internal fun classifyBlindSpot(f: BlindSpotFinding): List<String> {
     }
 
     return tags.toList()
+}
+
+private val CHALLENGE_TITLE_IN_NOTE = Regex("\"([^\"]+)\"")
+
+/** Challenge display names from scoring / active-tableau strings (`"All Hands!"`). */
+internal fun challengeTitlesIn(text: String): List<String> =
+    CHALLENGE_TITLE_IN_NOTE.findAll(text).map { it.groupValues[1] }.toList()
+
+private fun claimTitleBag(notes: List<String>): Map<String, Int> =
+    notes.filter { "\"" in it }.flatMap { challengeTitlesIn(it) }.groupingBy { it }.eachCount()
+
+/**
+ * Challenge titles advisor banked (us) that the model fork did not — multiset excess.
+ * Empty when [BlindSpotFinding.tags] lack `missed-claim`.
+ */
+internal fun missedClaimTitles(f: BlindSpotFinding): List<String> {
+    if ("missed-claim" !in f.tags) return emptyList()
+    val model = claimTitleBag(usScoring(f.modelScoringThroughOpp))
+    val advisor = claimTitleBag(usScoring(f.advisorScoringThroughOpp))
+    return titleBagExcess(advisor, model)
+}
+
+/**
+ * Challenge titles they banked more on the model fork than the advisor fork — multiset excess.
+ * Empty when [BlindSpotFinding.tags] lack `left-claim-open`.
+ */
+internal fun leftOpenClaimTitles(f: BlindSpotFinding): List<String> {
+    if ("left-claim-open" !in f.tags) return emptyList()
+    val model = claimTitleBag(themScoring(f.modelScoringThroughOpp))
+    val advisor = claimTitleBag(themScoring(f.advisorScoringThroughOpp))
+    return titleBagExcess(model, advisor)
+}
+
+/** Titles present on the active tableau at claim-related interesting findings. */
+internal fun activeClaimRelatedTitles(f: BlindSpotFinding): List<String> {
+    if ("missed-claim" !in f.tags && "left-claim-open" !in f.tags) return emptyList()
+    return challengeTitlesIn(f.activeChallenges)
+}
+
+/** Count → sorted desc (title, count) for BlindSpotArena stdout / `ai/BLINDSPOTS.md`. */
+internal fun aggregateChallengeTitleCounts(titles: List<String>): List<Pair<String, Int>> =
+    titles.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+
+private fun titleBagExcess(more: Map<String, Int>, fewer: Map<String, Int>): List<String> {
+    val out = ArrayList<String>()
+    for ((title, moreCount) in more) {
+        val excess = moreCount - (fewer[title] ?: 0)
+        repeat(excess.coerceAtLeast(0)) { out.add(title) }
+    }
+    return out
 }
