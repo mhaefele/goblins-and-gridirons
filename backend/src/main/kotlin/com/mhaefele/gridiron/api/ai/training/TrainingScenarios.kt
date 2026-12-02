@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotEpisodeBank
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotExportRecord
 import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -289,36 +290,48 @@ class TrainingScenarios(
         difficulty: Int,
         episodeMode: TrainingEpisodeMode,
     ): MatchState {
-        val record = blindSpotEpisodeBank.next()
-        val hydrated = PersistentMatchStates.toDomain(record.state)
+        // Cycle until coachA + acting seat match the trainer (bank mixes HOME/AWAY forks).
+        var record: BlindSpotExportRecord? = null
+        var hydrated: MatchState? = null
+        repeat(blindSpotEpisodeBank.size().coerceAtLeast(1)) {
+            val candidate = blindSpotEpisodeBank.next()
+            val domain = PersistentMatchStates.toDomain(candidate.state)
+            if (domain.config.coachA == trainerSide && domain.actingSeat() == trainerSide) {
+                record = candidate
+                hydrated = domain
+                return@repeat
+            }
+        }
+        require(record != null && hydrated != null) {
+            "${script.scenario.name}: no bank line with coachA=acting=$trainerSide (bank size=${blindSpotEpisodeBank.size()})"
+        }
+        val matchedRecord = record!!
+        val matchedState = hydrated!!
         // Dump owns teams / coachA / pitch; blank is only match id + create-time controlledBy.
-        // Rewriting coachA here would lie about Coach-A gates on a board built under a different seat.
-        require(hydrated.config.coachA == trainerSide) { "${script.scenario.name}: bank coachA ${hydrated.config.coachA} != trainerSide $trainerSide" }
-        require(hydrated.actingSeat() == trainerSide) { "${script.scenario.name}: bank line acting seat ${hydrated.actingSeat()} != trainerSide $trainerSide " + "(bank size=${blindSpotEpisodeBank.size()})" }
-        val softMaskIds = record.softMaskActionIds
+        val softMaskIds = matchedRecord.softMaskActionIds
         require(softMaskIds.isNotEmpty()) { "${script.scenario.name}: bank line has empty softMaskActionIds" }
         val startScore = when (trainerSide) {
-            TeamSide.HOME -> hydrated.progress.homeScore.points
-            TeamSide.AWAY -> hydrated.progress.awayScore.points
+            TeamSide.HOME -> matchedState.progress.homeScore.points
+            TeamSide.AWAY -> matchedState.progress.awayScore.points
         }
-        val scoreGainTarget = record.meta.advisorPointsOwnTurn?.let { advisorPts ->
+        val scoreGainTarget = matchedRecord.meta.advisorPointsOwnTurn?.let { advisorPts ->
             val gain = advisorPts - startScore
             require(gain > 0) { "${script.scenario.name}: advisorPointsOwnTurn $advisorPts must exceed start score $startScore" }
             gain
         }
-        val opened = hydrated.copy(
+        val opened = matchedState.copy(
             id = blank.id,
-            config = hydrated.config.copy(
+            config = matchedState.config.copy(
                 homeControlledBy = blank.config.homeControlledBy,
                 awayControlledBy = blank.config.awayControlledBy,
             ),
-            dice = MatchDiceScript.fromSeed(record.diceSeed),
+            dice = MatchDiceScript.fromSeed(matchedRecord.diceSeed),
             trainingEpisode = TrainingEpisodeConfig(
                 scenario = script.scenario,
                 difficulty = difficulty,
                 trainerSide = trainerSide,
                 episodeMode = episodeMode,
-                openingTurnNumber = hydrated.progress.turnNumber,
+                openingTurnNumber = matchedState.progress.turnNumber,
                 drillStatus = TrainingDrillStatus.EXPOSURE,
                 openingTurnStartScoreUs = startScore,
                 softMaskActionIds = softMaskIds,

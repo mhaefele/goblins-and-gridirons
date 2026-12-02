@@ -77,8 +77,11 @@ sealed class PendingDecision {
             return if (child != null) child.respondingCoach else localRespondingCoach
         }
 
-    /** This pending's responding coach when [delegate] is null. */
-    protected open val localRespondingCoach: TeamSide? get() = null
+    /**
+     * This pending's responding coach when [delegate] is null.
+     * Public so BlindSpot / PersistentMatchState JSON round-trips (protected was omitted on wire).
+     */
+    open val localRespondingCoach: TeamSide? get() = null
 
     /**
      * When true, this play is appended to actionsThisTurn. **Default false**.

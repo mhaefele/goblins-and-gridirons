@@ -172,6 +172,8 @@ class BlindSpotArena(
             awayTeamId = awayTeam.id,
             homeControlledBy = CoachControl.COMPUTER,
             awayControlledBy = CoachControl.COMPUTER,
+            // Align Coach A with the model seat so exported dumps open under that trainerSide.
+            coachA = modelSeat,
         )
         var lastOutcome = matchGame.startMatch(state.id)
         state = repository.findById(state.id)

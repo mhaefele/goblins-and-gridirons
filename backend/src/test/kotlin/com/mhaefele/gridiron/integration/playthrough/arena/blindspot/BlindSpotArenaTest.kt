@@ -4,6 +4,7 @@ import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotTag
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.shared.OnnxOpponentProfile
+import com.mhaefele.gridiron.shared.TeamSide
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlin.system.measureTimeMillis
 
 /**
@@ -85,6 +87,28 @@ class BlindSpotArenaTest : BaseApiTest() {
         val lines = Files.readAllLines(out)
         assertThat(lines).hasSize(report.exported)
         println("first line prefix: ${lines.first().take(200)}…")
+    }
+
+    /**
+     * Regenerates classpath `blindspots/exposure.jsonl` for BlindSpot exposure training.
+     * Heuristic advisor for volume; no tag filter; soft-mask chain up to 5.
+     *
+     * `mvn test -Dtest='BlindSpotArenaTest#export training bank jsonl' -Dsurefire.useFile=false`
+     */
+    @Test
+    fun `export training bank jsonl`() {
+        val out = Path.of("src", "main", "resources", "blindspots", "exposure.jsonl").toAbsolutePath().normalize()
+        lateinit var report: BlindSpotSeriesReport
+        val ms = measureTimeMillis { report = arena.playSeries(BlindSpotArena.Config(games = 400, seed = 42L, onnxProfile = OnnxOpponentProfile.GENERAL, useHeuristicAdvisorOpponent = true, modelSeat = TeamSide.HOME, export = BlindSpotArena.Export(out = out, maxRecords = 2000, requireTags = emptySet(), softMaskChainMax = 5,),),) }
+        println()
+        println("=== BlindSpot training bank (${ms}ms) ===")
+        println("out=$out")
+        println("games=${report.games} exported=${report.exported} interesting=${report.interesting}")
+        assertThat(report.exported).isGreaterThanOrEqualTo(50)
+        val testCopy = Path.of("src", "test", "resources", "blindspots", "exposure.jsonl")
+        Files.createDirectories(testCopy.parent)
+        Files.copy(out, testCopy, StandardCopyOption.REPLACE_EXISTING)
+        println("copied to $testCopy (${Files.readAllLines(out).size} lines)")
     }
 
     private fun runScan(label: String, config: BlindSpotArena.Config) {

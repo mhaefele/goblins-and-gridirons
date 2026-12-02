@@ -304,7 +304,9 @@ Gated by `testing-strategy.mdc`.
 ### O9 — Don’t paper over root causes
 Excluding failed lookahead / remasking / silent laundering of bad moves so
 metrics look fine is a smell. Fix why the path fails; don’t teach the system to
-lie.
+lie. Same for wire/load: do not `try/catch` + skip bad JSONL (or similar) because
+one subtype failed deserialize — fix the type so the bank loads strict
+(e.g. `protected localRespondingCoach` omitted on wire → make it public).
 
 ### O10 — No export/training-only oracle wrappers that cheat the lesson
 Expert export / lookahead must not grow sidecar paths that pick
