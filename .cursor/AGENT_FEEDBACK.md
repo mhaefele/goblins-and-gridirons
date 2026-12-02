@@ -358,6 +358,19 @@ Stringly typing is treated as incompatible with “careful senior engineer”
 craft here. (2026-12-02: BlindSpot export tags / claim titles →
 `BlindSpotTag` / `ChallengeClaimCondition`, not display-name strings.)
 
+Same bar for **Jackson persistence**: do not hand-roll `writeName("id")` /
+`when (field)` string switches. Prefer annotations (`@JsonIgnore` on
+runtime-only fields) + a small typed wire DTO + `ctxt.writeValue` /
+`readValue` (e.g. `PersistedPlayer` list for `Board.players`). (2026-12-02
+MatchState players persistence review.)
+
+Prefer **bare** Jackson annotations on Kotlin constructor properties —
+`@JsonProperty` / `@JsonIgnore` / `@JsonSerialize` — **not** `@param:` /
+`@get:` / `@field:` stacks. Dual use-site copies are a smell that the
+property visibility is fighting Jackson (e.g. `internal`/`private` getters);
+make the property visible enough for stock Kotlin+Jackson instead of
+papering with use-site targets. (2026-12-02 Board.squares review.)
+
 ### T2 — Prefer API / integration tests; don’t grow random unit tests
 Backend features go through the HTTP / BaseApiTest path. Domain unit tests can
 exist where they already do — **do not** add new “obviously an API test” unit

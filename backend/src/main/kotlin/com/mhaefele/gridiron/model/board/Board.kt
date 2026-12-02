@@ -1,9 +1,14 @@
 package com.mhaefele.gridiron.model.board
 
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.mhaefele.gridiron.model.jackson.BoardPlayersPersistenceDeserializer
+import com.mhaefele.gridiron.model.jackson.BoardPlayersPersistenceSerializer
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 import jakarta.validation.constraints.Min
+import tools.jackson.databind.annotation.JsonDeserialize
+import tools.jackson.databind.annotation.JsonSerialize
 
 /** Dugout for one team — holds player ids only, never balls. */
 data class ReservesArea(
@@ -99,8 +104,18 @@ data class BoardDefinition(
  * Layout is fully encoded in the internal grid — no separate definition reference at runtime.
  */
 data class Board(
-    private val squares: Map<Coordinate, BoardSquare>,
+    /**
+     * Pitch grid keyed by coordinate. Prefer [squareAt] / [allSquares] at call sites.
+     */
+    @JsonProperty("squares")
+    val squares: Map<Coordinate, BoardSquare>,
     val reserves: Map<TeamSide, ReservesArea>,
+    /**
+     * Runtime map keyed by id. JSON persistence writes a list without [Player.profile]
+     * ([BoardPlayersPersistenceSerializer]); reinflate via catalog on read.
+     */
+    @JsonSerialize(using = BoardPlayersPersistenceSerializer::class)
+    @JsonDeserialize(using = BoardPlayersPersistenceDeserializer::class)
     val players: Map<PlayerId, Player>,
     val balls: Map<BallId, Ball>,
 ) {

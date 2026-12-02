@@ -1,9 +1,10 @@
 package com.mhaefele.gridiron.model.board
 
-import com.mhaefele.gridiron.shared.PlayerId
-import com.mhaefele.gridiron.shared.TeamSide
+import com.fasterxml.jackson.annotation.JsonIgnore
 import com.mhaefele.gridiron.model.catalog.PositionProfile
 import com.mhaefele.gridiron.model.catalog.canHoldBall
+import com.mhaefele.gridiron.shared.PlayerId
+import com.mhaefele.gridiron.shared.TeamSide
 
 /**
  * Persisted player status on the pitch or in the dugout.
@@ -23,10 +24,14 @@ enum class PlayerStatus {
 
 /**
  * A player token — attributes without grid position.
+ *
+ * [profile] is runtime-only for JSON: omitted on write, reinflated from the team catalog when
+ * loading [com.mhaefele.gridiron.model.MatchState] (see `BoardPlayersPersistence`).
  */
 data class Player(
     val id: PlayerId,
     val team: TeamSide,
+    @JsonIgnore
     val profile: PositionProfile,
     val status: PlayerStatus,
     /** Null when this player is not carrying a ball. */
