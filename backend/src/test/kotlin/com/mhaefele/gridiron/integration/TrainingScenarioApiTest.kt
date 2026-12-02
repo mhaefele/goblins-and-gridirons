@@ -60,6 +60,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
             TrainingScenarioEnum.CHALLENGE_REPLACE,
             TrainingScenarioEnum.DENY_LOCK_THEM_DOWN,
             TrainingScenarioEnum.DENY_PICKUP,
+            TrainingScenarioEnum.BLINDSPOT_EXPOSURE,
         )
     }
 
@@ -108,11 +109,16 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 assertThat(passing).isNotEmpty()
                 assertThat(passing).isSubsetOf(softMask)
             }
-            TrainingScenarioEnum.LOOSE_BALL_BOUNCE -> {
+            TrainingScenarioEnum.LOOSE_BALL_BOUNCE  -> {
                 // Exposure-only — no lesson path; soft-mask may stay empty until a contract exists.
                 assertThat(passing).isEmpty()
             }
-            else                                   -> {
+            TrainingScenarioEnum.BLINDSPOT_EXPOSURE -> {
+                // Bank soft-mask only — no lesson PASS path.
+                assertThat(passing).isEmpty()
+                assertThat(softMask).isNotEmpty()
+            }
+            else                                    -> {
                 // Soft-mask defaults to the lesson path (claim bait replace included).
                 assertThat(softMask).isNotEmpty()
                 assertThat(passing).isEqualTo(softMask)

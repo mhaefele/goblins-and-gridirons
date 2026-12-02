@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.model
 
+import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TrainingEpisodeMode
@@ -148,6 +149,12 @@ enum class TrainingScenarioEnum {
 
     /** Claim three active challenges in one turn (Clean Sweep +2). */
     CLAIM_CLEAN_SWEEP,
+
+    /**
+     * Hydrated BlindSpotArena JSONL exposure — board + seeded dice + advisor soft-mask chain.
+     * No lesson PASS; [gatesProgress] false. Opens by cycling an in-memory bank (not placement).
+     */
+    BLINDSPOT_EXPOSURE,
 }
 
 /** Frozen curriculum metadata for a training scenario episode — null on regular matches. */
@@ -185,9 +192,18 @@ data class TrainingEpisodeConfig(
      * recompute. Null = not frozen yet; empty = opening menu had no PASS rows.
      */
     val openingPassingActionIds: Set<String>? = null,
+    /**
+     * Remaining advisor soft-mask chain for [TrainingScenarioEnum.BLINDSPOT_EXPOSURE]
+     * (hydrated bank line). Empty on every other drill. Head is the current soft-mask;
+     * playing it drops the head.
+     */
+    val softMaskActionIds: List<LegalActionId> = emptyList(),
 ) {
     init {
         require(difficulty in 0..5) { "difficulty must be 0–5, was $difficulty" }
         require(openingTurnNumber >= 1) { "openingTurnNumber must be ≥ 1, was $openingTurnNumber" }
     }
+
+    /** Current advisor soft-mask id, or null when the chain is empty. */
+    fun currentSoftMaskActionId(): LegalActionId? = softMaskActionIds.firstOrNull()
 }

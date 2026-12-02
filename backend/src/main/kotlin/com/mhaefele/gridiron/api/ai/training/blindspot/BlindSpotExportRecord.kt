@@ -10,7 +10,7 @@ import com.mhaefele.gridiron.shared.LegalActionId
  * **Runtime** (enough to open an exposure episode):
  * - deserialize [state] → [com.mhaefele.gridiron.model.persistence.PersistentMatchStates.toDomain]
  * - `domain.copy(dice = MatchDiceScript.fromSeed(diceSeed))`
- * - soft-mask [softMaskActionIds] while the learner stays on that prefix
+ * - soft-mask the head of [softMaskActionIds]; playing it drops the head
  *
  * Trainer seat is domain `actingSeat()` at the split — not stored again.
  * Advisor's opening pick is [softMaskActionIds].first() — not duplicated.

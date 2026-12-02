@@ -182,6 +182,13 @@ pick). Re-exporting under a new schema should stay that size — dual-path /
 touch site to `main` (or the last single-schema seat) before inventing a
 wider session API.
 
+### C10b — Don’t ship unused flexibility
+No config knobs / path overrides / “maybe later” branches for a shape we are
+not using **now**. Classpath-only bank beats `gridiron.*.bank-path` until a
+second caller needs a different source. Wrong early abstraction is harder to
+delete than a literal. (2026-12-02 BlindSpot bank-path review; also
+`scope-discipline` constants / speculative parameterization.)
+
 ### C11 — Prefer `else` after early-return guards
 When the local / guided pattern is early-return then `else` for the main case,
 match it. Do not fight the style on successive files after being told once —
@@ -357,6 +364,11 @@ do not ship `List<String>` / `"missed-claim"` filters and “upgrade later.”
 Stringly typing is treated as incompatible with “careful senior engineer”
 craft here. (2026-12-02: BlindSpot export tags / claim titles →
 `BlindSpotTag` / `ChallengeClaimCondition`, not display-name strings.)
+
+**Default to the DomainId / value type** when one already exists — e.g.
+`List<LegalActionId>` / `LegalActionId`, not `Set<String>` of `.value` and
+“Jackson will coerce later.” Same miss as stringly tags: the real type is
+sitting one package over. (2026-12-02 BlindSpot episode soft-mask chain.)
 
 Same bar for **Jackson persistence**: do not hand-roll `writeName("id")` /
 `when (field)` string switches, and do not hang custom ser/deser / post-pass

@@ -1,11 +1,13 @@
 package com.mhaefele.gridiron.api.ai.training
 
+import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotEpisodeBank
 import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.turn.MatchActionRunner
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
@@ -14,7 +16,9 @@ import com.mhaefele.gridiron.model.TurnState
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
+import com.mhaefele.gridiron.model.persistence.PersistentMatchStates
 import com.mhaefele.gridiron.shared.Coordinate
+import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.PlayerActionStep
 import com.mhaefele.gridiron.shared.PreTurnStep
 import com.mhaefele.gridiron.shared.TeamSide
@@ -37,6 +41,7 @@ class TrainingScenarios(
     private val matchActionRunner: MatchActionRunner,
     private val dice: DiceRoller,
     private val legalMovesGenerator: LegalMovesGenerator,
+    private val blindSpotEpisodeBank: BlindSpotEpisodeBank,
 ) {
     private val byKind: Map<TrainingScenarioEnum, AbstractTrainingScenario> =
         implementations.associateBy { it.scenario }.also { map ->
@@ -189,7 +194,10 @@ class TrainingScenarios(
             return TrainingScenarioGrading.afterDrillStatusUpdate(script, after, episode)
         }
         val wasPassing = isPassingScenarioMove(action, before)
-        val afterTrack = episode.copy(drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath))
+        val afterTrack = episode.copy(
+            drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath),
+            softMaskActionIds = dropSoftMaskHeadIfPlayed(episode, action),
+        )
         val afterForGrade = after.copy(trainingEpisode = afterTrack)
         val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, afterForGrade, action, pathPassing = wasPassing)
         val graded = when (finalGrade) {
@@ -206,6 +214,12 @@ class TrainingScenarios(
         if (episode.drillStatus != TrainingDrillStatus.ON_PATH) return episode
         if (!implementation(episode.scenario).isLessonBudgetDoomed(after)) return episode
         return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
+    }
+
+    /** Drop BlindSpot soft-mask head when that id was played; otherwise leave the chain alone. */
+    private fun dropSoftMaskHeadIfPlayed(episode: TrainingEpisodeConfig, action: LegalAction): List<LegalActionId> {
+        val current = episode.currentSoftMaskActionId() ?: return episode.softMaskActionIds
+        return if (action.id == current) episode.softMaskActionIds.drop(1) else episode.softMaskActionIds
     }
 
     /**
@@ -246,15 +260,65 @@ class TrainingScenarios(
         require(maxPlacementAttempts in 1..MAX_PLACEMENT_ATTEMPTS) { "maxPlacementAttempts must be 1–$MAX_PLACEMENT_ATTEMPTS, was $maxPlacementAttempts" }
         require(blank.config.coachA == trainerSide) { "coachA must be $trainerSide before openScenario(pass coachA to createMatch), was ${blank.config.coachA}" }
         val script = implementation(scenario)
-        var lastFailure: Exception? = null
-        repeat(maxPlacementAttempts) {
-            try {
-                return tryPlacement(blank, script, trainerSide, scenario, difficulty, episodeMode)
-            } catch (e: Exception) {
-                lastFailure = e
+        if (script is BlindSpotExposureTrainingScenario) {
+            return openBlindSpotExposure(blank, script, trainerSide, difficulty, episodeMode)
+        } else {
+            var lastFailure: Exception? = null
+            repeat(maxPlacementAttempts) {
+                try {
+                    return tryPlacement(blank, script, trainerSide, scenario, difficulty, episodeMode)
+                } catch (e: Exception) {
+                    lastFailure = e
+                }
             }
+            throw IllegalStateException("Failed to build valid ${scenario.name} for $trainerSide after $maxPlacementAttempts placement attempts${lastFailure?.let { " (${it.message})" } ?: ""}", lastFailure)
         }
-        throw IllegalStateException("Failed to build valid ${scenario.name} for $trainerSide after $maxPlacementAttempts placement attempts${lastFailure?.let { " (${it.message})" } ?: ""}", lastFailure)
+    }
+
+    /**
+     * BlindSpot exposures skip [tryPlacement]: hydrate [PersistentMatchState] from the bank,
+     * reseed dice, stamp soft-mask ids. Difficulty is kept for API/catalog shape only.
+     *
+     * Why not buildBoard: the honest board is the arena dump at the model≠advisor split —
+     * placement scatter cannot recreate that fork.
+     */
+    private fun openBlindSpotExposure(
+        blank: MatchState,
+        script: BlindSpotExposureTrainingScenario,
+        trainerSide: TeamSide,
+        difficulty: Int,
+        episodeMode: TrainingEpisodeMode,
+    ): MatchState {
+        val record = blindSpotEpisodeBank.next()
+        val hydrated = PersistentMatchStates.toDomain(record.state)
+        // Dump owns teams / coachA / pitch; blank is only match id + create-time controlledBy.
+        // Rewriting coachA here would lie about Coach-A gates on a board built under a different seat.
+        require(hydrated.config.coachA == trainerSide) { "${script.scenario.name}: bank coachA ${hydrated.config.coachA} != trainerSide $trainerSide" }
+        require(hydrated.actingSeat() == trainerSide) { "${script.scenario.name}: bank line acting seat ${hydrated.actingSeat()} != trainerSide $trainerSide " + "(bank size=${blindSpotEpisodeBank.size()})" }
+        val softMaskIds = record.softMaskActionIds
+        require(softMaskIds.isNotEmpty()) { "${script.scenario.name}: bank line has empty softMaskActionIds" }
+        val opened = hydrated.copy(
+            id = blank.id,
+            config = hydrated.config.copy(
+                homeControlledBy = blank.config.homeControlledBy,
+                awayControlledBy = blank.config.awayControlledBy,
+            ),
+            dice = MatchDiceScript.fromSeed(record.diceSeed),
+            trainingEpisode = TrainingEpisodeConfig(
+                scenario = script.scenario,
+                difficulty = difficulty,
+                trainerSide = trainerSide,
+                episodeMode = episodeMode,
+                openingTurnNumber = hydrated.progress.turnNumber,
+                drillStatus = TrainingDrillStatus.EXPOSURE,
+                softMaskActionIds = softMaskIds,
+            ),
+        )
+        val legals = annotatedLegals(opened)
+        validateOpeningMenu(opened, script, trainerSide, legals)
+        val openingSoft = softMaskIds.first()
+        require(legals.any { it.id == openingSoft }) { "${script.scenario.name}: softMaskActionIds[0]=${openingSoft.value} not legal on the opening menu " + "(kinds=${legals.map { it::class.simpleName }})" }
+        return opened
     }
 
     /**
