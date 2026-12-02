@@ -99,6 +99,23 @@ profile_names() {
   esac
 }
 
+# Bare ``--scenario`` (no NAME): print numbered pin list from ``output/scenario_catalog.json``.
+# Same formatter as unknown-pin errors in Python — no hard-coded enum names here.
+list_training_scenarios() {
+  ensure_python
+  [[ -f "$SCENARIO_CATALOG" ]] \
+    || die "no scenario catalog at $SCENARIO_CATALOG — run ./train.sh or ./eval.sh once against a live backend (./dev.sh), then retry"
+  "$PYTHON" -c '
+from gridiron_ai.train.api.scenarios import format_scenario_pin_options, load_cached_catalog, set_catalog
+catalog = load_cached_catalog()
+if catalog is None:
+    raise SystemExit("scenario catalog cache unreadable")
+set_catalog(catalog)
+print("Available scenarios (number or name):")
+print(format_scenario_pin_options(catalog))
+'
+}
+
 # Shared CLI for ./train.sh, ./eval.sh, and train flags forwarded by ./start_over.sh.
 # Conceptual + phase-based only (phase / profile / scenario). Ship just what we need now —
 # never a free-form model path (asks are always “this phase’s artifact”); edit source for
@@ -116,10 +133,12 @@ Usage (from ai/; backend must be up — ./dev.sh from repo root):
   ./train.sh --profile td
   ./train.sh --scenario MARKED_RUN
   ./train.sh --scenario TD_RUN --cycles 1
+  ./train.sh --scenario                   # list drills (from catalog cache)
 
 Options:
   --profile baseline|general|spread|td|defense|all   profile (default: all)
-  --scenario NAME                  one drill only (skips full-game train/eval)
+  --scenario [NAME]                one drill only (skips full-game train/eval);
+                                   bare --scenario lists drills (number or name)
   --cycles N                       stop after N train/eval cycles (default: forever)
   --train-heuristic N              PPO timesteps vs HEURISTIC per cycle (0 = skip)
   --train-lookahead N              PPO timesteps vs LOOKAHEAD per cycle (0 = skip)
@@ -155,11 +174,13 @@ Usage (from ai/; backend must be up — ./dev.sh from repo root):
   ./eval.sh --profile td
   ./eval.sh --scenario MARKED_RUN
   ./eval.sh --scenario TD_RUN --difficulty 5
+  ./eval.sh --scenario                    # list drills (from catalog cache)
   ./eval.sh --phase scenario_a
 
 Options:
   --profile baseline|general|spread|td|defense|all   profile (default: all)
-  --scenario NAME                  one drill only (skips full-game eval)
+  --scenario [NAME]                one drill only (skips full-game eval);
+                                   bare --scenario lists drills (number or name)
   --difficulty N                   pin drill difficulty 0–5 (requires --scenario; ignores curriculum JSON)
   --cycles N                       how many eval passes (default: once per profile target)
   --eval-heuristic N               eval games vs HEURISTIC (each pass; 0 = skip)
@@ -210,7 +231,15 @@ train_cli_parse() {
         TRAIN_CLI_FORWARD+=("$1")
         shift
         ;;
-      --scenario|--difficulty|--cycles|--train-heuristic|--train-lookahead|--train-onnx|--eval-heuristic|--eval-lookahead|--eval-onnx|--eval-episode-mode|--train-scenario-learning|--train-scenario-mastered|--phase)
+      --scenario)
+        if [[ $# -lt 2 || -z "${2:-}" ]]; then
+          list_training_scenarios
+          exit 0
+        fi
+        TRAIN_CLI_FORWARD+=("$1" "$2")
+        shift 2
+        ;;
+      --difficulty|--cycles|--train-heuristic|--train-lookahead|--train-onnx|--eval-heuristic|--eval-lookahead|--eval-onnx|--eval-episode-mode|--train-scenario-learning|--train-scenario-mastered|--phase)
         TRAIN_CLI_FORWARD+=("$1" "${2:?missing value for $1}")
         shift 2
         ;;

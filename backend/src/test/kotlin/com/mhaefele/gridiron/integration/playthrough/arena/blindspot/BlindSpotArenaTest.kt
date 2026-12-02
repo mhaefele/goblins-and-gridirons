@@ -92,19 +92,58 @@ class BlindSpotArenaTest : BaseApiTest() {
     /**
      * Regenerates classpath `blindspots/exposure.jsonl` for BlindSpot exposure training.
      * Heuristic advisor for volume; no tag filter; soft-mask chain up to 5.
+     * Writes **HOME then AWAY** series into the same file (bank keeps two seat queues).
      *
      * `mvn test -Dtest='BlindSpotArenaTest#export training bank jsonl' -Dsurefire.useFile=false`
      */
     @Test
     fun `export training bank jsonl`() {
         val out = Path.of("src", "main", "resources", "blindspots", "exposure.jsonl").toAbsolutePath().normalize()
-        lateinit var report: BlindSpotSeriesReport
-        val ms = measureTimeMillis { report = arena.playSeries(BlindSpotArena.Config(games = 400, seed = 42L, onnxProfile = OnnxOpponentProfile.GENERAL, useHeuristicAdvisorOpponent = true, modelSeat = TeamSide.HOME, export = BlindSpotArena.Export(out = out, maxRecords = 2000, requireTags = emptySet(), softMaskChainMax = 5,),),) }
+        lateinit var homeReport: BlindSpotSeriesReport
+        lateinit var awayReport: BlindSpotSeriesReport
+        val ms = measureTimeMillis {
+            homeReport = arena.playSeries(
+                BlindSpotArena.Config(
+                    games = 800,
+                    seed = 42L,
+                    onnxProfile = OnnxOpponentProfile.GENERAL,
+                    useHeuristicAdvisorOpponent = true,
+                    modelSeat = TeamSide.HOME,
+                    export = BlindSpotArena.Export(
+                        out = out,
+                        maxRecords = 5000,
+                        requireTags = emptySet(),
+                        softMaskChainMax = 5,
+                        truncate = true,
+                    ),
+                ),
+            )
+            awayReport = arena.playSeries(
+                BlindSpotArena.Config(
+                    games = 800,
+                    seed = 43L,
+                    onnxProfile = OnnxOpponentProfile.GENERAL,
+                    useHeuristicAdvisorOpponent = true,
+                    modelSeat = TeamSide.AWAY,
+                    export = BlindSpotArena.Export(
+                        out = out,
+                        maxRecords = 5000,
+                        requireTags = emptySet(),
+                        softMaskChainMax = 5,
+                        truncate = false,
+                    ),
+                ),
+            )
+        }
+        val exported = homeReport.exported + awayReport.exported
         println()
         println("=== BlindSpot training bank (${ms}ms) ===")
         println("out=$out")
-        println("games=${report.games} exported=${report.exported} interesting=${report.interesting}")
-        assertThat(report.exported).isGreaterThanOrEqualTo(50)
+        println("home games=${homeReport.games} exported=${homeReport.exported} interesting=${homeReport.interesting}")
+        println("away games=${awayReport.games} exported=${awayReport.exported} interesting=${awayReport.interesting}")
+        println("total exported=$exported")
+        assertThat(homeReport.exported).isGreaterThanOrEqualTo(50)
+        assertThat(awayReport.exported).isGreaterThanOrEqualTo(50)
         val testCopy = Path.of("src", "test", "resources", "blindspots", "exposure.jsonl")
         Files.createDirectories(testCopy.parent)
         Files.copy(out, testCopy, StandardCopyOption.REPLACE_EXISTING)

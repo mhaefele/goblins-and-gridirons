@@ -189,6 +189,12 @@ second caller needs a different source. Wrong early abstraction is harder to
 delete than a literal. (2026-12-02 BlindSpot bank-path review; also
 `scope-discipline` constants / speculative parameterization.)
 
+### C10c — Don’t cycle-and-discard an ordered bank
+If a round-robin bank was built so every line is used before repeats, do not
+`next()`-until-predicate (throws the other seat’s dumps on the floor). Partition
+into the honest queues up front (e.g. HOME / AWAY BlindSpot seat queues) and
+`next(side)`. (2026-12-02.)
+
 ### C11 — Prefer `else` after early-return guards
 When the local / guided pattern is early-return then `else` for the main case,
 match it. Do not fight the style on successive files after being told once —
@@ -306,7 +312,9 @@ Excluding failed lookahead / remasking / silent laundering of bad moves so
 metrics look fine is a smell. Fix why the path fails; don’t teach the system to
 lie. Same for wire/load: do not `try/catch` + skip bad JSONL (or similar) because
 one subtype failed deserialize — fix the type so the bank loads strict
-(e.g. `protected localRespondingCoach` omitted on wire → make it public).
+(e.g. `protected localRespondingCoach` omitted on wire → make it public;
+sealed `ThrowCheckOutcome` data objects serialized as ambiguous `{}` → `@JsonTypeInfo`
+`kind`). After a wire fix, **re-export** dumps that lacked the discriminator.
 
 ### O10 — No export/training-only oracle wrappers that cheat the lesson
 Expert export / lookahead must not grow sidecar paths that pick

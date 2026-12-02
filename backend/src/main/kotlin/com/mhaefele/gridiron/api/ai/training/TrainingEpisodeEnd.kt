@@ -13,14 +13,20 @@ object TrainingEpisodeEnd {
     }
 
     /**
-     * Lesson grade still open: trainer’s opening coach turn and match live.
+     * Lesson grade / soft-mask still open: trainer must choose on the opening turn clock, match live.
+     *
+     * Uses [MatchState.actingSeat] (pending [com.mhaefele.gridiron.model.pending.PendingDecision.respondingCoach]
+     * when set), not [com.mhaefele.gridiron.model.TurnState.activeCoach] alone — BlindSpot dumps and
+     * live Slip Away / Cut Off parks have the **trainer** responding while activeCoach is still the
+     * opponent. activeCoach-only lied “lesson closed” and wiped soft-mask on those menus.
+     *
      * When this becomes false, [finalizeIfLessonClosed] must stick a final on [TrainingDrillStatus]
      * ([CLOSED] / [DISTRACTED] / already [PASS]) — do not leave a lying live status.
      */
     fun isLessonGradeOpen(state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
         if (state.isGameEnded()) return false
-        return state.progress.turnNumber == episode.openingTurnNumber && state.currentTurnState.activeCoach == episode.trainerSide
+        return state.progress.turnNumber == episode.openingTurnNumber && state.actingSeat() == episode.trainerSide
     }
 
     /** Synthetic coach-window end while the match is still live (play cutoff — not grade cutoff). */

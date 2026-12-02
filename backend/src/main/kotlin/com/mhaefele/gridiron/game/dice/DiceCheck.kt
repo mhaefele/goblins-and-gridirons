@@ -1,5 +1,7 @@
 package com.mhaefele.gridiron.game.dice
 
+import com.fasterxml.jackson.annotation.JsonSubTypes
+import com.fasterxml.jackson.annotation.JsonTypeInfo
 import com.mhaefele.gridiron.model.catalog.ArmourStat
 import com.mhaefele.gridiron.model.catalog.ThrowStat
 import com.mhaefele.gridiron.shared.ThrowRange
@@ -20,6 +22,14 @@ fun passesCheck(naturalRoll: Int, threshold: Int, modifier: Int = 0): Boolean {
     return naturalRoll + clampModifier(modifier) >= threshold
 }
 
+/** Wire [kind] required for BlindSpot / PersistentMatchState dumps (empty `{}` was ambiguous). */
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "kind")
+@JsonSubTypes(
+    JsonSubTypes.Type(value = ThrowCheckOutcome.Unthrowable::class, name = "unthrowable"),
+    JsonSubTypes.Type(value = ThrowCheckOutcome.Fumble::class, name = "fumble"),
+    JsonSubTypes.Type(value = ThrowCheckOutcome.Success::class, name = "success"),
+    JsonSubTypes.Type(value = ThrowCheckOutcome.Fail::class, name = "fail"),
+)
 sealed interface ThrowCheckOutcome {
     data object Unthrowable : ThrowCheckOutcome
 
@@ -116,6 +126,13 @@ fun throwCheck(
     }
 }
 
+/** Same wire contract as [ThrowCheckOutcome] if an Ongoing* ever parks this. */
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "kind")
+@JsonSubTypes(
+    JsonSubTypes.Type(value = ArmourCheckOutcome.NoArmour::class, name = "noArmour"),
+    JsonSubTypes.Type(value = ArmourCheckOutcome.Success::class, name = "success"),
+    JsonSubTypes.Type(value = ArmourCheckOutcome.Fail::class, name = "fail"),
+)
 sealed interface ArmourCheckOutcome {
     /** `-` armour — auto-fail without rolling. */
     data object NoArmour : ArmourCheckOutcome

@@ -165,7 +165,8 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 ### Grading window vs play window
 
 `drillStatus` only promotes **PASS on the episode opening coach turn**
-(`openingTurnNumber`, trainer active). Later window turns never upgrade a miss to PASS;
+(`openingTurnNumber`, trainer [actingSeat] — including response menus while the opponent
+is still `activeCoach`). Later window turns never upgrade a miss to PASS;
 coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
 
 **One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
