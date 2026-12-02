@@ -5,7 +5,11 @@ import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.catalog.ChallengeCardCatalog
 import com.mhaefele.gridiron.model.catalog.ChallengeCardDefinition
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.jackson.CardStatePersistenceDeserializer
+import com.mhaefele.gridiron.model.jackson.CardStatePersistenceSerializer
 import com.mhaefele.gridiron.shared.TeamSide
+import tools.jackson.databind.annotation.JsonDeserialize
+import tools.jackson.databind.annotation.JsonSerialize
 
 /**
  * Challenge tableau, deck, discard, and per-coach bonus hands for a match.
@@ -15,7 +19,12 @@ import com.mhaefele.gridiron.shared.TeamSide
  *
  * Stores [ChallengeCardDefinition] throughout — catalog ids stay on [ChallengeCardDefinition.id]
  * for uniqueness / refund identity, not as a parallel currency callers translate through.
+ *
+ * JSON: card piles are catalog [ChallengeCardDefinition.deckIndex] ints
+ * ([CardStatePersistenceSerializer]); definitions reinflate from [ChallengeCardCatalog].
  */
+@JsonSerialize(using = CardStatePersistenceSerializer::class)
+@JsonDeserialize(using = CardStatePersistenceDeserializer::class)
 data class CardState(
     /** Exactly three tableau slots; `null` = empty (awaiting Refresh). */
     val activeSlots: List<ChallengeCardDefinition?>,

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.databind.json.JsonMapper
 
-/** Round-trip [MatchState] JSON: players as list, profiles reinflated from [TeamCatalog]. */
+/** Round-trip [MatchState] JSON: players/cards as catalog indexes, no embedded blobs. */
 class MatchStateJacksonPersistenceTest : BaseApiTest() {
     @Autowired
     private lateinit var matchGame: MatchGame
@@ -19,7 +19,7 @@ class MatchStateJacksonPersistenceTest : BaseApiTest() {
     private lateinit var jsonMapper: JsonMapper
 
     @Test
-    fun `MatchState JSON stores players as a list without profiles and reinflates from catalog`() {
+    fun `MatchState JSON stores players and cards as catalog indexes and reinflates`() {
         val original = matchGame.createMatch(
             homeTeamId = TeamCatalog.DWARVES_ID,
             awayTeamId = TeamCatalog.ORCS_ID,
@@ -29,11 +29,20 @@ class MatchStateJacksonPersistenceTest : BaseApiTest() {
 
         val json = jsonMapper.writeValueAsString(original)
         val tree = jsonMapper.readTree(json)
+
         val playersNode = tree.path("board").path("players")
         assertThat(playersNode.isArray).isTrue()
         assertThat(playersNode.size()).isEqualTo(original.board.players.size)
         assertThat(playersNode[0].has("profile")).isFalse()
         assertThat(playersNode[0].has("id")).isTrue()
+
+        val cardsNode = tree.path("cards")
+        assertThat(cardsNode.path("activeSlots").isArray).isTrue()
+        assertThat(cardsNode.path("deck").isArray).isTrue()
+        assertThat(cardsNode.path("deck")[0].isNumber).isTrue()
+        assertThat(cardsNode.path("deck")[0].asInt()).isEqualTo(original.cards.deck.first().deckIndex)
+        assertThat(cardsNode.path("activeSlots")[0].has("challenge")).isFalse()
+        assertThat(cardsNode.path("activeSlots")[0].has("bonusPlay")).isFalse()
 
         val roundTrip = jsonMapper.readValue(json, MatchState::class.java)
         assertThat(roundTrip.board.players.keys).isEqualTo(original.board.players.keys)
@@ -44,6 +53,7 @@ class MatchStateJacksonPersistenceTest : BaseApiTest() {
             assertThat(restored.heldBallId).isEqualTo(player.heldBallId)
             assertThat(restored.profile).isEqualTo(player.profile)
         }
+        assertThat(roundTrip.cards).isEqualTo(original.cards)
         assertThat(roundTrip.config).isEqualTo(original.config)
     }
 }
