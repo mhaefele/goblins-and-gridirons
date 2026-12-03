@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
@@ -22,9 +21,6 @@ class TrainingScenarioApiTest : BaseApiTest() {
 
     @Autowired
     private lateinit var legalMovesGenerator: LegalMovesGenerator
-
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
 
     @BeforeEach
     fun randomDice() {
@@ -266,12 +262,12 @@ class TrainingScenarioApiTest : BaseApiTest() {
                     api.play(response.matchId, opening.harness.legalRows.first { it.softMaskLegal }.action.id)
                     state = loadMatch(response.matchId)
                 }
-                val legals = legalMovesGenerator.forActingCoach(state)
-                assertThat(legals.any { trainingScenarios.isPassingLegal(it, state) })
-                    .withFailMessage("$scenario d$difficulty: no passing legal among ${legals.map { it::class.simpleName }}")
+                val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+                assertThat(step.harness.legalRows.any { it.passingLegal })
+                    .withFailMessage("$scenario d$difficulty: no passing legal among ${step.harness.legalRows.map { it.action::class.simpleName }}")
                     .isTrue()
                 // Enumerate every row the way training does — must not 500 on wrong-type focus tags.
-                assertThat(api.aiStep(response.matchId, forSeat = TeamSide.HOME).harness.legalRows).isNotEmpty()
+                assertThat(step.harness.legalRows).isNotEmpty()
             }
         }
     }
@@ -290,10 +286,10 @@ class TrainingScenarioApiTest : BaseApiTest() {
         repeat(8) {
             val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.HELD_SS_REROLL))
             val state = loadMatch(response.matchId)
-            val legals = legalMovesGenerator.forActingCoach(state)
-            assertThat(legals.filterIsInstance<LegalAction.ChooseBlockReroll>()).isNotEmpty()
-            assertThat(legals.any { trainingScenarios.isPassingLegal(it, state) })
-                .withFailMessage("HELD_SS_REROLL: no passing legal; kinds=${legals.map { it::class.simpleName }} pending=${state.currentTurnState.pendingDecision?.let { it::class.simpleName }}")
+            val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            assertThat(step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.ChooseBlockReroll>()).isNotEmpty()
+            assertThat(step.harness.legalRows.any { it.passingLegal })
+                .withFailMessage("HELD_SS_REROLL: no passing legal; kinds=${step.harness.legalRows.map { it.action::class.simpleName }} pending=${state.currentTurnState.pendingDecision?.let { it::class.simpleName }}")
                 .isTrue()
         }
     }

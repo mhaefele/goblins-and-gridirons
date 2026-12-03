@@ -95,7 +95,7 @@ class OnnxOpponentPlaythroughTest : BaseApiTest() {
     @ParameterizedTest(name = "onnx/{0} TD_RUN d1")
     @MethodSource("availableProfiles")
     fun `solves TD_RUN at difficulty 1`(profile: OnnxOpponentProfile) {
-        val script = trainingScenarios.implementation(TrainingScenarioEnum.TD_RUN)
+        val maxBudgeted = trainingScenarios.expectedBudgetedActions(TrainingScenarioEnum.TD_RUN)
         val state = matchGame.createScenarioMatch(
             scenario = TrainingScenarioEnum.TD_RUN,
             difficulty = 1,
@@ -106,7 +106,6 @@ class OnnxOpponentPlaythroughTest : BaseApiTest() {
         val onnx = onnxFactory.forProfile(profile)
         try {
             var current = state
-            val maxBudgeted = script.expectedBudgetedActions
             var budgeted = 0
             var steps = 0
             while (current.trainingEpisode!!.drillStatus != TrainingDrillStatus.PASS) {

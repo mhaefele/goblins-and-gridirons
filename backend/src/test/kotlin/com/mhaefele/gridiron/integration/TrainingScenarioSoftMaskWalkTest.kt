@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.util.stream.Stream
 
 /**
- * Exposure-only drills ([AbstractTrainingScenario.hasPassingLessonPath] == false): walk
+ * Exposure-only drills ([TrainingScenarios.hasPassingLessonPath] false): walk
  * ``softMaskLegal`` rows while any exist. No PASS / draw-final assertions yet — smoke that the
  * episode opens and soft-mask sampling does not crash. Strengthen as exposure contracts firm up.
  *
@@ -61,7 +61,7 @@ class TrainingScenarioSoftMaskWalkTest : BaseApiTest() {
 
     fun exposureDifficulties(): Stream<Arguments> =
         TrainingScenarioEnum.entries
-            .filter { !trainingScenarios.implementation(it).hasPassingLessonPath }
+            .filter { !trainingScenarios.hasPassingLessonPath(it) }
             .flatMap { scenario -> (0..5).map { difficulty -> Arguments.of(scenario, difficulty) } }
             .stream()
 }

@@ -22,7 +22,7 @@ import java.util.UUID
 import java.util.stream.Stream
 
 /**
- * Lesson-path invariants for every drill with [AbstractTrainingScenario.hasPassingLessonPath]:
+ * Lesson-path invariants for every drill with [TrainingScenarios.hasPassingLessonPath]:
  *
  * 1. While [TrainingDrillStatus.ON_PATH], the harness menu always offers ≥1 ``passingLegal``.
  * 2. Every **opening** ``passingLegal`` can start a walk that reaches [TrainingDrillStatus.PASS].
@@ -47,7 +47,6 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
         difficulty: Int,
         walkDice: WalkDice,
     ) {
-        val script = trainingScenarios.implementation(scenario)
         val created = api.createScenarioMatch(
             scenarioMatchRequest(
                 scenario = scenario,
@@ -73,7 +72,7 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
                 scenario = scenario,
                 difficulty = difficulty,
                 walkDice = walkDice,
-                scriptExpectedBudget = script.expectedBudgetedActions,
+                scriptExpectedBudget = trainingScenarios.expectedBudgetedActions(scenario),
                 firstActionId = first.action.id,
             )
         }
@@ -147,7 +146,7 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
 
     fun scenarioDifficulties(): Stream<Arguments> =
         TrainingScenarioEnum.entries
-            .filter { trainingScenarios.implementation(it).hasPassingLessonPath }
+            .filter { trainingScenarios.hasPassingLessonPath(it) }
             .flatMap { scenario ->
                 (0..5).flatMap { difficulty ->
                     WalkDice.entries.map { walkDice -> Arguments.of(scenario, difficulty, walkDice) }

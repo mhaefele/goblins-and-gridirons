@@ -12,7 +12,10 @@ owns all of this; the Python harness consumes difficulty and catalog metadata on
 submits — match coordinators (`MatchGame`, `MatchActionRunner`) and catalog / open
 callers. Finished / PASS / in-progress / episode-over reads live on `MatchState` (the
 `drillStatus` stamp); waiters and AI HTTP do not inject `TrainingScenarios` as a clock
-and do not recompute openness from turn number / acting seat.
+and do not recompute openness from turn number / acting seat. Script beans stay private.
+HTTP catalog stays harness-facing only (name / family / proxy / gates) — path/budget/LA
+solve facts are not catalog fields; integration tests use test-only helpers on
+`TrainingScenarios`.
 
 ---
 

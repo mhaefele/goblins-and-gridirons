@@ -35,15 +35,19 @@ import kotlin.reflect.KClass
 @Component
 internal class ScenarioBankExpander(
     private val trainingScenarios: TrainingScenarios,
+    implementations: List<AbstractTrainingScenario>,
     private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
     private val fingerprints: ScenarioBankFingerprints,
 ) {
+    private val byKind: Map<TrainingScenarioEnum, AbstractTrainingScenario> =
+        implementations.associateBy { it.scenario }
+
     fun expand(opening: MatchState, diceSeed: ScenarioBankDiceSeed = ScenarioBankDiceSeed(Random.nextLong())): ScenarioBankOpeningRecord {
         val episode = requireNotNull(opening.trainingEpisode) { "ScenarioBankExpander requires trainingEpisode" }
         val cache = ScenarioBankExpandCache()
         val seededOpening = opening.copy(dice = MatchDiceScript.fromSeed(diceSeed.value))
-        val eval = Eval(episode.scenario, episode.trainerSide, trainingScenarios.implementation(episode.scenario), cache)
+        val eval = Eval(episode.scenario, episode.trainerSide, byKind.getValue(episode.scenario), cache)
         eval.classify(seededOpening, moveIndex = 0)
         val rootKey = ScenarioBankReachabilityKey(fingerprints.of(seededOpening), seededOpening.dice)
         check(cache.get(rootKey) is ScenarioBankExpandOutcome.Active) { "${episode.scenario.name} d${episode.difficulty}: opening is Dead under seeded dice" }

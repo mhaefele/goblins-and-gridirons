@@ -38,9 +38,11 @@ import org.springframework.stereotype.Component
  *
  * Mutate: [afterPlay], [afterLegalMenu], [openScenario]. Wire stamps: [isPassingLegal] /
  * [isSoftMaskLegal] (menu packing). Catalog: [acceptsTrainerTeam], [pickTrainerTeamId],
- * [lookaheadSolveEval], [catalogEntries], [MAX_PLACEMENT_ATTEMPTS].
+ * [catalogEntries], [MAX_PLACEMENT_ATTEMPTS]. Expert: [lookaheadSolveEval].
  * Relative US/THEM wire labels are mapped in [com.mhaefele.gridiron.api.ai.mapping.AiStepMapper].
- * Scripts / grader / builders / bank are `internal`; [implementation] is internal.
+ * Scripts / grader / builders / bank are `internal`; script lookup is private.
+ * Integration tests that need path/budget/proxy facts use the test-only helpers below —
+ * do **not** widen the HTTP catalog for those.
  *
  * [openScenario] builds a match ready for the trainer's first learner decision — entry body is
  * the place/hydrate → configure → open surface → clear → park claim → finish outline.
@@ -69,31 +71,23 @@ class TrainingScenarios internal constructor(
             }
         }
 
-    /** Script bean lookup — package / same-module tests only; not a public catalog API. */
-    internal fun implementation(kind: TrainingScenarioEnum): AbstractTrainingScenario = byKind.getValue(kind)
+    private fun script(kind: TrainingScenarioEnum): AbstractTrainingScenario = byKind.getValue(kind)
 
     /**
      * Expert-export seat filter: may this [team] open [scenario]?
      * Outside must not read [AbstractTrainingScenario.trainerTeamFilter] — this is the façade.
      */
-    fun acceptsTrainerTeam(scenario: TrainingScenarioEnum, team: TeamCard): Boolean =
-        implementation(scenario).trainerTeamFilter(team)
+    internal fun acceptsTrainerTeam(scenario: TrainingScenarioEnum, team: TeamCard): Boolean =
+        script(scenario).trainerTeamFilter(team)
 
     /** [MatchGame.createScenarioMatch] trainer seat pick — catalog id that [acceptsTrainerTeam]. */
-    fun pickTrainerTeamId(scenario: TrainingScenarioEnum): TeamCatalogId =
-        TrainingScenarioTeamPicker.pickTrainerTeamId(implementation(scenario).trainerTeamFilter)
-
-    /**
-     * Expert / LookaheadTest: require lesson PASS for [scenario]?
-     * Outside asks here — not [AbstractTrainingScenario.lookaheadSolveEval] on a script.
-     */
-    fun lookaheadSolveEval(scenario: TrainingScenarioEnum): Boolean =
-        implementation(scenario).lookaheadSolveEval
+    internal fun pickTrainerTeamId(scenario: TrainingScenarioEnum): TeamCatalogId =
+        TrainingScenarioTeamPicker.pickTrainerTeamId(script(scenario).trainerTeamFilter)
 
     /** Catalog for the Python harness — enum order, family, optional difficulty proxy. */
-    fun catalogEntries(): List<TrainingScenarioCatalogEntry> =
+    internal fun catalogEntries(): List<TrainingScenarioCatalogEntry> =
         TrainingScenarioEnum.entries.map { kind ->
-            val impl = byKind.getValue(kind)
+            val impl = script(kind)
             TrainingScenarioCatalogEntry(
                 name = kind,
                 family = impl.family,
@@ -103,16 +97,37 @@ class TrainingScenarios internal constructor(
         }
 
     /**
+     * Expert export / LookaheadTest: require lesson PASS for [scenario]?
+     * Not a catalog wire field — harness curriculum does not consume it.
+     */
+    internal fun lookaheadSolveEval(scenario: TrainingScenarioEnum): Boolean =
+        script(scenario).lookaheadSolveEval
+
+    // --- test-only script facts (same-module integration tests; not HTTP catalog) -------------
+
+    /** Test-only — [AbstractTrainingScenario.hasPassingLessonPath]. */
+    internal fun hasPassingLessonPath(scenario: TrainingScenarioEnum): Boolean =
+        script(scenario).hasPassingLessonPath
+
+    /** Test-only — [AbstractTrainingScenario.expectedBudgetedActions]. */
+    internal fun expectedBudgetedActions(scenario: TrainingScenarioEnum): Int =
+        script(scenario).expectedBudgetedActions
+
+    /** Test-only — [AbstractTrainingScenario.difficultyProxy]. */
+    internal fun difficultyProxy(scenario: TrainingScenarioEnum): TrainingScenarioEnum? =
+        script(scenario).difficultyProxy
+
+    /**
      * Wire ``softMaskLegal`` — lesson path ∪ [AbstractTrainingScenario.isAdditionalSoftMaskMove].
      * Non-scenario matches: false. Outside callers stamp the flag; they do not own the predicate.
      */
-    fun isSoftMaskLegal(action: LegalAction, state: MatchState): Boolean {
+    internal fun isSoftMaskLegal(action: LegalAction, state: MatchState): Boolean {
         if (isPassingLegal(action, state)) return true
         else {
             val episode = state.trainingEpisode ?: return false
             if (!state.isTrainingLessonInProgress()) return false
             else {
-                val script = implementation(episode.scenario)
+                val script = script(episode.scenario)
                 return script.isAdditionalSoftMaskMove(action, state, episode.trainerSide, isOpeningPlayerPick(state))
             }
         }
@@ -123,11 +138,11 @@ class TrainingScenarios internal constructor(
      * [AbstractTrainingScenario.isPassingScenarioMove]. Once `!isInProgress`, false
      * (grader already stuck a final — do not re-check budget doom here).
      */
-    fun isPassingLegal(action: LegalAction, state: MatchState): Boolean {
+    internal fun isPassingLegal(action: LegalAction, state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
         if (!state.isTrainingLessonInProgress()) return false
         else {
-            val script = implementation(episode.scenario)
+            val script = script(episode.scenario)
             val isOpeningMove = isOpeningPlayerPick(state)
             // TODO: undo frozen-id follow-up. Lying isOpeningMove=true + id membership is a smell;
             // prefer a real mid-turn path predicate (or drop freeze). Allowlist =
@@ -158,11 +173,11 @@ class TrainingScenarios internal constructor(
      * — mutates persisted episode on a read path. Prefer sticking terminates on play; this remains
      * the belt for observe-only.
      */
-    fun afterLegalMenu(state: MatchState, legals: List<LegalAction>): MatchState {
+    internal fun afterLegalMenu(state: MatchState, legals: List<LegalAction>): MatchState {
         if (state.trainingEpisode == null) return state
         var next = state
         val episode0 = next.trainingEpisode ?: return next
-        val script = implementation(episode0.scenario)
+        val script = script(episode0.scenario)
         // Writer-only seat check: freeze / path-empty probe the trainer menu. Opponent nests still
         // run grader.afterLegalMenu so opening-turn-over can stick a final (readers use the stamp).
         val trainerMenu = state.actingSeat() == episode0.trainerSide
@@ -181,11 +196,11 @@ class TrainingScenarios internal constructor(
      * After takeAction+advance on a training match — call from [MatchActionRunner.play] only.
      * Soft-mask head drop, then **one** [TrainingDrillGrader.afterSubmit]. No second grade path.
      */
-    fun afterPlay(session: MatchMutator, before: MatchState, action: LegalAction) {
+    internal fun afterPlay(session: MatchMutator, before: MatchState, action: LegalAction) {
         if (session.trainingEpisode == null) return
         val after = session.toMatchState()
         val episode = requireNotNull(after.trainingEpisode)
-        val script = implementation(episode.scenario)
+        val script = script(episode.scenario)
         val afterSoftMask = after.copy(trainingEpisode = dropSoftMaskHeadIfPlayed(episode, action))
         // Writer-only: sticky submit grades while in-progress on the trainer's submit. Seat is not
         // a MatchState clock — afterPlay decides whether this crank updates the lesson stamp.
@@ -218,7 +233,7 @@ class TrainingScenarios internal constructor(
         if (state.currentTurnState.currentPlayerAction != null) return state
         if (state.currentTurnState.pendingDecision is ReplaceChallenge) return state
         if (state.currentTurnState.actionsThisTurn.isNotEmpty()) return state
-        val script = implementation(episode.scenario)
+        val script = script(episode.scenario)
         val ids = legals
             .filter { script.isPassingScenarioMove(it, state, episode.trainerSide, isOpeningMove = true) }
             .map { it.id.value }
@@ -249,7 +264,7 @@ class TrainingScenarios internal constructor(
      * - Undo frozen-id follow-up ([FROZEN_OPENING_PASSING_ID_FOLLOW_UP]) once mid-turn path is honest.
      * - Optional: HeldCheckOpener so open-surface is not dice-aware on TrainingScenarios.
      */
-    fun openScenario(
+    internal fun openScenario(
         blank: MatchState,
         trainerSide: TeamSide,
         scenario: TrainingScenarioEnum,
@@ -260,7 +275,7 @@ class TrainingScenarios internal constructor(
         require(difficulty in 0..5) { "difficulty must be 0–5, was $difficulty" }
         require(maxPlacementAttempts in 1..MAX_PLACEMENT_ATTEMPTS) { "maxPlacementAttempts must be 1–$MAX_PLACEMENT_ATTEMPTS, was $maxPlacementAttempts" }
         require(blank.config.coachA == trainerSide) { "coachA must be $trainerSide before openScenario(pass coachA to createMatch), was ${blank.config.coachA}" }
-        val script = implementation(scenario)
+        val script = script(scenario)
         return withPlacementRetries(script, scenario, trainerSide, maxPlacementAttempts) {
             var state = placeBoardOrHydrateBlindSpot(blank, script, trainerSide, scenario, difficulty, episodeMode)
             state = configureEpisodeIfNeeded(state, script, trainerSide)
