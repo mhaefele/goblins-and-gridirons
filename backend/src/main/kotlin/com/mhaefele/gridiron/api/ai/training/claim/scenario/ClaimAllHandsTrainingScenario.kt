@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_ALL_HANDS
-    override val expectedBudgetedActions = 3
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     override val focusCondition = ALL_HANDS
 

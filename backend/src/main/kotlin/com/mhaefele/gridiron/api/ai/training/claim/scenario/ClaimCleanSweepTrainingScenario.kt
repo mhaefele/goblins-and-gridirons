@@ -34,9 +34,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_CLEAN_SWEEP
-    override val expectedBudgetedActions = 3
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     /** Satisfies the abstract; tableau + soft-mask use [TRIO] instead. */
     override val focusCondition = GRAB_IT

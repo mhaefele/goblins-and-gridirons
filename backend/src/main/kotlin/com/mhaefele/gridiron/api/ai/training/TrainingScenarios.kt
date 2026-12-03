@@ -38,11 +38,10 @@ import org.springframework.stereotype.Component
  *
  * Mutate: [afterPlay], [afterLegalMenu], [openScenario]. Wire stamps: [isPassingLegal] /
  * [isSoftMaskLegal] (menu packing). Catalog: [acceptsTrainerTeam], [pickTrainerTeamId],
- * [catalogEntries], [MAX_PLACEMENT_ATTEMPTS]. Expert: [lookaheadSolveEval].
+ * [catalogEntries], [MAX_PLACEMENT_ATTEMPTS].
  * Relative US/THEM wire labels are mapped in [com.mhaefele.gridiron.api.ai.mapping.AiStepMapper].
  * Scripts / grader / builders / bank are `internal`; script lookup is private.
- * Integration tests that need path/budget/proxy facts use the test-only helpers below —
- * do **not** widen the HTTP catalog for those.
+ * Static path/budget/proxy/LA-solve facts live on [TrainingScenarioEnum] — not here.
  *
  * [openScenario] builds a match ready for the trainer's first learner decision — entry body is
  * the place/hydrate → configure → open surface → clear → park claim → finish outline.
@@ -84,38 +83,16 @@ class TrainingScenarios internal constructor(
     internal fun pickTrainerTeamId(scenario: TrainingScenarioEnum): TeamCatalogId =
         TrainingScenarioTeamPicker.pickTrainerTeamId(script(scenario).trainerTeamFilter)
 
-    /** Catalog for the Python harness — enum order, family, optional difficulty proxy. */
+    /** Catalog for the Python harness — all fields from [TrainingScenarioEnum] static facts. */
     internal fun catalogEntries(): List<TrainingScenarioCatalogEntry> =
         TrainingScenarioEnum.entries.map { kind ->
-            val impl = script(kind)
             TrainingScenarioCatalogEntry(
                 name = kind,
-                family = impl.family,
-                difficultyProxy = impl.difficultyProxy,
-                gatesProgress = impl.gatesProgress,
+                family = kind.family(),
+                difficultyProxy = kind.difficultyProxy(),
+                gatesProgress = kind.gatesProgress(),
             )
         }
-
-    /**
-     * Expert export / LookaheadTest: require lesson PASS for [scenario]?
-     * Not a catalog wire field — harness curriculum does not consume it.
-     */
-    internal fun lookaheadSolveEval(scenario: TrainingScenarioEnum): Boolean =
-        script(scenario).lookaheadSolveEval
-
-    // --- test-only script facts (same-module integration tests; not HTTP catalog) -------------
-
-    /** Test-only — [AbstractTrainingScenario.hasPassingLessonPath]. */
-    internal fun hasPassingLessonPath(scenario: TrainingScenarioEnum): Boolean =
-        script(scenario).hasPassingLessonPath
-
-    /** Test-only — [AbstractTrainingScenario.expectedBudgetedActions]. */
-    internal fun expectedBudgetedActions(scenario: TrainingScenarioEnum): Int =
-        script(scenario).expectedBudgetedActions
-
-    /** Test-only — [AbstractTrainingScenario.difficultyProxy]. */
-    internal fun difficultyProxy(scenario: TrainingScenarioEnum): TrainingScenarioEnum? =
-        script(scenario).difficultyProxy
 
     /**
      * Wire ``softMaskLegal`` — lesson path ∪ [AbstractTrainingScenario.isAdditionalSoftMaskMove].

@@ -161,6 +161,77 @@ enum class TrainingScenarioEnum {
      * Lesson close → [TrainingDrillStatus.UNGRADED]. [gatesProgress] false.
      */
     BLINDSPOT_EXPOSURE,
+    ;
+
+    /** Catalog taxonomy for the Python harness (board vs claim unlock gates). */
+    fun family(): TrainingScenarioFamily =
+        when (this) {
+            CLAIM_GRAB_IT, CLAIM_HUDDLE_UP, CLAIM_PUSH_FORWARD, CLAIM_FAN_OUT,
+            CLAIM_PLAY_TO_THE_STANDS, CLAIM_CONNECT, CLAIM_STRIP_IT, CLAIM_KEEP_RUNNING,
+            CLAIM_HOLD_THE_PIT, CLAIM_THREAD_THE_NEEDLE, CLAIM_ALL_HANDS, CLAIM_STAR_TURN,
+            CLAIM_DROP_THEM, CLAIM_LOCK_THEM_DOWN, CLAIM_SEND_THEM_OFF, CLAIM_SEND_THEM_OFF_FOUL,
+            CLAIM_CLEAN_SWEEP,
+                 -> TrainingScenarioFamily.CLAIM
+            else -> TrainingScenarioFamily.BOARD
+        }
+
+    /**
+     * When non-null, harness stores/reads difficulty under that scenario's name and skips
+     * scenario-specific after-eval. Proxy drills are never curriculum gates.
+     */
+    fun difficultyProxy(): TrainingScenarioEnum? =
+        when (this) {
+            LOOSE_BALL_BOUNCE -> LOOSE_BALL_RUN
+            else              -> null
+        }
+
+    /**
+     * When false, drill still trains/evals/climbs but does not block curriculum unlock gates.
+     * HTTP catalog field — must stay in sync with Python harness.
+     */
+    fun gatesProgress(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, CLAIM_STAR_TURN, CLAIM_CLEAN_SWEEP, CHALLENGE_REPLACE,
+            DENY_LOCK_THEM_DOWN, DENY_PICKUP, BLINDSPOT_EXPOSURE,
+                 -> false
+            else -> true
+        }
+
+    /**
+     * When false, exposure-only: no lesson path (`passingLegal` stays empty). Soft-mask may
+     * still flag rows for sampling.
+     */
+    fun hasPassingLessonPath(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, BLINDSPOT_SCORE, BLINDSPOT_EXPOSURE -> false
+            else                                                   -> true
+        }
+
+    /**
+     * Lesson-path length / lookahead solve budget before PASS (one-shots = 1).
+     * Not the coach-turn episode window — see [TrainingEpisodeConfig.coachTurnWindow].
+     */
+    fun expectedBudgetedActions(): Int =
+        when (this) {
+            MARKED_RUN                                                          -> 2
+            CLAIM_CLEAN_SWEEP, CLAIM_STAR_TURN, CLAIM_KEEP_RUNNING, CLAIM_ALL_HANDS,
+            LOOSE_BALL_BOUNCE,
+                                                                                    -> 3
+            else                                                                -> 1
+        }
+
+    /**
+     * When true, LookaheadTest / expert export require lesson PASS from real lookahead.
+     * Opt out for exposure / untrusted-oracle / proxy drills.
+     */
+    fun lookaheadSolveEval(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, BLINDSPOT_EXPOSURE, CHALLENGE_REPLACE,
+            DENY_LOCK_THEM_DOWN, DENY_PICKUP,
+            CLAIM_CLEAN_SWEEP, CLAIM_STAR_TURN, CLAIM_KEEP_RUNNING, CLAIM_ALL_HANDS,
+                                                                                    -> false
+            else                                                                    -> true
+        }
 }
 
 /** Frozen curriculum metadata for a training scenario episode — null on regular matches. */

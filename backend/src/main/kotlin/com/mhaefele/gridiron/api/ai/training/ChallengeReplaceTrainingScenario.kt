@@ -22,8 +22,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.CHALLENGE_REPLACE
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         setup.placeRandomReserve(trainerSide, setup::emptyPlayable)

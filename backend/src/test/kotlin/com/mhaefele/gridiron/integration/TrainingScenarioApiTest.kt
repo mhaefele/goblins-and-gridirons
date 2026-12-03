@@ -1,12 +1,12 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
+import com.mhaefele.gridiron.model.TrainingScenarioFamily
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.shared.TeamSide
 import org.assertj.core.api.Assertions.assertThat

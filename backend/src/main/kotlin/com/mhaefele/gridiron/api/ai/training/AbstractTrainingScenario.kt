@@ -5,6 +5,7 @@ import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
+import com.mhaefele.gridiron.model.TrainingScenarioFamily
 import com.mhaefele.gridiron.model.catalog.TeamCard
 import com.mhaefele.gridiron.shared.TeamSide
 
@@ -35,8 +36,8 @@ import com.mhaefele.gridiron.shared.TeamSide
 internal abstract class AbstractTrainingScenario {
     abstract val scenario: TrainingScenarioEnum
 
-    /** Catalog taxonomy for the Python harness (board vs claim unlock gates). */
-    open val family: TrainingScenarioFamily = TrainingScenarioFamily.BOARD
+    /** [TrainingScenarioEnum.family] — static per scenario (HTTP catalog). */
+    val family: TrainingScenarioFamily get() = scenario.family()
 
     /**
      * How [TrainingScenarios.openScenario] builds this drill's opening board.
@@ -44,32 +45,14 @@ internal abstract class AbstractTrainingScenario {
      */
     open val setupKind: TrainingSetupKind = TrainingSetupKind.BOARD_PLACE
 
-    /**
-     * When non-null, curriculum difficulty is stored/read under this scenario's name
-     * (e.g. bounce tracks loose-ball run). The harness skips scenario-specific after-eval on
-     * this drill; difficulty follows the proxy target instead.
-     *
-     * Must pair with [gatesProgress] = false — proxy drills are never curriculum gates.
-     */
-    open val difficultyProxy: TrainingScenarioEnum? = null
+    /** [TrainingScenarioEnum.difficultyProxy] — static per scenario (HTTP catalog). */
+    val difficultyProxy: TrainingScenarioEnum? get() = scenario.difficultyProxy()
 
-    /**
-     * When false, the harness still trains, evals, and bumps difficulty on this drill but
-     * excludes it from curriculum unlock gates (lead pack, claim unlock, scenario_a/b, full-game).
-     *
-     * Use when we want exposure in the training mix but do not yet trust the drill for gating.
-     * Required false when [difficultyProxy] is set. Gated drills must be LA-solvable — see class
-     * invariants ([lookaheadSolveEval]).
-     */
-    open val gatesProgress: Boolean = true
+    /** [TrainingScenarioEnum.gatesProgress] — static per scenario (HTTP catalog). */
+    val gatesProgress: Boolean get() = scenario.gatesProgress()
 
-    /**
-     * When true, [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest] and expert
-     * export require [TrainingDrillStatus.PASS] from real lookahead. Default on unless
-     * [difficultyProxy] is set (proxies omitted from the solve test). Opt out only for clear
-     * exposure / untrusted-oracle exceptions (class invariants).
-     */
-    open val lookaheadSolveEval: Boolean get() = difficultyProxy == null
+    /** [TrainingScenarioEnum.lookaheadSolveEval] — static per scenario. */
+    val lookaheadSolveEval: Boolean get() = scenario.lookaheadSolveEval()
 
     /**
      * Trainer-roster gate for scenario match creation. Default accepts every team; ability drills
@@ -95,12 +78,8 @@ internal abstract class AbstractTrainingScenario {
 
     abstract fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int)
 
-    /**
-     * Lesson-path length / lookahead solve budget before [TrainingDrillStatus.PASS]
-     * (Keep Running = 3, Marked Run = 2, one-shots = 1). Not the coach-turn episode window —
-     * that is [com.mhaefele.gridiron.model.TrainingEpisodeConfig.coachTurnWindow].
-     */
-    open val expectedBudgetedActions: Int = 1
+    /** [TrainingScenarioEnum.expectedBudgetedActions] — static per scenario. */
+    val expectedBudgetedActions: Int get() = scenario.expectedBudgetedActions()
 
     /**
      * Coach-budgeted actions still required before PASS is reachable this turn.
@@ -121,13 +100,8 @@ internal abstract class AbstractTrainingScenario {
     protected open fun lessonBudgetedActionsCompleted(state: MatchState): Int =
         state.currentTurnState.actionsThisTurn.count { !it.isFree }
 
-    /**
-     * When false, exposure-only board: no lesson path (`passingLegal` stays empty). Soft-mask may
-     * still flag rows for sampling; empty path does **not** grade [TrainingDrillStatus.PATH_EMPTY].
-     * [com.mhaefele.gridiron.integration.TrainingScenarioPassingPathTest] skips these;
-     * [com.mhaefele.gridiron.integration.TrainingScenarioSoftMaskWalkTest] covers them.
-     */
-    open val hasPassingLessonPath: Boolean = true
+    /** [TrainingScenarioEnum.hasPassingLessonPath] — static per scenario. */
+    val hasPassingLessonPath: Boolean get() = scenario.hasPassingLessonPath()
 
     /**
      * How many lesson steps to play out before handing the seat to the learner (suffix curriculum).

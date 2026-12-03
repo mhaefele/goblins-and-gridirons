@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.CoachControl
@@ -11,11 +10,10 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.springframework.beans.factory.annotation.Autowired
 import java.util.stream.Stream
 
 /**
- * Exposure-only drills ([TrainingScenarios.hasPassingLessonPath] false): walk
+ * Exposure-only drills ([TrainingScenarioEnum.hasPassingLessonPath] false): walk
  * ``softMaskLegal`` rows while any exist. No PASS / draw-final assertions yet — smoke that the
  * episode opens and soft-mask sampling does not crash. Strengthen as exposure contracts firm up.
  *
@@ -23,9 +21,6 @@ import java.util.stream.Stream
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TrainingScenarioSoftMaskWalkTest : BaseApiTest() {
-
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
 
     @BeforeEach
     fun randomDice() {
@@ -61,7 +56,7 @@ class TrainingScenarioSoftMaskWalkTest : BaseApiTest() {
 
     fun exposureDifficulties(): Stream<Arguments> =
         TrainingScenarioEnum.entries
-            .filter { !trainingScenarios.hasPassingLessonPath(it) }
+            .filter { !it.hasPassingLessonPath() }
             .flatMap { scenario -> (0..5).map { difficulty -> Arguments.of(scenario, difficulty) } }
             .stream()
 }

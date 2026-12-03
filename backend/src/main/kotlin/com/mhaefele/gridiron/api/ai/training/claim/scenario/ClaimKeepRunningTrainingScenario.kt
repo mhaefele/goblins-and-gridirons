@@ -20,8 +20,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class ClaimKeepRunningTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_KEEP_RUNNING
-    override val expectedBudgetedActions = 3
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     override val focusCondition = KEEP_RUNNING
 

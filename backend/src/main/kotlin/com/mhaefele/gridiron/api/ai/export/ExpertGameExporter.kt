@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Scenario games stop when [MatchState.isTrainingEpisodeEnded] (sticky drill final);
  * match may still have live legals — HTTP empties them. [TrainingEpisodeConfig.coachTurnWindow]
  * is only a defensive truncate ceiling for long soft-mask / experience loops.
- * Slots with [TrainingScenarios.lookaheadSolveEval] true retry until Lookahead grades
+ * Slots with [TrainingScenarioEnum.lookaheadSolveEval] true retry until Lookahead grades
  * [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS] attempts); exhausting retries fails the export.
  * Exposure-only slots (`lookaheadSolveEval=false`) write one Lookahead play regardless of drill grade
  * — same contract as [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest].
@@ -239,7 +239,7 @@ class ExpertGameExporter(
         recorder: ExportStepRecorder<T>,
     ): PlayGameOutcome<T> {
         if (!trainingScenarios.acceptsTrainerTeam(slot.scenario, homeTeam)) return PlayGameOutcome.Skipped
-        val requirePass = trainingScenarios.lookaheadSolveEval(slot.scenario)
+        val requirePass = slot.scenario.lookaheadSolveEval()
         val maxAttempts = if (requirePass) MAX_SCENARIO_PLAY_ATTEMPTS else 1
         var lastDrillStatus = TrainingDrillStatus.ON_PATH
         repeat(maxAttempts) { attempt ->

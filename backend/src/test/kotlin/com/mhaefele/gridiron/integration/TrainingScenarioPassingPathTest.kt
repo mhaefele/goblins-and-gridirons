@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.integration.support.MatchTestDice
 import com.mhaefele.gridiron.model.TrainingDrillResult
@@ -17,12 +16,11 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.springframework.beans.factory.annotation.Autowired
 import java.util.UUID
 import java.util.stream.Stream
 
 /**
- * Lesson-path invariants for every drill with [TrainingScenarios.hasPassingLessonPath]:
+ * Lesson-path invariants for every drill with [TrainingScenarioEnum.hasPassingLessonPath]:
  *
  * 1. While [TrainingDrillStatus.ON_PATH], the harness menu always offers ≥1 ``passingLegal``.
  * 2. Every **opening** ``passingLegal`` can start a walk that reaches [TrainingDrillStatus.PASS].
@@ -36,9 +34,6 @@ import java.util.stream.Stream
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TrainingScenarioPassingPathTest : BaseApiTest() {
-
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
 
     @ParameterizedTest(name = "{0} d{1} {2}")
     @MethodSource("scenarioDifficulties")
@@ -72,7 +67,7 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
                 scenario = scenario,
                 difficulty = difficulty,
                 walkDice = walkDice,
-                scriptExpectedBudget = trainingScenarios.expectedBudgetedActions(scenario),
+                scriptExpectedBudget = scenario.expectedBudgetedActions(),
                 firstActionId = first.action.id,
             )
         }
@@ -146,7 +141,7 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
 
     fun scenarioDifficulties(): Stream<Arguments> =
         TrainingScenarioEnum.entries
-            .filter { trainingScenarios.hasPassingLessonPath(it) }
+            .filter { it.hasPassingLessonPath() }
             .flatMap { scenario ->
                 (0..5).flatMap { difficulty ->
                     WalkDice.entries.map { walkDice -> Arguments.of(scenario, difficulty, walkDice) }

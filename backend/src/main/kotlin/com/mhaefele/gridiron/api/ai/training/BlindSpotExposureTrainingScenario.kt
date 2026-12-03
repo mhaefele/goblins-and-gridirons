@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class BlindSpotExposureTrainingScenario : AbstractBlindSpotTrainingScenario() {
     override val scenario = TrainingScenarioEnum.BLINDSPOT_EXPOSURE
-    override val gatesProgress = false
     override val requiresOpeningTurnScoreTarget = false
     override val openingTurnScoreGainGradesPass = false
 }

@@ -16,8 +16,6 @@ import com.mhaefele.gridiron.shared.TeamSide
  */
 internal abstract class AbstractBlindSpotTrainingScenario : AbstractTrainingScenario() {
     override val setupKind = TrainingSetupKind.BLINDSPOT_HYDRATE
-    override val lookaheadSolveEval = false
-    override val hasPassingLessonPath = false
     /**
      * Points oracle only — a TD is not a BlindSpot PASS. SCORE grades when opening-turn score
      * gain meets the target; EXPOSURE stays ungraded on close. Default ANY would stamp

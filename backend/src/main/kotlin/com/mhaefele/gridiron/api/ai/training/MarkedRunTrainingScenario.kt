@@ -16,7 +16,6 @@ import kotlin.math.abs
 @Component
 internal class MarkedRunTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.MARKED_RUN
-    override val expectedBudgetedActions = 2
     override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

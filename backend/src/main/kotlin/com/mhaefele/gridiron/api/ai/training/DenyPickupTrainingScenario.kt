@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class DenyPickupTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_PICKUP
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyPickupThreat(setup, trainerSide)

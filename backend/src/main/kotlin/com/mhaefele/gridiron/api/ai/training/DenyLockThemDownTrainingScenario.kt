@@ -28,8 +28,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_LOCK_THEM_DOWN
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyLockThemDownThreat(setup, trainerSide)

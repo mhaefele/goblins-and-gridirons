@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadOpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadScorer
@@ -21,21 +20,18 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.util.stream.Stream
 
 /**
- * Invariant: non-proxy drills with [TrainingScenarios.lookaheadSolveEval] true — real
+ * Invariant: non-proxy drills with [TrainingScenarioEnum.lookaheadSolveEval] true — real
  * [LookaheadOpponentStrategy] must [MatchState.isTrainingLessonPass] within
- * [TrainingScenarios.expectedBudgetedActions] (same oracle as expert export).
+ * [TrainingScenarioEnum.expectedBudgetedActions] (same oracle as expert export).
  *
  * Done / PASS come from [MatchState] stamps — do not poke `drillStatus` here.
- * [TrainingScenarios.lookaheadSolveEval] false → still choose→submit; do **not** require PASS.
+ * [TrainingScenarioEnum.lookaheadSolveEval] false → still choose→submit; do **not** require PASS.
  *
  * Placement + playthrough RNG is live ([BaseApiTest.withRandomDiceRetries]).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TrainingScenarioLookaheadTest : BaseApiTest() {
     private val log = LoggerFactory.getLogger(javaClass)
-
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
 
     @Autowired
     private lateinit var lookahead: LookaheadOpponentStrategy
@@ -49,7 +45,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
     @MethodSource("scenarioDifficulties")
     fun `lookahead plays every non-proxy scenario`(scenario: TrainingScenarioEnum, difficulty: Int) {
         withRandomDiceRetries {
-            val requirePass = trainingScenarios.lookaheadSolveEval(scenario)
+            val requirePass = scenario.lookaheadSolveEval()
             val created = api.createScenarioMatch(
                 scenarioMatchRequest(
                     scenario = scenario,
@@ -64,7 +60,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
                 created.snapshot.gameState.challenges.activeSlots.joinToString { it?.challengeCondition?.toString() ?: "empty" },
             )
             var current = loadMatch(created.matchId)
-            val maxBudgeted = trainingScenarios.expectedBudgetedActions(scenario)
+            val maxBudgeted = scenario.expectedBudgetedActions()
             var budgeted = 0
             var steps = 0
             var submits = 0
@@ -96,7 +92,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
                 if (current.currentTurnState.actionsRemaining < beforeActions || current.progress.homeChallengeCards > beforeCards) {
                     budgeted++
                     // Path-length budget only — score-oracle BlindSpot has no passing path.
-                    if (requirePass && trainingScenarios.hasPassingLessonPath(scenario) && budgeted > maxBudgeted && deferredFailure == null) {
+                    if (requirePass && scenario.hasPassingLessonPath() && budgeted > maxBudgeted && deferredFailure == null) {
                         deferredFailure =
                             "$scenario d$difficulty: used $budgeted/$maxBudgeted budgeted actions\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
                     }
@@ -138,7 +134,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
 
     fun scenarioDifficulties(): Stream<Arguments> =
         TrainingScenarioEnum.entries
-            .filter { trainingScenarios.difficultyProxy(it) == null }
+            .filter { it.difficultyProxy() == null }
             .flatMap { scenario -> (0..5).map { difficulty -> Arguments.of(scenario, difficulty) } }
             .stream()
 }

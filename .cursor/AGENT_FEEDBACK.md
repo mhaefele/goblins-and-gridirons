@@ -115,9 +115,11 @@ types `internal`. Before marking something `public`, name the **outside** consum
 and why that consumer cannot live behind the façade. “Used outside the class” is
 not enough — ask whether that call site should be calling it. Example: script
 filters stay behind `TrainingScenarios`; `TrainingDrillGrader` is internal;
-script lookup is **private**. Do **not** widen the HTTP catalog for test-only script
-facts (`hasPassingLessonPath`, budget, …) — use narrow test-only helpers on the façade
-instead. Prefer AI step wire flags when the assert is about packed menus. (2026-12-03.)
+script lookup is **private**. Do **not** widen the HTTP catalog for script facts.
+Static per-scenario facts (`hasPassingLessonPath`, budget, proxy, LA-solve) belong on
+`TrainingScenarioEnum` as `when (this)` — only when the answer is always true from the
+enum alone (no hacks). Prefer AI step wire flags when the assert is about packed menus.
+(2026-12-03.)
 
 ### C2c — Consolidate on the clean pattern (no parallel clocks / split doers)
 Project-level (2026-12-03): do **not** invent parallel clocks, second doers, or

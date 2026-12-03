@@ -30,9 +30,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_STAR_TURN
-    override val expectedBudgetedActions = 3
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     override val focusCondition = STAR_TURN
     override val requireFocusClaimOnOpening = false

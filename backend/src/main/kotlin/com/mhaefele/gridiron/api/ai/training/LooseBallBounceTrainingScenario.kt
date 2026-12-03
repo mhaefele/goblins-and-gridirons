@@ -18,10 +18,6 @@ import org.springframework.stereotype.Component
 @Component
 internal class LooseBallBounceTrainingScenario : AbstractLooseBallTrainingScenario(contested = true) {
     override val scenario = TrainingScenarioEnum.LOOSE_BALL_BOUNCE
-    override val difficultyProxy = TrainingScenarioEnum.LOOSE_BALL_RUN
-    override val gatesProgress = false
-    override val hasPassingLessonPath = false
-    override val expectedBudgetedActions = 3
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         val board = state.board
