@@ -2,9 +2,9 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.ai.training.blindspot.BlindSpotEpisodeBank
 import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario
+import com.mhaefele.gridiron.api.ai.training.claim.ClaimEpisodeOpener
 import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.model.MatchDiceScript
@@ -13,35 +13,32 @@ import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.TurnState
-import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.model.persistence.PersistentMatchStates
-import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.PlayerActionStep
-import com.mhaefele.gridiron.shared.PreTurnStep
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TrainingEpisodeMode
 import com.mhaefele.gridiron.shared.TurnPhase
 import org.springframework.stereotype.Component
-import kotlin.math.abs
 
 /**
  * Curriculum scenario scripts + placement. Injects every [AbstractTrainingScenario] bean and
  * looks them up by [TrainingScenarioEnum].
  *
- * [openScenario] builds a match ready for the trainer's first decision (see steps in [tryPlacement]).
- * Callers persist via [com.mhaefele.gridiron.api.MatchGame.createScenarioMatch] — scenarios
- * never go through [com.mhaefele.gridiron.api.MatchGame.startMatch].
+ * [openScenario] builds a match ready for the trainer's first learner decision — entry body is
+ * the place/hydrate → configure → open surface → clear → park claim → finish outline.
+ * Callers persist via [com.mhaefele.gridiron.api.MatchGame.createScenarioMatch]
+ * — scenarios never go through [com.mhaefele.gridiron.api.MatchGame.startMatch].
  */
 @Component
 class TrainingScenarios(
     implementations: List<AbstractTrainingScenario>,
     private val matchActionRunner: MatchActionRunner,
-    private val dice: DiceRoller,
     private val legalMovesGenerator: LegalMovesGenerator,
     private val blindSpotEpisodeBank: BlindSpotEpisodeBank,
+    private val claimEpisodeOpener: ClaimEpisodeOpener,
 ) {
     private val byKind: Map<TrainingScenarioEnum, AbstractTrainingScenario> =
         implementations.associateBy { it.scenario }.also { map ->
@@ -152,15 +149,19 @@ class TrainingScenarios(
     /**
      * Path-track refresh on a live menu: [ON_PATH] → sticky [DISTRACTED] (draw) when
      * ``passingLegal`` hits 0 after only path clicks. Exposure boards unchanged.
+     * Status write lives in [TrainingScenarioGrading.pathDriedDistractedIfNeeded].
      */
     fun refreshPathTrackForMenu(state: MatchState, legals: List<LegalAction>): MatchState {
         val episode = state.trainingEpisode ?: return state
-        if (episode.drillStatus != TrainingDrillStatus.ON_PATH) return state
         if (!isTrainerOpeningTurn(state)) return state
-        if (!implementation(episode.scenario).hasPassingLessonPath) return state
         if (legals.isEmpty()) return state
-        if (legals.any { isPassingScenarioMove(it, state) }) return state
-        return state.copy(trainingEpisode = episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED))
+        val script = implementation(episode.scenario)
+        val updated = TrainingScenarioGrading.pathDriedDistractedIfNeeded(
+            episode = episode,
+            hasPassingLessonPath = script.hasPassingLessonPath,
+            hasPassingLegalOnMenu = legals.any { isPassingScenarioMove(it, state) },
+        ) ?: return state
+        return state.copy(trainingEpisode = updated)
     }
 
     /**
@@ -182,39 +183,24 @@ class TrainingScenarios(
     }
 
     /**
-     * Apply path-track + scenario final grade after one submit, then budget-doom DISTRACTED.
+     * Soft-mask head drop + [TrainingScenarioGrading.applyAfterOpeningSubmit] after one submit.
      * Caller must only invoke when [MatchState.trainingEpisode] is set.
      * [TrainingDrillGrader] then runs [TrainingEpisodeEnd.finalizeIfLessonClosed] on the after state.
+     *
+     * Grade sticky outcomes only on opening-turn submits; experience turns should already be
+     * `isFinal` (CLOSED / …) — [TrainingScenarioGrading.applyAfterOpeningSubmit] early-returns then.
      */
     fun updatedTrainingEpisode(before: MatchState, after: MatchState, action: LegalAction): TrainingEpisodeConfig {
         val episode = requireNotNull(after.trainingEpisode) { "updatedTrainingEpisode requires trainingEpisode" }
         val script = implementation(episode.scenario)
-        // Grade only on opening-turn submits; experience turns should already be isFinal (CLOSED/…).
-        if (!episode.drillStatus.isInProgress || !isTrainerOpeningTurn(before)) {
-            return TrainingScenarioGrading.afterDrillStatusUpdate(script, after, episode)
-        }
-        val wasPassing = isPassingScenarioMove(action, before)
-        val afterTrack = episode.copy(
-            drillStatus = trackAfterSubmit(episode.drillStatus, wasPassing, script.hasPassingLessonPath),
+        return TrainingScenarioGrading.applyAfterOpeningSubmit(
+            script = script,
+            before = before,
+            after = after,
+            action = action,
+            wasPassing = isPassingScenarioMove(action, before),
             softMaskActionIds = dropSoftMaskHeadIfPlayed(episode, action),
         )
-        val afterForGrade = after.copy(trainingEpisode = afterTrack)
-        val finalGrade = TrainingScenarioGrading.finalDrillStatus(script, before, afterForGrade, action, pathPassing = wasPassing)
-        val graded = when (finalGrade) {
-            TrainingDrillStatus.PASS,
-            TrainingDrillStatus.DISTRACTED,
-            TrainingDrillStatus.UNGRADED,
-                 -> afterTrack.copy(drillStatus = finalGrade)
-            else -> afterTrack
-        }
-        val withScore = TrainingScenarioGrading.afterDrillStatusUpdate(script, after, graded)
-        return distractIfLessonBudgetDoomed(after.copy(trainingEpisode = withScore), withScore)
-    }
-
-    private fun distractIfLessonBudgetDoomed(after: MatchState, episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
-        if (episode.drillStatus != TrainingDrillStatus.ON_PATH) return episode
-        if (!implementation(episode.scenario).isLessonBudgetDoomed(after)) return episode
-        return episode.copy(drillStatus = TrainingDrillStatus.DISTRACTED)
     }
 
     /** Drop BlindSpot soft-mask head when that id was played; otherwise leave the chain alone. */
@@ -224,30 +210,20 @@ class TrainingScenarios(
     }
 
     /**
-     * Submit transition for path drills: non-`passingLegal` → [OFF_PATH]; otherwise keep
-     * [ON_PATH] / [PATH_DRIED] / [OFF_PATH]. Exposure stays [EXPOSURE].
-     */
-    internal fun trackAfterSubmit(
-        current: TrainingDrillStatus,
-        wasPassing: Boolean,
-        hasPassingLessonPath: Boolean,
-    ): TrainingDrillStatus {
-        if (!hasPassingLessonPath) return TrainingDrillStatus.EXPOSURE
-        else if (!current.isInProgress) return current
-        else if (current == TrainingDrillStatus.OFF_PATH) return TrainingDrillStatus.OFF_PATH
-        else return if (wasPassing) {
-            when (current) {
-                TrainingDrillStatus.PATH_DRIED -> TrainingDrillStatus.PATH_DRIED
-                else                           -> TrainingDrillStatus.ON_PATH
-            }
-        } else {
-            TrainingDrillStatus.OFF_PATH
-        }
-    }
-
-    /**
-     * Build a scenario match and retry until [validateOpeningMenu] passes.
-     * [difficulty] (0–5) caps extra scattered reserves after scripted pieces.
+     * Build a scenario match ready for the trainer's first learner decision.
+     *
+     * [difficulty] (0–5) caps extra scattered reserves after scripted pieces (BlindSpot stamps
+     * it for catalog shape only).
+     *
+     * TODO(placement-pipeline) still open after ClaimEpisodeOpener + English outline extract:
+     * - One SetupAdvance / shared pick for held-prime vs suffix ([openTrainerDecisionSurfaceIfNeeded]
+     *   and [advancePassingPrefixIfNeeded] both [advanceByPicking] with different pickers).
+     * - Or: suffix shortens the *board* / scripted log instead of live path play-out at create.
+     * - Or: drop forced-replace-as-first-click; teach replace in its own drill ([ClaimEpisodeOpener]).
+     * - [validateOpeningMenu] should describe the *learner* seat only; probe checks stay on the
+     *   claim opener (today validate runs pre-suffix; learner seat after suffix is not re-validated).
+     * - Undo frozen-id follow-up ([FROZEN_OPENING_PASSING_ID_FOLLOW_UP]) once mid-turn path is honest.
+     * - Optional: HeldCheckOpener so open-surface is not dice-aware on TrainingScenarios.
      */
     fun openScenario(
         blank: MatchState,
@@ -261,36 +237,75 @@ class TrainingScenarios(
         require(maxPlacementAttempts in 1..MAX_PLACEMENT_ATTEMPTS) { "maxPlacementAttempts must be 1–$MAX_PLACEMENT_ATTEMPTS, was $maxPlacementAttempts" }
         require(blank.config.coachA == trainerSide) { "coachA must be $trainerSide before openScenario(pass coachA to createMatch), was ${blank.config.coachA}" }
         val script = implementation(scenario)
-        if (script is BlindSpotExposureTrainingScenario) {
-            return openBlindSpotExposure(blank, script, trainerSide, difficulty, episodeMode)
-        } else {
-            var lastFailure: Exception? = null
-            repeat(maxPlacementAttempts) {
-                try {
-                    return tryPlacement(blank, script, trainerSide, scenario, difficulty, episodeMode)
-                } catch (e: Exception) {
-                    lastFailure = e
-                }
-            }
-            throw IllegalStateException("Failed to build valid ${scenario.name} for $trainerSide after $maxPlacementAttempts placement attempts${lastFailure?.let { " (${it.message})" } ?: ""}", lastFailure)
+        return withPlacementRetries(script, scenario, trainerSide, maxPlacementAttempts) {
+            var state = placeBoardOrHydrateBlindSpot(blank, script, trainerSide, scenario, difficulty, episodeMode)
+            state = configureEpisodeIfNeeded(state, script, trainerSide)
+            state = openTrainerDecisionSurfaceIfNeeded(state, script, trainerSide)
+            state = clearPlacementScaffoldingIfNeeded(state, script, trainerSide)
+            state = parkClaimReplaceIfNeeded(state, script, trainerSide)
+            finishLearnerOpening(
+                state,
+                script,
+                trainerSide,
+                difficulty,
+                requireSoftMaskHead = blindSpotSoftMaskHeadOrNull(state, script),
+            )
         }
     }
 
+    /** Placement scatter can fail later validates — retry the whole outline for board/claim opens. */
+    private inline fun withPlacementRetries(
+        script: AbstractTrainingScenario,
+        scenario: TrainingScenarioEnum,
+        trainerSide: TeamSide,
+        maxPlacementAttempts: Int,
+        openOnce: () -> MatchState,
+    ): MatchState {
+        if (script.setupKind == TrainingSetupKind.BLINDSPOT_HYDRATE) return openOnce()
+        var lastFailure: Exception? = null
+        repeat(maxPlacementAttempts) {
+            try {
+                return openOnce()
+            } catch (e: Exception) {
+                lastFailure = e
+            }
+        }
+        throw IllegalStateException(
+            "Failed to build valid ${scenario.name} for $trainerSide after $maxPlacementAttempts placement attempts" +
+                (lastFailure?.let { " (${it.message})" } ?: ""),
+            lastFailure,
+        )
+    }
+
+    private fun placeBoardOrHydrateBlindSpot(
+        blank: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+        scenario: TrainingScenarioEnum,
+        difficulty: Int,
+        episodeMode: TrainingEpisodeMode,
+    ): MatchState = when (script.setupKind) {
+        TrainingSetupKind.BLINDSPOT_HYDRATE -> hydrateBlindSpotBoard(blank, script as AbstractBlindSpotTrainingScenario, trainerSide, difficulty, episodeMode)
+        TrainingSetupKind.BOARD_PLACE,
+        TrainingSetupKind.CLAIM_REPLACE_PARK,
+        -> placeBoardAndStampEpisode(blank, script, trainerSide, scenario, difficulty, episodeMode)
+    }
+
     /**
-     * BlindSpot exposures skip [tryPlacement]: hydrate [PersistentMatchState] from the bank,
-     * reseed dice, stamp soft-mask ids. Difficulty is kept for API/catalog shape only.
+     * BlindSpot hydrate: pull bank partition (score vs exposure × seat), hydrate
+     * [PersistentMatchState], reseed dice, stamp soft-mask + optional score target.
      *
      * Why not buildBoard: the honest board is the arena dump at the model≠advisor split —
      * placement scatter cannot recreate that fork.
      */
-    private fun openBlindSpotExposure(
+    private fun hydrateBlindSpotBoard(
         blank: MatchState,
-        script: BlindSpotExposureTrainingScenario,
+        script: AbstractBlindSpotTrainingScenario,
         trainerSide: TeamSide,
         difficulty: Int,
         episodeMode: TrainingEpisodeMode,
     ): MatchState {
-        val record = blindSpotEpisodeBank.next(trainerSide)
+        val record = blindSpotEpisodeBank.next(trainerSide, script.requiresOpeningTurnScoreTarget)
         val hydrated = PersistentMatchStates.toDomain(record.state)
         // Dump owns teams / coachA / pitch; blank is only match id + create-time controlledBy.
         // Seat queues already keep coachA == acting == trainerSide — no discard loop.
@@ -302,12 +317,16 @@ class TrainingScenarios(
             TeamSide.HOME -> hydrated.progress.homeScore.points
             TeamSide.AWAY -> hydrated.progress.awayScore.points
         }
-        val scoreGainTarget = record.meta.advisorPointsOwnTurn?.let { advisorPts ->
+        val scoreGainTarget = if (script.requiresOpeningTurnScoreTarget) {
+            val advisorPts = requireNotNull(record.meta.advisorPointsOwnTurn) { "${script.scenario.name}: score partition line missing advisorPointsOwnTurn" }
             val gain = advisorPts - startScore
             require(gain > 0) { "${script.scenario.name}: advisorPointsOwnTurn $advisorPts must exceed start score $startScore" }
             gain
+        } else {
+            require(record.meta.advisorPointsOwnTurn == null) { "${script.scenario.name}: exposure partition line has advisorPointsOwnTurn=${record.meta.advisorPointsOwnTurn}" }
+            null
         }
-        val opened = hydrated.copy(
+        return hydrated.copy(
             id = blank.id,
             config = hydrated.config.copy(
                 homeControlledBy = blank.config.homeControlledBy,
@@ -326,35 +345,9 @@ class TrainingScenarios(
                 openingTurnScoreGainTarget = scoreGainTarget,
             ),
         )
-        val legals = annotatedLegals(opened)
-        validateOpeningMenu(opened, script, trainerSide, legals)
-        val openingSoft = softMaskIds.first()
-        require(legals.any { it.id == openingSoft }) { "${script.scenario.name}: softMaskActionIds[0]=${openingSoft.value} not legal on the opening menu " + "(kinds=${legals.map { it::class.simpleName }})" }
-        return opened
     }
 
-    /**
-     * TODO(placement-pipeline): [tryPlacement] is still a multi-phase frankenstein. Today it:
-     *   (1) builds board + episode on SEED,
-     *   (2) cranks + held-check primes under placement dice,
-     *   (3) claim-only: ball → RPA probe → assemble keep-set → validateClaimGeometry → rewind to replace,
-     *   (4) validateOpeningMenu on that surface,
-     *   (5) second advanceByPicking along ``passingLegal`` (suffix curriculum),
-     *   (6) freeze opening PASS ids for the learner menu.
-     * Why it hurts: two advance loops with different pickers; claim rewind between them; validateBoard
-     * is only honest *before* suffix (mid-lesson menus break probe invariants); tests need
-     * ensurePlayerActionSelect because create may open on replace *or* mid-claim.
-     *
-     * Suggested unsnarl (pick one owner at a time — do not boil the ocean):
-     * - Extract ClaimEpisodeOpener (probe → park replace) so TrainingScenarios is not claim-aware.
-     * - One SetupAdvance with a single pick: placement prime first, else suffix path row — claim
-     *   park still has to interrupt, or claims open without a forced-replace lesson.
-     * - Or: suffix shortens the *board* / scripted log instead of playing live legals at create time.
-     * - Or: drop forced-replace-as-first-click for curriculum opens; teach replace in its own drill.
-     * - validateOpeningMenu should describe the *learner* seat only; probe checks stay on the claim opener.
-     * - Undo frozen-id follow-up ([FROZEN_OPENING_PASSING_ID_FOLLOW_UP]) once mid-turn path is honest.
-     */
-    private fun tryPlacement(
+    private fun placeBoardAndStampEpisode(
         blank: MatchState,
         script: AbstractTrainingScenario,
         trainerSide: TeamSide,
@@ -364,7 +357,7 @@ class TrainingScenarios(
     ): MatchState {
         val setup = TrainingBoardBuilder(blank.board)
         script.buildBoard(setup, trainerSide, difficulty)
-        val placed = blank.copy(
+        return blank.copy(
             board = setup.build(),
             trainingEpisode = TrainingEpisodeConfig(
                 scenario = scenario,
@@ -385,67 +378,116 @@ class TrainingScenarios(
                 activeCoach = trainerSide,
             ),
         )
-        var state = script.configureEpisode(placed, trainerSide)
+    }
 
-        // TODO(placement-pipeline): crank + held prime as one "open decision surface" step owned
-        // outside tryPlacement (HeldCheckOpener?), so this method is not dice-aware.
-        // SEED → first decision, then held-check primes. Claim stays on PLAYER_ACTION for the probe.
-        script.placementDiceScript()?.let { state = state.copy(dice = it) }
-        state = run {
-            val atDecision = crankToFirstTrainerDecision(state, script, trainerSide)
-            advanceByPicking(atDecision, script, trainerSide, maxSteps = 16) { current ->
-                script.pickPlacementAdvanceMove(current, trainerSide, annotatedLegals(current))
-            }
+    private fun configureEpisodeIfNeeded(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+    ): MatchState = script.configureEpisode(state, trainerSide)
+
+    /**
+     * SEED → first decision, then held-check primes under placement dice.
+     * BlindSpot already sits on the learner menu from the dump — skip.
+     * Claim stays on PLAYER_ACTION for the later claim-park probe.
+     *
+     * TODO(placement-pipeline): optional HeldCheckOpener so this step owns placement dice outside
+     * TrainingScenarios; also the dual [advanceByPicking] with suffix (see [openScenario] TODO).
+     */
+    private fun openTrainerDecisionSurfaceIfNeeded(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+    ): MatchState {
+        if (script.setupKind == TrainingSetupKind.BLINDSPOT_HYDRATE) return state
+        var next = state
+        script.placementDiceScript()?.let { next = next.copy(dice = it) }
+        val atDecision = crankToFirstTrainerDecision(next, script, trainerSide)
+        return advanceByPicking(atDecision, script, trainerSide, maxSteps = 16) { current ->
+            script.pickPlacementAdvanceMove(current, trainerSide, annotatedLegals(current))
         }
-        // Held-check primes play a budgeted Block/Throw through MatchActionRunner → grader stamps
-        // OFF_PATH (prime is not `passingLegal`). That scaffolding is not the learner path — reset
-        // so the held window opens ON_PATH (same as a fresh episode).
-        state = resetPathAfterPlacementPrimes(state, script)
+    }
+
+    /**
+     * Drop placement dice tape and reset OFF_PATH left by held-check primes so the learner
+     * seat starts ON_PATH. BlindSpot has no placement tape — skip.
+     *
+     * Held-check primes play a budgeted Block/Throw through MatchActionRunner → grader stamps
+     * OFF_PATH (prime is not `passingLegal`). That scaffolding is not the learner path — reset
+     * so the held window opens ON_PATH (same as a fresh episode).
+     */
+    private fun clearPlacementScaffoldingIfNeeded(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+    ): MatchState {
+        if (script.setupKind == TrainingSetupKind.BLINDSPOT_HYDRATE) return state
+        var next = resetPathAfterPlacementPrimes(state, script)
         // Placement tape (QUEUED / awesome / terrible) must not survive onto the saved match —
         // leftover QUEUED with empty D8 crashes live New Ball bounce / computer play.
-        state = state.copy(dice = null)
-        require(state.currentTurnState.activeCoach == trainerSide) { "${script.scenario.name}: trainer $trainerSide must act first, was ${state.currentTurnState.activeCoach}" }
+        next = next.copy(dice = null)
+        require(next.currentTurnState.activeCoach == trainerSide) { "${script.scenario.name}: trainer $trainerSide must act first, was ${next.currentTurnState.activeCoach}" }
+        return next
+    }
 
-        if (script is AbstractChallengeClaimTrainingScenario) {
-            // TODO(placement-pipeline): lift this whole branch into ClaimEpisodeOpener — TrainingScenarios
-            // should not special-case CLAIM for probe/rewind. See method KDoc suggestions above.
-            //
-            // Claim drills open on Pre-Turn ReplaceChallenge, but keep-set / bait selection and
-            // "focus claims / fillers don't leak" checks need the *player-action* menu for this
-            // board. Tableau titles do not change paths/marks/blocks — only claim annotations —
-            // so we probe once here, then rewind pending to replace for the real episode start.
-            //
-            // 1) Probe while still on PLAYER_ACTION (probeMoves below).
-            // 2) Assemble keep-set + baits from that probe (non-leaking = not claimable on these rows).
-            // 3) Re-stamp claim hints onto the *same* rows with the new tableau; validateClaimGeometry
-            //    asserts the lesson card is annotated and baits are not. If we waited until after
-            //    parkForcedReplace, forActingCoach would return ReplaceChallenge discards — wrong
-            //    menu for claim-geometry checks.
-            // 4) parkForcedReplace rolls the decision surface back to Pre-Turn replace (the menu
-            //    the agent actually sees first, unless suffix play-out clears it next).
-            // Ball-in-play before the probe so keep-set / fillers see pickup geometry
-            // (one forActingCoach — do not probe, place ball, then probe again).
-            if (state.board.balls.isEmpty()) state = ensureBallInPlayForClaimEpisode(state)
-            val probeMoves = legalMovesGenerator.forActingCoach(state)
-            require(probeMoves.isNotEmpty()) { "${script.scenario.name}: trainer has no legal moves on the probe" }
-            state = script.assembleReplaceKeepSet(state, dice, probeMoves)
-            script.validateClaimGeometry(state, trainerSide, ClaimFillerSelector.attachClaimHints(state, probeMoves))
-            state = parkForcedReplace(state, trainerSide)
-        }
+    private fun blindSpotSoftMaskHeadOrNull(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+    ): LegalActionId? {
+        if (script.setupKind != TrainingSetupKind.BLINDSPOT_HYDRATE) return null
+        return state.trainingEpisode!!.softMaskActionIds.first()
+    }
 
+    /** Claims only — probe PLAYER_ACTION then park Pre-Turn replace ([ClaimEpisodeOpener]). */
+    private fun parkClaimReplaceIfNeeded(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+    ): MatchState {
+        if (script !is AbstractChallengeClaimTrainingScenario) return state
+        return claimEpisodeOpener.parkForcedReplaceIfNeeded(state, script, trainerSide)
+    }
+
+    /**
+     * Shared learner-opening tail for placed and BlindSpot opens: validate → optional suffix →
+     * freeze opening PASS ids. One [annotatedLegals] when suffix is a no-op.
+     *
+     * [requireSoftMaskHead]: BlindSpot opening soft-mask id must be legal on this menu.
+     *
+     * TODO(placement-pipeline): [validateOpeningMenu] / [validateBoard] run on the *pre-suffix*
+     * surface (replace bait or full lesson open). Mid-lesson menus break probe invariants, so we
+     * do not re-validate the learner seat after suffix — only require a passingLegal row. Prefer
+     * validating the learner seat once suffix is board/scripted setup (no live play-out), or split
+     * "probe valid" (claim opener) vs "learner seat valid" APIs.
+     */
+    private fun finishLearnerOpening(
+        state: MatchState,
+        script: AbstractTrainingScenario,
+        trainerSide: TeamSide,
+        difficulty: Int,
+        requireSoftMaskHead: LegalActionId? = null,
+    ): MatchState {
         // Validate the pre-suffix surface (replace bait, or full lesson open), then play the prefix.
         // Do not re-run validateBoard after suffix — mid-lesson menus fail probe invariants
         // (e.g. Keep Running “≥3 runners with Runs” after two Runs already spent).
-        validateOpeningMenu(state, script, trainerSide, annotatedLegals(state))
-        // TODO(placement-pipeline): second advanceByPicking (suffix) — same loop as held-check primes
-        // with a different picker. Merge pickers or stop playing live path at create time (see method KDoc).
-        state = advancePassingPrefixIfNeeded(state, script, trainerSide, difficulty)
-        // Learner seat must still have a lesson path — empty after suffix fails placement (retry).
-        val learnerLegals = annotatedLegals(state)
-        if (script.hasPassingLessonPath) {
-            require(learnerLegals.any { isPassingScenarioMove(it, state) }) { "${script.scenario.name}: no passingLegal on the learner menu after suffix " + "(prefixLen=${script.scriptedPrefixLength(difficulty)}, " + "kinds=${learnerLegals.map { it::class.simpleName }})" }
+        val openingLegals = annotatedLegals(state)
+        validateOpeningMenu(state, script, trainerSide, openingLegals)
+        if (requireSoftMaskHead != null) {
+            require(openingLegals.any { it.id == requireSoftMaskHead }) { "${script.scenario.name}: softMaskActionIds[0]=${requireSoftMaskHead.value} not legal on the opening menu " + "(kinds=${openingLegals.map { it::class.simpleName }})" }
         }
-        return freezeOpeningPassingIdsIfNeeded(state, learnerLegals)
+        val beforePrefix = state
+        val afterPrefix = advancePassingPrefixIfNeeded(state, script, trainerSide, difficulty)
+        // Learner seat must still have a lesson path — empty after suffix fails placement (retry).
+        // Reuse openingLegals when suffix was a no-op (same menu; avoid a second forActingCoach).
+        val learnerLegals = if (afterPrefix === beforePrefix) {
+            openingLegals
+        } else {
+            annotatedLegals(afterPrefix)
+        }
+        if (script.hasPassingLessonPath) {
+            require(learnerLegals.any { isPassingScenarioMove(it, afterPrefix) }) { "${script.scenario.name}: no passingLegal on the learner menu after suffix " + "(prefixLen=${script.scriptedPrefixLength(difficulty)}, " + "kinds=${learnerLegals.map { it::class.simpleName }})" }
+        }
+        return freezeOpeningPassingIdsIfNeeded(afterPrefix, learnerLegals)
     }
 
     private fun annotatedLegals(state: MatchState): List<LegalAction> =
@@ -466,74 +508,6 @@ class TrainingScenarios(
             require(legals.any { isPassingScenarioMove(it, state) }) { "${script.scenario.name}: no passingLegal on the opening menu" }
         }
         script.validateBoard(state, trainerSide, legals)
-    }
-
-    /**
-     * Rewind claim setup from the player-action probe onto Pre-Turn [ReplaceChallenge].
-     *
-     * The episode must open on replace (forced keep-set lesson), but setup already probed the
-     * PLAYER_ACTION menu to assemble baits and validate claim annotations. This copies that board /
-     * tableau into a Pre-Turn pending so the first real decision is discard-a-bait.
-     *
-     * Sparse claim boards leave dugout ≥ real team ER, so the next Pre-Turn step would queue a free
-     * Reserves that is not the lesson. Raise both ER thresholds above any roster dugout size so the
-     * engine's `dugout < threshold` check never arms ER — scenario setup only, not a TurnEngine fork.
-     *
-     * TODO: retire [CLAIM_EPISODE_ER_NEVER] once claim boards keep dugout below real team ER
-     * (see TRAINING_SCENARIOS.md). Ball-in-play for no-ball lessons is ordinary scenario geometry
-     * ([ensureBallInPlayForClaimEpisode]), not part of this TODO.
-     */
-    private fun parkForcedReplace(state: MatchState, trainerSide: TeamSide): MatchState =
-        state.copy(
-            config = state.config.copy(
-                homeEmergencyReserves = CLAIM_EPISODE_ER_NEVER,
-                awayEmergencyReserves = CLAIM_EPISODE_ER_NEVER,
-            ),
-            currentTurnState = TurnState(
-                phase = TurnPhase.PRE_TURN,
-                step = PreTurnStep.REPLACE_CHALLENGE,
-                activeCoach = trainerSide,
-                pendingDecision = ReplaceChallenge(),
-            ),
-        )
-
-    /**
-     * No-ball claim lessons still open mid-game: put a ball in play before Pre-Turn so NEW_BALL
-     * does not emerge a trapdoor ball into the teaching lane.
-     *
-     * Always park the ball on an **opposition** holder (on-pitch if any, else one far reserve).
-     * Never place a trainer-pickupable loose ball — reachable fallbacks and suffix Runs that walk
-     * toward a “far” loose ball both invent pickup→TD lines that grade
-     * [TrainingDrillStatus.DISTRACTED] (Keep Running / Huddle Up eval draws).
-     */
-    private fun ensureBallInPlayForClaimEpisode(state: MatchState): MatchState {
-        val trainer = requireNotNull(state.trainingEpisode) { "ensureBallInPlayForClaimEpisode requires trainingEpisode" }.trainerSide
-        val setup = TrainingBoardBuilder(state.board)
-        val trainerCoords = state.board.players.values
-            .filter { it.team == trainer && it.status != PlayerStatus.RESERVES }
-            .map { state.board.findSquare(it.id).coordinate }
-        fun farthestFromTrainers(coord: Coordinate): Int =
-            if (trainerCoords.isEmpty()) 0
-            else trainerCoords.minOf { t -> abs(coord.x - t.x) + abs(coord.y - t.y) }
-        // Standing only — prone "holders" (e.g. Send Them Off Foul's sole opp) break foul injury
-        // unless the resolver drops first; prefer a standing carrier or deploy one below.
-        val oppositionHolders = state.board.players.values.filter { it.team == trainer.opposite() && it.status == PlayerStatus.STANDING && setup.canHoldBall(it) && it.heldBallId == null }
-        if (oppositionHolders.isNotEmpty()) {
-            val carrier = oppositionHolders.maxBy { farthestFromTrainers(state.board.findSquare(it.id).coordinate) }
-            setup.giveBallTo(PlacedPlayer(carrier, setup))
-            return state.copy(board = setup.build())
-        }
-        // d0 sparse boards: deploy one far opposition holder with the ball (not a loose ball).
-        setup.placeRandomPlayerWithBall(
-            trainer.opposite(),
-            playerFilter = setup::canHoldBall,
-            squareFilter = { _ ->
-                { square ->
-                    setup.emptyPlayable(square) && !square.isEndZone(TeamSide.HOME) && !square.isEndZone(TeamSide.AWAY)
-                }
-            },
-        )
-        return state.copy(board = setup.build())
     }
 
     private fun assertTrainerInput(state: MatchState, script: AbstractTrainingScenario, trainerSide: TeamSide, label: String) {
@@ -572,7 +546,10 @@ class TrainingScenarios(
         return current
     }
 
-    /** Clear OFF_PATH left by held-check placement primes so the learner seat starts ON_PATH. */
+    /**
+     * Clear OFF_PATH left by held-check placement primes so the learner seat starts ON_PATH.
+     * See [clearPlacementScaffoldingIfNeeded] for why the prime is not the learner path.
+     */
     private fun resetPathAfterPlacementPrimes(state: MatchState, script: AbstractTrainingScenario): MatchState {
         val episode = state.trainingEpisode ?: return state
         if (!script.hasPassingLessonPath) return state
@@ -587,7 +564,9 @@ class TrainingScenarios(
      * TODO(placement-pipeline): live path play-out at create time means dice can kill a solvable
      * board, create opens mid-claim (tests must tolerate replace *or* RPA), and we cannot
      * validateBoard the learner seat. Prefer shortening the scripted board / turn log, or accept
-     * that path dead-ends are curriculum bugs and keep failing loud (current).
+     * that path dead-ends are curriculum bugs and keep failing loud (current). Same loop as
+     * held-check primes ([advanceByPicking]) with a different picker — merge into one SetupAdvance
+     * or stop playing live path at create (see [openScenario] TODO).
      */
     private fun advancePassingPrefixIfNeeded(
         state: MatchState,
@@ -648,11 +627,5 @@ class TrainingScenarios(
             TrainingScenarioEnum.CHALLENGE_REPLACE,
             TrainingScenarioEnum.ASSISTED_BLOCK,
         )
-
-        /**
-         * Above any team roster dugout size. Engine queues ER only when dugout ≥ threshold —
-         * this value never arms. See [parkForcedReplace] TODO.
-         */
-        private const val CLAIM_EPISODE_ER_NEVER = 99
     }
 }

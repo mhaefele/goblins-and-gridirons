@@ -36,90 +36,91 @@ Backlog follow-ups: [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena
 
 ## Sample run — fat lookahead (snapshot)
 
-Captured 2026-12-01 from `BlindSpotArenaTest` fat-lookahead defaults (`games=30`, `seed=42`, ONNX `general` **schema 27** catalog export, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
+Captured 2026-12-03 (America/New_York) from `BlindSpotArenaTest#scan general vs fat lookahead` (`games=30`, `seed=42`, ONNX `general` schema 27, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
 
 | Metric | Value |
 |--------|------:|
 | Games | 30 |
-| Action disagreements (model ≠ advisor) | 1055 |
-| Interesting findings | 415 |
-| Interesting / disagreements | 39% |
+| Action disagreements (model ≠ advisor) | 1052 |
+| Interesting findings | 356 |
+| Interesting / disagreements | 34% |
 
 ### Offense vs defense (mutually exclusive family split)
 
-Among the 415 interesting findings:
+Among the 356 interesting findings:
 
 | Bucket | Count | Share |
 |--------|------:|------:|
-| **Offense only** (`offense-miss`, no `defense-leak`) | 178 | 43% |
-| **Defense only** (`defense-leak`, no `offense-miss`) | 116 | 28% |
-| **Both** (missed our score *and* leaked theirs) | 121 | 29% |
+| **Offense only** (`offense-miss`, no `defense-leak`) | 129 | 36% |
+| **Defense only** (`defense-leak`, no `offense-miss`) | 115 | 32% |
+| **Both** (missed our score *and* leaked theirs) | 112 | 32% |
 | Neither family (structural / catch-all only) | 0 | 0% |
 
-So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about 29%** are both at once.
+So roughly **2 in 3** interesting splits involve us under-scoring vs the advisor; **~64%** involve letting them score more; **about 32%** are both at once. Vs the 2026-12-01 snapshot, interesting rate fell (39% → 34%) and the family mix is more balanced (offense-only no longer ~43%).
 
 ### Leaf + family tag rates
 
-Shares are of the 415 interesting findings. Tags stack (159 findings had ≥2 leaf tags). Family rows count any leaf in that family.
+Shares are of the 356 interesting findings. Tags stack (147 findings / 41% had ≥2 leaf tags). Family rows count any leaf in that family.
 
 | Tag | Count | Share | Role |
 |-----|------:|------:|------|
-| `offense-miss` | 299 | 72% | family |
-| `defense-leak` | 237 | 57% | family |
-| `missed-claim` | 299 | 72% | offense — we missed a claim |
-| `left-claim-open` | 209 | 50% | defense — they claimed more on our fork |
-| `left-td-open` | 48 | 12% | defense — they TD’d on our fork |
-| `bonus-choice` | 21 | 5% | structural — Play vs Decline / adjust |
-| `tableau-replace` | 15 | 4% | structural — wrong challenge discard |
-| `missed-clean-sweep` | 6 | 1% | offense — we missed the +2 sweep |
-| `missed-td` | 2 | 0.5% | offense — we missed a TD |
+| `offense-miss` | 241 | 68% | family |
+| `defense-leak` | 227 | 64% | family |
+| `missed-claim` | 233 | 65% | offense — we missed a claim |
+| `left-claim-open` | 204 | 57% | defense — they claimed more on our fork |
+| `left-td-open` | 39 | 11% | defense — they TD’d on our fork |
+| `bonus-choice` | 18 | 5% | structural — Play vs Decline / adjust |
+| `tableau-replace` | 13 | 4% | structural — wrong challenge discard |
+| `missed-td` | 11 | 3% | offense — we missed a TD |
+| `missed-clean-sweep` | 8 | 2% | offense — we missed the +2 sweep |
 
-**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). Vs the prior schema-15 snapshot, **TD finishing improved a lot** (`missed-td` ~13% → ~0.5%) and tableau-replace dropped (~16% → ~4%). The remaining shy-of-lookahead story is almost entirely claim fights, not endzone finishes.
+**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). TD finishing stays far better than schema-15 (~13% `missed-td`), though this run is a bit noisier than 2026-12-01 (3% vs 0.5%). The shy-of-lookahead story remains almost entirely claim fights.
 
 ### Challenge titles (claim economy)
 
 Multiset excess from scoring notes (`+"Title"`). Counts can exceed finding counts when one fork banks several claims.
 
-**Missed-claim** — advisor banked these; we did not (n=331 title hits):
+**Missed-claim** — advisor banked these; we did not (n=264 title hits):
 
 | Challenge | Count |
 |-----------|------:|
-| All Hands! | 79 |
-| Keep Running! | 43 |
-| Star Turn! | 41 |
-| Huddle Up! | 34 |
-| Lock Them Down! | 34 |
-| Send Them Off! | 27 |
-| Drop Them! | 17 |
-| Fan Out! | 13 |
-| Push Forward! | 12 |
+| All Hands! | 78 |
+| Send Them Off! | 28 |
+| Keep Running! | 26 |
+| Lock Them Down! | 26 |
+| Hold the Pit! | 23 |
+| Star Turn! | 19 |
+| Fan Out! | 16 |
+| Huddle Up! | 13 |
+| Strip It! | 10 |
+| Grab It! | 7 |
+| Drop Them! | 7 |
+| Connect! | 5 |
+| Push Forward! | 4 |
+| Thread the Needle! | 1 |
+| Play to the Stands! | 1 |
+
+**Left-claim-open** — they banked these more on our fork (n=227 title hits):
+
+| Challenge | Count |
+|-----------|------:|
+| Send Them Off! | 42 |
+| All Hands! | 34 |
+| Keep Running! | 31 |
+| Star Turn! | 22 |
+| Lock Them Down! | 20 |
+| Hold the Pit! | 14 |
+| Grab It! | 13 |
+| Drop Them! | 12 |
 | Connect! | 10 |
-| Strip It! | 7 |
-| Hold the Pit! | 7 |
-| Thread the Needle! | 5 |
-| Grab It! | 2 |
+| Strip It! | 9 |
+| Huddle Up! | 7 |
+| Play to the Stands! | 6 |
+| Push Forward! | 4 |
+| Fan Out! | 2 |
+| Thread the Needle! | 1 |
 
-**Left-claim-open** — they banked these more on our fork (n=237 title hits):
-
-| Challenge | Count |
-|-----------|------:|
-| Send Them Off! | 37 |
-| Star Turn! | 34 |
-| Keep Running! | 30 |
-| All Hands! | 28 |
-| Drop Them! | 22 |
-| Lock Them Down! | 16 |
-| Huddle Up! | 14 |
-| Push Forward! | 14 |
-| Grab It! | 12 |
-| Play to the Stands! | 9 |
-| Hold the Pit! | 6 |
-| Fan Out! | 5 |
-| Strip It! | 4 |
-| Connect! | 3 |
-| Thread the Needle! | 3 |
-
-**Active tableau** at claim-related splits (context only; n=1133 slot titles) — top: All Hands! (137), Lock Them Down! (119), Keep Running! (102), Star Turn! (99), Drop Them! (97), Send Them Off! (95).
+**Active tableau** at claim-related splits (context only; n=979 slot titles) — top: All Hands! (158), Send Them Off! (104), Strip It! (91), Lock Them Down! (82), Keep Running! (80), Connect! (79).
 
 ### Remediation
 
@@ -129,21 +130,21 @@ Tickets + difficulty SWAG live under [AI2.17](BACKLOG.md#ai217--blind-spot-remed
 
 ## Reward-profile separation (full-game evals)
 
-Same day as the schema-27 ONNX export. Latest `eval_vs-lookahead_*.json` / `eval_vs-heuristic_*.json` under `ai/output/evals/{profile}/` (~200 games each; eval is **shaping-off**).
+Latest Dec-2 morning batch under `ai/output/evals/{profile}/` (~200 games each; eval is **shaping-off**). Files: `eval_vs-lookahead_20261202_11*.json` / matching `eval_vs-heuristic_*`.
 
-| Profile | WR vs LA | score_diff | TD us / them | WR vs heuristic |
-|---------|---------:|-----------:|-------------:|----------------:|
-| baseline | 0.295 | −3.45 | 2.79 / 2.23 | 0.43 |
-| general | 0.335 | −2.97 | 2.49 / 1.57 | 0.57 |
-| spread | 0.340 | −2.21 | 2.55 / 1.64 | 0.535 |
-| defense | 0.305 | −3.13 | 2.19 / 1.41 | 0.545 |
+| Profile | WR vs LA | score_diff | TD us / them | claim us / them | WR vs heuristic |
+|---------|---------:|-----------:|-------------:|----------------:|----------------:|
+| baseline | 0.335 | −2.52 | 3.02 / 2.20 | 4.58 / 7.67 | 0.510 |
+| general | 0.275 | −3.46 | 2.73 / 2.00 | 4.75 / 8.01 | 0.415 |
+| spread | 0.290 | −2.66 | 3.05 / 2.13 | 4.95 / 8.18 | 0.520 |
+| defense | 0.345 | −2.14 | 2.39 / 1.55 | 4.86 / 7.92 | 0.530 |
 
 **Where profiles actually move the needle**
 
-- **Baseline vs any shaped** is the clear split — especially vs-heuristic (43% → 53–57%). Specialist-vs-specialist headline WR only moves ~4–5pp.
-- **Defense** hits its intended axis: fewest TDs conceded (and fewest scored). WR stays near baseline because offense pays for that.
-- **Spread ≈ general** by construction: the only extra term is `covering_radius_delta_bonus=0.02` (same scale as approach-ball). Too quiet to pull WR apart; best score_diff is a soft hint only.
-- **Why they feel close overall:** shared `scenario_b` fork, shared train opponent mix, shared light ball base across shaped presets, and eval with shaping off — so only train-time policy drift remains, and most of the shaping stack is identical.
+- **Defense still hits its axis:** fewest TDs conceded (1.55 vs LA; 0.63 vs HEU) and fewest scored — best LA WR this batch (0.345) despite quieter offense.
+- **Shaped ≠ better than baseline this batch:** general (0.275) and spread (0.290) trail baseline (0.335) vs LA; vs HEU, general also lags (0.415 vs 0.510) while spread/defense ≈ baseline+.
+- **Spread ≈ general** by construction: the only extra term is `covering_radius_delta_bonus` at approach-ball scale. Too quiet to pull WR apart; claim/TD counts stay within noise of general.
+- **Why they feel close overall:** shared `scenario_b` fork, shared train opponent mix, shared light ball base across shaped presets, and eval with shaping off — so only train-time policy drift remains. Prior schema-27 snapshot had shaped > baseline; this Dec-2 batch flips that for general — treat headline WR as noisy across batches, trust the defense TD axis more.
 
 ---
 

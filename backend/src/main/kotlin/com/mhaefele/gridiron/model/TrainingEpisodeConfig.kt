@@ -151,8 +151,14 @@ enum class TrainingScenarioEnum {
     CLAIM_CLEAN_SWEEP,
 
     /**
-     * Hydrated BlindSpotArena JSONL — soft-mask advisor chain; PASS when opening-turn score
-     * gain meets the advisor own-turn scoreboard (no `passingLegal` path). [gatesProgress] false.
+     * Graded BlindSpot bank lines — soft-mask + PASS when opening-turn score gain meets the
+     * advisor own-turn scoreboard (no `passingLegal` path). Curriculum-gated.
+     */
+    BLINDSPOT_SCORE,
+
+    /**
+     * Ungraded BlindSpot bank lines — soft-mask advisor chain only (no score oracle).
+     * Lesson close → [TrainingDrillStatus.UNGRADED]. [gatesProgress] false.
      */
     BLINDSPOT_EXPOSURE,
 }
@@ -193,14 +199,15 @@ data class TrainingEpisodeConfig(
      */
     val openingPassingActionIds: Set<String>? = null,
     /**
-     * Remaining advisor soft-mask chain for [TrainingScenarioEnum.BLINDSPOT_EXPOSURE]
-     * (hydrated bank line). Empty on every other drill. Head is the current soft-mask;
-     * playing it drops the head.
+     * Remaining advisor soft-mask chain for BlindSpot hydrate drills
+     * ([TrainingScenarioEnum.BLINDSPOT_SCORE] / [TrainingScenarioEnum.BLINDSPOT_EXPOSURE]).
+     * Empty on every other drill. Head is the current soft-mask; playing it drops the head.
      */
     val softMaskActionIds: List<LegalActionId> = emptyList(),
     /**
-     * Opening-turn score **gain** target for BlindSpot PASS-on-score (advisor absolute points
-     * minus [openingTurnStartScoreUs]). Null = no score oracle (pure exposure / other drills).
+     * Opening-turn score **gain** target for [TrainingScenarioEnum.BLINDSPOT_SCORE] PASS-on-score
+     * (advisor absolute points minus [openingTurnStartScoreUs]). Always set on SCORE opens;
+     * always null on [TrainingScenarioEnum.BLINDSPOT_EXPOSURE] (UNGRADED close) and other drills.
      */
     val openingTurnScoreGainTarget: Int? = null,
 ) {

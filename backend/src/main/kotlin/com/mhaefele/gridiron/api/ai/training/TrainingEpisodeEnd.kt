@@ -63,39 +63,19 @@ object TrainingEpisodeEnd {
     }
 
     /**
-     * When [isLessonGradeOpen] is false and status is still live, stick the lesson-closed final:
-     * [PATH_DRIED] → [DISTRACTED]; gradeable [EXPOSURE] miss → [CLOSED]; ungradeable
-     * [EXPOSURE] (no [TrainingEpisodeConfig.openingTurnScoreGainTarget]) → [UNGRADED]
-     * (draw — not THEM, not DISTRACTED). Other live → [CLOSED]. Idempotent if already final
-     * or still open.
+     * When [isLessonGradeOpen] is false and status is still live, stick the lesson-closed final
+     * via [TrainingScenarioGrading.closeIncompleteDrill]
+     * ([PATH_DRIED]→[DISTRACTED]; gradeable [EXPOSURE]→[CLOSED]; ungradeable [EXPOSURE]→[UNGRADED];
+     * other live→[CLOSED]). Idempotent if already final or still open.
      */
     fun finalizeIfLessonClosed(state: MatchState): TrainingEpisodeConfig {
         val episode = requireNotNull(state.trainingEpisode) { "finalizeIfLessonClosed requires trainingEpisode" }
         if (!episode.drillStatus.isInProgress) return episode
         if (isLessonGradeOpen(state)) return episode
-        return closeIncompleteDrill(episode)
+        return TrainingScenarioGrading.closeIncompleteDrill(episode)
     }
 
     /** @deprecated Prefer [finalizeIfLessonClosed]; kept for tests that pass episode alone. */
     fun finalizeDrillStatusAtPlayEnd(episode: TrainingEpisodeConfig): TrainingEpisodeConfig =
-        closeIncompleteDrill(episode)
-
-    private fun closeIncompleteDrill(episode: TrainingEpisodeConfig): TrainingEpisodeConfig {
-        if (episode.drillStatus.isFinal) return episode
-        val final = when (episode.drillStatus) {
-            TrainingDrillStatus.PATH_DRIED -> TrainingDrillStatus.DISTRACTED
-            // Soft-mask-only BlindSpot lines have no score oracle — not a fail / not distracted.
-            TrainingDrillStatus.EXPOSURE ->
-                if (episode.openingTurnScoreGainTarget == null) {
-                    TrainingDrillStatus.UNGRADED
-                } else {
-                    TrainingDrillStatus.CLOSED
-                }
-            TrainingDrillStatus.ON_PATH,
-            TrainingDrillStatus.OFF_PATH,
-                 -> TrainingDrillStatus.CLOSED
-            else -> return episode
-        }
-        return episode.copy(drillStatus = final)
-    }
+        TrainingScenarioGrading.closeIncompleteDrill(episode)
 }

@@ -89,17 +89,32 @@ Train startup refreshes `GET /api/ai/training/scenarios` into the Python catalog
 
 ## Placement pipeline
 
-`TrainingScenarios.openScenario` (up to 64 silent retries):
+`TrainingScenarios.openScenario` follows a shared do-step-if-needed outline
+(`[TrainingSetupKind]` picks the place/hydrate arm; BlindSpot SCORE/EXPOSURE hydrate
+join the same learner-opening tail):
 
-1. `buildBoard(setup, trainerSide, difficulty)` — deploy lesson pieces; scatter difficulty extras.
-2. Attach `TrainingEpisodeConfig` (scenario, difficulty, trainer side, opening turn).
-3. `configureEpisode` — tableau, turn number, fake prior actions, etc.
-4. Crank to first trainer decision; play `pickPlacementAdvanceMove` until null + optional `placementDiceScript` (held-check drills).
-5. `validateOpeningMenu` — ≥1 legal, ≥1 `passingLegal` when the drill has a lesson path, then scenario `validateBoard` extras.
+1. **Place or hydrate** — `buildBoard` + stamp episode (`BOARD_PLACE` /
+   `CLAIM_REPLACE_PARK`, up to 64 silent retries), or BlindSpot bank hydrate
+   (`BLINDSPOT_HYDRATE`, no retry loop).
+2. **Configure episode** — tableau, turn number, fake prior actions, etc. (no-op when unused).
+3. **Open trainer decision surface** — crank to first decision; play
+   `pickPlacementAdvanceMove` until null + optional `placementDiceScript` (held-check).
+   Skipped for BlindSpot.
+4. **Clear placement scaffolding** — reset path after held primes; drop placement dice.
+   Skipped for BlindSpot.
+5. **Park claim forced-replace** — `ClaimEpisodeOpener` (ball → probe → assemble →
+   geometry → Pre-Turn replace). Claims only.
+6. **Finish learner opening** — `validateOpeningMenu` (≥1 legal; ≥1 `passingLegal` when
+   the drill has a lesson path; scenario `validateBoard`; BlindSpot soft-mask head legal) →
+   optional passing-prefix play-out → freeze opening PASS ids. Reuses one
+   `annotatedLegals` when the prefix is empty.
 
 `TrainingBoardBuilder` places from reserves without domain events. Claim drills call
 `markScatterAvoid` on lesson squares (+ neighbors) so difficulty scatter does not leak
 adjacency.
+
+Curriculum `drillStatus` outcome writes (PASS / DISTRACTED / UNGRADED / CLOSED / path-track)
+live only in `TrainingScenarioGrading` — not scattered across `TrainingScenarios`.
 
 ---
 
@@ -110,7 +125,7 @@ pieces. At 0, only lesson pieces are on the pitch.
 
 | Family | Scatter helper | Order |
 |--------|----------------|-------|
-| Board (default) | `AbstractTrainingScenario.scatterDifficultyExtras` | opponent → trainer |
+| Board (default) | `TrainingScenarioBoardSupport.scatterDifficultyExtras` | opponent → trainer |
 | Claim | `AbstractChallengeClaimTrainingScenario.buildBoard` | trainer → opponent |
 
 Claim scatter also merges lesson `scatterAvoidZones()` and post-trainer `onPitchScatterAvoid(trainerSide)` so opposition extras cannot crowd lesson pieces.
@@ -145,7 +160,7 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 
 **Invariant:** any drill with `difficultyProxy` must also set `gatesProgress=false` (enforced at Spring wiring). Proxy drills opt out of scenario eval *and* gating for the same underlying reason — we are not confident we are measuring the model accurately on that drill yet.
 
-**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`.
+**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP`, `BLINDSPOT_EXPOSURE` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Graded BlindSpot: `BLINDSPOT_SCORE` (`gatesProgress=true`, PASS/THEM on advisor own-turn score).
 
 **Lookahead solve off, still curriculum-gated:** `CLAIM_KEEP_RUNNING`, `CLAIM_ALL_HANDS` — soft-mask trains; fat LA is not a reliable PASS oracle on every difficulty yet.
 
@@ -177,8 +192,9 @@ fails). Soft-mask / path packing skips once `drillStatus` is final
 Live path track: `ON_PATH` / `OFF_PATH` (exposure boards use `EXPOSURE`). When the menu has
 0 `passingLegal` after only path clicks, status sticky-finalizes to `DISTRACTED` (draw)
 immediately — not a loss, and not a deferred `PATH_DRIED` wait for play-end.
-Soft-mask-only BlindSpot lines with no score oracle finalize `EXPOSURE` → `UNGRADED`
-(draw — not graded, not distracted).
+`BLINDSPOT_EXPOSURE` (soft-mask-only bank partition) finalizes `EXPOSURE` → `UNGRADED`
+(draw — not graded, not distracted). `BLINDSPOT_SCORE` always carries a score-gain target;
+miss → `CLOSED` / THEM.
 Multi-step drills keep their own follow-up overrides.
 
 ### Claim-specific

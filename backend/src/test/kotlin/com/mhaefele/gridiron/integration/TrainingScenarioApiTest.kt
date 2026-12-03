@@ -53,6 +53,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
         assertThat(claim.difficultyProxy).isNull()
         assertThat(claim.gatesProgress).isTrue()
 
+        assertThat(entries.single { it.name == TrainingScenarioEnum.BLINDSPOT_SCORE }.gatesProgress).isTrue()
         assertThat(entries.filter { !it.gatesProgress }.map { it.name }).containsExactlyInAnyOrder(
             TrainingScenarioEnum.LOOSE_BALL_BOUNCE,
             TrainingScenarioEnum.CLAIM_STAR_TURN,
@@ -113,8 +114,9 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 // Exposure-only — no lesson path; soft-mask may stay empty until a contract exists.
                 assertThat(passing).isEmpty()
             }
+            TrainingScenarioEnum.BLINDSPOT_SCORE,
             TrainingScenarioEnum.BLINDSPOT_EXPOSURE -> {
-                // Bank soft-mask only — no lesson PASS path.
+                // Bank soft-mask only — no lesson PASS path (SCORE grades on score gain).
                 assertThat(passing).isEmpty()
                 assertThat(softMask).isNotEmpty()
             }

@@ -28,7 +28,7 @@ class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         setup.placeRandomReserve(trainerSide, setup::emptyPlayable)
         setup.placeRandomReserve(trainerSide.opposite(), setup::emptyPlayable)
-        scatterDifficultyExtras(setup, trainerSide, difficulty)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState {

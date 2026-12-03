@@ -26,7 +26,7 @@ class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         val target = setup.placeRandomReserve(trainerSide.opposite(), setup::emptyPlayable)
         setup.placeRandomReserve(trainerSide, setup.emptyAdjacentSquares(target.square)) { it.hasAbility(PlayerAbility.`Second Swing`) }
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = target.adjacentSquares(), trainerAvoid = target.adjacentSquares())
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = target.adjacentSquares(), trainerAvoid = target.adjacentSquares())
     }
 
     override fun actionToPrime(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction {

@@ -34,7 +34,7 @@ class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyLockThemDownThreat(setup, trainerSide)
         val clearAround = setup.scatterAvoidZones()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =

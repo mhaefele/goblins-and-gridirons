@@ -12,8 +12,8 @@ package com.mhaefele.gridiron.model
  * **Final (sticky; further plays must not re-open the lesson grade):**
  * - [PASS] → harness US immediately
  * - [DISTRACTED] → harness DISTRACTED immediately (draw — wrong-lesson / path dry)
- * - [UNGRADED] → harness UNGRADED immediately (draw — exposure with no score oracle;
- *   not a fail, not “distracted”)
+ * - [UNGRADED] → harness UNGRADED immediately (draw — [TrainingScenarioEnum.BLINDSPOT_EXPOSURE]
+ *   soft-mask-only close; not a fail, not “distracted”)
  * - [CLOSED] — opening turn over / match ended without PASS / DISTRACTED / UNGRADED;
  *   **cannot PASS**. Experience turns may continue until the coach-turn play window ends.
  *   Harness THEM only when that play cutoff (or match end) hits — not mid-window.

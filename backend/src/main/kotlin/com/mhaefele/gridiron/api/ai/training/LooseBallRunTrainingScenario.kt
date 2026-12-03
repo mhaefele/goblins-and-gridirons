@@ -22,7 +22,7 @@ class LooseBallRunTrainingScenario : AbstractLooseBallTrainingScenario(contested
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         val openingPickups = legals.filter { isPassingScenarioMove(it, state, trainerSide, isOpeningMove = true) }
-        requireGoalRunFromEachLanding(state, trainerSide, openingPickups) { action ->
+        TrainingScenarioBoardSupport.requireGoalRunFromEachLanding(scenario.name, state, trainerSide, openingPickups) { action ->
             val run = action as LegalAction.Run
             state.board.players.getValue(run.playerId) to state.board.squareAt(run.path.squares.last())
         }
@@ -34,7 +34,7 @@ class LooseBallRunTrainingScenario : AbstractLooseBallTrainingScenario(contested
     private fun isLessonRun(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
         if (action !is LegalAction.Run || state.board.players[action.playerId]?.team != trainerSide) return false
         else {
-            val carrier = trainerBallCarrierOrNull(state, trainerSide)
+            val carrier = TrainingScenarioBoardSupport.trainerBallCarrierOrNull(state, trainerSide)
             return if (carrier == null) {
                 action.ballEncounter == BallEncounter.PICK_UP
             } else {

@@ -1,19 +1,13 @@
 package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.action.utils.neighbors
 import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
-import com.mhaefele.gridiron.model.board.Board
-import com.mhaefele.gridiron.model.board.BoardSquare
-import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.model.catalog.TeamCard
 import com.mhaefele.gridiron.model.pending.ClaimChallenge
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
-import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.TeamSide
 
 /** Board setup and post-crank validation for one [TrainingScenarioEnum] curriculum episode. */
@@ -22,6 +16,12 @@ abstract class AbstractTrainingScenario {
 
     /** Catalog taxonomy for the Python harness (board vs claim unlock gates). */
     open val family: TrainingScenarioFamily = TrainingScenarioFamily.BOARD
+
+    /**
+     * How [TrainingScenarios.openScenario] builds this drill's opening board.
+     * Default [TrainingSetupKind.BOARD_PLACE]; claim / BlindSpot abstracts override.
+     */
+    open val setupKind: TrainingSetupKind = TrainingSetupKind.BOARD_PLACE
 
     /**
      * When non-null, curriculum difficulty is stored/read under this scenario's name
@@ -172,42 +172,11 @@ abstract class AbstractTrainingScenario {
     open fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState = state
 
     /**
-     * When true, [TrainingScenarios] shuffles claim fillers into empty challenge tableau slots
-     * after placement (see [com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector]).
-     */
-    open val assignsRandomClaimFillers: Boolean = false
-
-    /**
      * Extra opening-menu checks beyond [TrainingScenarios]' default (≥1 legal; ≥1 ``passingLegal``
      * when [hasPassingLessonPath]). Override only for geometry/card invariants the path predicate
      * does not already cover.
      */
     open fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {}
-
-    /**
-     * Placement probe: each [openingActions] landing must still pathfind a scoring Run
-     * ([TrainingBoardBuilder.runPathsAfterRelocating] — no dice / no live submit).
-     */
-    protected fun requireGoalRunFromEachLanding(
-        state: MatchState,
-        trainerSide: TeamSide,
-        openingActions: List<LegalAction>,
-        playerAndLanding: (LegalAction) -> Pair<Player, BoardSquare>,
-    ) {
-        require(openingActions.isNotEmpty()) {
-            "${scenario.name}: no opening path rows to probe for a follow-up goal run"
-        }
-        val setup = TrainingBoardBuilder(state.board)
-        val scoringEndZone = trainerSide.opposite()
-        for (action in openingActions) {
-            val (player, land) = playerAndLanding(action)
-            val paths = setup.runPathsAfterRelocating(player, land, setup.runPathEndsInEndZone(scoringEndZone))
-            require(paths.isNotEmpty()) {
-                "${scenario.name}: after ${action::class.simpleName} (${action.id.value}) " +
-                    "no Run into the $scoringEndZone end zone from ${land.coordinate}"
-            }
-        }
-    }
 
     /**
      * Lesson-path move (``passingLegal``): on the way to drill PASS, including intermediates.
@@ -245,132 +214,4 @@ abstract class AbstractTrainingScenario {
         state.trainingEpisode ?: error("${scenario.name}: trainingEpisode required")
 
     protected fun trainerSide(state: MatchState): TeamSide = requireTrainingEpisode(state).trainerSide
-
-    /**
-     * Board-family difficulty scatter (opponent first, then trainer).
-     * Claim drills use a different order in [com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario.buildBoard]
-     * (trainer first + throw-range / isolate guards) — keep those policies separate on purpose.
-     */
-    protected fun scatterDifficultyExtras(
-        setup: TrainingBoardBuilder,
-        trainerSide: TeamSide,
-        difficulty: Int,
-        opponentAvoid: Collection<BoardSquare> = emptyList(),
-        trainerAvoid: Collection<BoardSquare> = emptyList(),
-    ) {
-        setup.scatterRemainingReserves(trainerSide.opposite(), maxPlayers = difficulty, avoid = opponentAvoid)
-        setup.scatterRemainingReserves(trainerSide, maxPlayers = difficulty, avoid = trainerAvoid)
-    }
-
-    /**
-     * Opponent carrier within 0..2 rows of [carrierNearEndZone] + trainer adjacent; clear around
-     * for difficulty scatter. Used by [StripAndScoreTrainingScenario] and deny-carrier drills.
-     */
-    protected fun buildAdjacentCarrierBlockBoard(
-        setup: TrainingBoardBuilder,
-        trainerSide: TeamSide,
-        carrierNearEndZone: TeamSide,
-        difficulty: Int,
-    ) {
-        val ballHolder = setup.placeRandomPlayerWithBall(
-            trainerSide.opposite(),
-            setup.withinRowsOf(carrierNearEndZone, 0..2, excludeEndZone = true),
-        )
-        setup.placeRandomReserve(trainerSide, setup.emptyAdjacentSquares(ballHolder.square))
-        val clearAround = ballHolder.adjacentSquares()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
-    }
-
-    /** Lesson-path / soft-mask: Block the adjacent opponent ball carrier. */
-    protected fun isAdjacentCarrierBlock(
-        action: LegalAction,
-        state: MatchState,
-        trainerSide: TeamSide,
-    ): Boolean {
-        val carrier = opponentBallCarrierOrNull(state, trainerSide) ?: return false
-        val carrierCoord = state.board.findSquare(carrier.id).coordinate
-        return action is LegalAction.Block && action.destination == carrierCoord
-    }
-
-    protected fun runsIntoEndZone(legals: List<LegalAction>, board: Board, endZone: TeamSide): Boolean =
-        legals.filterIsInstance<LegalAction.Run>().any { run ->
-            board.squareAt(run.path.squares.last()).isEndZone(endZone)
-        }
-
-    /** Trainer's on-pitch ball carrier, or null when the ball has already left (follow-up menus). */
-    protected fun trainerBallCarrierOrNull(state: MatchState, trainerSide: TeamSide): Player? =
-        state.board.players.values.singleOrNull { it.team == trainerSide && it.heldBallId != null }
-
-    /**
-     * Trainer's on-pitch ball carrier. Throws when absent — missing carrier is a broken drill
-     * setup. Soft-mask / PASS predicates use [trainerBallCarrierOrNull] instead.
-     */
-    protected fun trainerBallCarrier(state: MatchState, trainerSide: TeamSide): Player =
-        trainerBallCarrierOrNull(state, trainerSide) ?: error("${scenario.name}: no trainer ball carrier on board")
-
-    protected fun opponentBallCarrierOrNull(state: MatchState, trainerSide: TeamSide): Player? =
-        state.board.players.values.singleOrNull { it.team == trainerSide.opposite() && it.heldBallId != null }
-
-    protected fun opponentBallCarrier(state: MatchState, trainerSide: TeamSide): Player =
-        opponentBallCarrierOrNull(state, trainerSide) ?: error("${scenario.name}: no opponent ball carrier on board")
-
-    protected fun isBlockOnThemBallCarrier(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {
-        if (action !is LegalAction.Block) return false
-        else {
-            val targetId = board.squareAt(action.destination).playerId ?: return false
-            val target = board.players[targetId] ?: return false
-            return target.team == trainerSide.opposite() && target.holdsBall()
-        }
-    }
-
-    protected fun isRunOntoLooseBall(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {
-        if (board.players.values.any { it.team == trainerSide && it.holdsBall() }) return false
-        else {
-            val dest = movementDestination(action) ?: return false
-            val square = board.squareAt(dest)
-            return square.looseBallId != null && square.playerId == null
-        }
-    }
-
-    /** Any [LegalAction.Throw] by the trainer's on-pitch ball carrier. */
-    protected fun isTrainerBallCarrierThrow(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (action !is LegalAction.Throw) return false
-        else {
-            val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
-            return action.playerId == carrier.id
-        }
-    }
-
-    protected fun isThrowToScoringEndZone(action: LegalAction, board: Board, trainerSide: TeamSide): Boolean {
-        val dest = when (action) {
-            is LegalAction.Throw -> action.targetCoordinate
-            else                 -> return false
-        }
-        return isOpponentEndZone(board, dest, trainerSide)
-    }
-
-    /** Scoring end zone for [trainerSide] (the opposition's end zone). */
-    protected fun isOpponentEndZone(board: Board, coordinate: Coordinate, trainerSide: TeamSide): Boolean =
-        board.squareAt(coordinate).isEndZone(trainerSide.opposite())
-
-    protected fun movementDestination(action: LegalAction): Coordinate? =
-        when (action) {
-            is LegalAction.Run        -> action.path.squares.last()
-            is LegalAction.DeclareRun -> action.targetCoordinate
-            is LegalAction.Sidestep   -> action.path.squares.last()
-            else                      -> null
-        }
-
-    protected fun looseBallGuardSquares(board: Board, trainerSide: TeamSide): Set<Coordinate> {
-        val ballSquare = board.allSquares().firstOrNull { it.looseBallId != null && it.playerId == null }
-            ?: return emptySet()
-        val opp = trainerSide.opposite()
-        return neighbors(ballSquare, board)
-            .filter { square ->
-                val id = square.playerId ?: return@filter false
-                board.players[id]?.team == opp
-            }
-            .map { it.coordinate }
-            .toSet()
-    }
 }

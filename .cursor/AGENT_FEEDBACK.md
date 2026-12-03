@@ -125,12 +125,22 @@ that explanation. A good developer writes code that reads the way they’d expla
 it. If you need a separate explanation that doesn’t match the code, rewrite the
 code.
 
+**Anti-pattern (2026-12-03):** A KDoc “Shared outline (1…N)” above an entry that is
+actually a `when (setupKind)` with one arm jumping to the tail and the other hiding
+the real outline in a private helper. Mike asked for a top-level method that *looks
+like* the English outline — the comment is not the deliverable. Hard gate:
+`english-outline-code.mdc` (+ `simple-first.mdc`).
+
 **Example:** “There are two cases” → the code must show `if case1 … else …`
 (or explicit arms), not a mush that only the chat narrative splits.
 
+**Example (good):** `openScenario` body is place/hydrate → configure → open surface →
+clear → park claim → finish; BlindSpot skips middle beats via `…IfNeeded`, not a
+second pipeline.
+
 **Match the spoken outline:** short description → short entry; a wall of lines for a
 handful of beats means extract until the entry reads like the explanation
-(`simple-first.mdc`).
+(`simple-first.mdc` / `english-outline-code.mdc`).
 
 ### C5 — No Rube Goldberg indirection
 If you already have a list of squares / candidates, pass the list and pick.
@@ -425,6 +435,12 @@ Non-frontend / mixed work: stage only. Don’t commit “helpfully.” Don’t l
 related hunks unstaged when the ask was to integrate them. Frontend-only may
 auto-commit per `git-workflow.mdc`.
 
+**Hard gate:** NEVER commit without explicit go-ahead (“commit”, diff-tab commit
+action, “create a commit”). “Implement in focused commits,” “land alongside,”
+“go ahead” on *implementation*, or finishing a cleanup pass is **not** commit
+permission — leave it staged. Soft-reset if you already committed without ask.
+(2026-12-03.)
+
 ### T7 — No new CLI knobs for “just this once”
 Prefer in-code constants / existing flags over new `--train-scenario-*`
 parameters Mike then has to remember. Adjust in code unless he asks for a knob.
@@ -481,6 +497,15 @@ state / eval baselines without being explicit. Metadata hints ≠ action keys
 (challenge slot vs condition/points).
 
 ### A4 — Prefer clearer logs over clever silence
+### C21 — One file writes curriculum drillStatus outcomes
+Sticky / path-track [TrainingDrillStatus] mutations belong in
+`TrainingScenarioGrading` only (PASS / DISTRACTED / UNGRADED / CLOSED / OFF_PATH /
+path-dry / budget-doom / score stamp). `TrainingScenarios` may stamp live status at
+open and reset after placement primes; `TrainingEpisodeEnd` reads clocks + maps to
+`AiTrainingOutcome`. Do not sprinkle `episode.copy(drillStatus = …)` across
+TrainingScenario* call sites — Mike expects one outcome-setting owner.
+(2026-12-03.)
+
 When rewards / drill outcomes happen, make them readable in plain English (often
 one line). Don’t hide the signal in jargon or empty TensorBoard columns.
 Name the real artifact — `claimed=unknown(claimChallenge(0)*+)` is useless when

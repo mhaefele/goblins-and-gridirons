@@ -3,6 +3,7 @@ package com.mhaefele.gridiron.api.ai.training.claim
 import com.mhaefele.gridiron.api.ai.training.AbstractTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.TrainingBoardBuilder
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
+import com.mhaefele.gridiron.api.ai.training.TrainingSetupKind
 import com.mhaefele.gridiron.api.ai.training.TouchdownPassPolicy
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -34,8 +35,7 @@ abstract class AbstractChallengeClaimTrainingScenario(
     val expectedType: KClass<out LegalAction>?,
 ) : AbstractTrainingScenario() {
     override val family = TrainingScenarioFamily.CLAIM
-    /** Keep-set assembly runs in [TrainingScenarios] via [assembleReplaceKeepSet] — not [fillOpenSlots]. */
-    override val assignsRandomClaimFillers = false
+    override val setupKind = TrainingSetupKind.CLAIM_REPLACE_PARK
 
     abstract val focusCondition: ChallengeClaimCondition
 

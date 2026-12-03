@@ -22,11 +22,11 @@ class TdRunTrainingScenario : AbstractTrainingScenario() {
         val tdSquares = setup.squaresAlongRunPaths(setup.runPaths(carrier.player, setup.runPathEndsInEndZone(scoringEndZone)))
         setup.markOppositionScatterAvoid(*tdSquares.toTypedArray())
         val avoid = carrier.adjacentSquares() + tdSquares
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = avoid, trainerAvoid = avoid)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = avoid, trainerAvoid = avoid)
     }
 
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
-        val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrierOrNull(state, trainerSide) ?: return false
         if (action !is LegalAction.Run || action.playerId != carrier.id) return false
         else return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
     }

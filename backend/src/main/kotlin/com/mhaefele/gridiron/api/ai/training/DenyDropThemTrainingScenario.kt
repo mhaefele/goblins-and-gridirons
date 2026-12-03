@@ -22,7 +22,7 @@ class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyImminentBlockThreat(setup, trainerSide, withBall = false)
         val clearAround = setup.scatterAvoidZones()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =

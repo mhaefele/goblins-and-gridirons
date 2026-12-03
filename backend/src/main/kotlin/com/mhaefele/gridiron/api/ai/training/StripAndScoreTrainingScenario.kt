@@ -12,8 +12,8 @@ class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.STRIP_AND_SCORE
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =
-        buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide.opposite(), difficulty)
+        TrainingScenarioBoardSupport.buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide.opposite(), difficulty)
 
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
-        isAdjacentCarrierBlock(action, state, trainerSide)
+        TrainingScenarioBoardSupport.isAdjacentCarrierBlock(action, state, trainerSide)
 }

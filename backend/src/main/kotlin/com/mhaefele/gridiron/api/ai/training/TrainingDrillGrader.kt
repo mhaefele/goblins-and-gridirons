@@ -6,15 +6,14 @@ import com.mhaefele.gridiron.model.MatchState
 import org.springframework.stereotype.Component
 
 /**
- * After every training [com.mhaefele.gridiron.game.turn.MatchActionRunner.play], update
- * [com.mhaefele.gridiron.model.TrainingDrillStatus] so it stays complete:
+ * After every training [com.mhaefele.gridiron.game.turn.MatchActionRunner.play], apply curriculum
+ * status via the single writer ([TrainingScenarioGrading]):
  *
- * 1. Submit path-track + PASS / DISTRACTED ([TrainingScenarios.updatedTrainingEpisode], including
- *    budget-doom DISTRACTED while ON_PATH)
- * 2. [TrainingEpisodeEnd.finalizeIfLessonClosed] — if the opening turn / match is over and status
- *    is still live → [com.mhaefele.gridiron.model.TrainingDrillStatus.CLOSED]
+ * 1. Soft-mask head drop ([TrainingScenarios.updatedTrainingEpisode]) then
+ *    [TrainingScenarioGrading.applyAfterOpeningSubmit] (path-track / PASS / DISTRACTED / score)
+ * 2. [TrainingEpisodeEnd.finalizeIfLessonClosed] → [TrainingScenarioGrading.closeIncompleteDrill]
  *
- * Callers must not grade again. Experience turns after [CLOSED] / [PASS] / [DISTRACTED] see
+ * Callers must not grade again. Experience turns after a final status see
  * [com.mhaefele.gridiron.model.TrainingDrillStatus.isFinal].
  */
 @Component

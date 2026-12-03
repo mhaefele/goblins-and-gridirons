@@ -40,7 +40,7 @@ class HeldPpRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
         val receiver = setup.placeRandomReserve(trainerSide, receiverSquares, playerFilter = setup::canHoldBall)
         // Keep the thrower Open — Marked carriers cannot Throw.
         val clearAround = thrower.adjacentSquares() + receiver.adjacentSquares()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, trainerAvoid = clearAround, opponentAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, trainerAvoid = clearAround, opponentAvoid = clearAround)
     }
 
     override fun actionToPrime(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction {

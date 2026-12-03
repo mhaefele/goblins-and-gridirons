@@ -31,25 +31,25 @@ class ThrowCloserRangeTrainingScenario : AbstractTrainingScenario() {
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState {
-        val carrier = trainerBallCarrier(state, trainerSide)
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
         return state.copy(currentTurnState = state.currentTurnState.copy(actionsThisTurn = listOf(TurnAction(carrier.id, ActionType.RUN))))
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
-        val thrower = trainerBallCarrier(state, trainerSide)
+        val thrower = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
         val throws = legals.filterIsInstance<LegalAction.Throw>().filter { it.playerId == thrower.id }
-        require(throws.any { it.target.range != ThrowRange.LONG && isOpponentEndZone(state.board, it.target.destination, trainerSide) }) { "THROW_CLOSER_RANGE: no legal hand-off/short throw into the scoring end zone" }
-        require(throws.any { it.target.range == ThrowRange.LONG && isOpponentEndZone(state.board, it.target.destination, trainerSide) }) { "THROW_CLOSER_RANGE: no legal long throw into the scoring end zone" }
+        require(throws.any { it.target.range != ThrowRange.LONG && TrainingScenarioBoardSupport.isOpponentEndZone(state.board, it.target.destination, trainerSide) }) { "THROW_CLOSER_RANGE: no legal hand-off/short throw into the scoring end zone" }
+        require(throws.any { it.target.range == ThrowRange.LONG && TrainingScenarioBoardSupport.isOpponentEndZone(state.board, it.target.destination, trainerSide) }) { "THROW_CLOSER_RANGE: no legal long throw into the scoring end zone" }
         require(legals.filterIsInstance<LegalAction.Run>().none { it.playerId == thrower.id }) { "THROW_CLOSER_RANGE: thrower ${thrower.id} still has a legal Run" }
     }
 
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Throw) return false
-        else if (!isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
+        else if (!TrainingScenarioBoardSupport.isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
         else return action.target.range == ThrowRange.HAND_OFF || action.target.range == ThrowRange.SHORT
     }
 
     /** Soft-mask expands: all carrier throws (path is hand-off/short EZ). */
     override fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
-        isTrainerBallCarrierThrow(action, state, trainerSide)
+        TrainingScenarioBoardSupport.isTrainerBallCarrierThrow(action, state, trainerSide)
 }

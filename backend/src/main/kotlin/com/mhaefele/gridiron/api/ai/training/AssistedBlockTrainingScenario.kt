@@ -27,7 +27,7 @@ class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
             setup.emptyAdjacentSquares(blocker.square, excluding = listOf(targetAssisted.square)) { setup.manhattanDistance(it, assister.square) > 1 },
         )
         val clearAround = blocker.adjacentSquares() + assister.adjacentSquares() + targetAssisted.adjacentSquares() + targetUnassisted.adjacentSquares()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {

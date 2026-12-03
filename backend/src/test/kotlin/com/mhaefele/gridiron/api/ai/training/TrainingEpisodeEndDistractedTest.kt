@@ -134,7 +134,7 @@ class TrainingEpisodeEndDistractedTest {
             trainingEpisode = before.trainingEpisode!!.copy(openingTurnEndScoreUs = focusPoints),
         )
         val episode = before.trainingEpisode!!
-        val graded = TrainingScenarioGrading.afterDrillStatusUpdate(pushForward, after, episode)
+        val graded = TrainingScenarioGrading.afterScoreStamp(pushForward, after, episode)
         assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.DISTRACTED)
         assertThat(TrainingEpisodeEnd.trainingOutcome(after.copy(trainingEpisode = graded))).isEqualTo(AiTrainingOutcome.DISTRACTED)
     }
@@ -153,7 +153,7 @@ class TrainingEpisodeEndDistractedTest {
             trainingEpisode = before.trainingEpisode!!.copy(openingTurnEndScoreUs = 0),
         )
         val episode = before.trainingEpisode!!
-        val graded = TrainingScenarioGrading.afterDrillStatusUpdate(pushForward, after, episode)
+        val graded = TrainingScenarioGrading.afterScoreStamp(pushForward, after, episode)
         assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.ON_PATH)
         val closedEp = TrainingEpisodeEnd.finalizeIfLessonClosed(after.copy(trainingEpisode = graded))
         assertThat(closedEp.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)

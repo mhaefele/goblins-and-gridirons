@@ -13,9 +13,12 @@ Public / orchestrating methods should read as a **short outline**: seed → eval
 Helpers and types do the work. If you cannot skim the entry and say what happens, the design is not ready.
 
 **Match the spoken outline.** If the work was described in a handful of beats — or you’d
-explain it that way out loud — the entry should be roughly that many lines. When the
-entry is a wall next to a short description, stop and extract until the outline fits;
-don’t keep stuffing cases into a bloated orchestrator.
+explain it that way out loud — the entry should be roughly that many lines **and those
+lines should be the named beats**, not a comment describing beats the body ignores.
+When the entry is a wall next to a short description — or a clean KDoc outline above a
+`when`/frankenstein body — stop and extract until the entry *is* the explanation
+([`english-outline-code`](english-outline-code.mdc)). Don’t keep stuffing cases into a
+bloated orchestrator.
 
 ## When complexity climbs
 

@@ -35,14 +35,14 @@ class MarkedRunTrainingScenario : AbstractTrainingScenario() {
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
-        val carrier = trainerBallCarrier(state, trainerSide)
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
         require(standingStatus(carrier, state.board) == StandingStatus.MARKED) { "MARKED_RUN: carrier ${carrier.id} is not marked" }
         val carrierLegals = legals.filterIsInstance<LegalAction.PlayerLegalAction>().filter { it.playerId == carrier.id }
         val canSidestep = carrierLegals.any { it is LegalAction.Sidestep }
-        val canRunIn = runsIntoEndZone(carrierLegals, state.board, trainerSide.opposite())
+        val canRunIn = TrainingScenarioBoardSupport.runsIntoEndZone(carrierLegals, state.board, trainerSide.opposite())
         require(canSidestep || canRunIn) { "MARKED_RUN: marked carrier has neither a legal sidestep nor a run into the end zone" }
         val openingSidesteps = legals.filter { isPassingScenarioMove(it, state, trainerSide, isOpeningMove = true) }
-        requireGoalRunFromEachLanding(state, trainerSide, openingSidesteps) { action ->
+        TrainingScenarioBoardSupport.requireGoalRunFromEachLanding(scenario.name, state, trainerSide, openingSidesteps) { action ->
             val sidestep = action as LegalAction.Sidestep
             carrier to state.board.squareAt(sidestep.path.squares.last())
         }
@@ -51,13 +51,13 @@ class MarkedRunTrainingScenario : AbstractTrainingScenario() {
     override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (!isOpeningMove) return isScoringRun(action, state, trainerSide)
         else {
-            val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
+            val carrier = TrainingScenarioBoardSupport.trainerBallCarrierOrNull(state, trainerSide) ?: return false
             return action is LegalAction.Sidestep && action.playerId == carrier.id
         }
     }
 
     private fun isScoringRun(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val carrier = trainerBallCarrierOrNull(state, trainerSide) ?: return false
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrierOrNull(state, trainerSide) ?: return false
         if (action !is LegalAction.Run || action.playerId != carrier.id) return false
         else return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
     }

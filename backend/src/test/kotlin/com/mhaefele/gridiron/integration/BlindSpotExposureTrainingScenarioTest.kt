@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.databind.json.JsonMapper
 
-/** BlindSpot exposure open + soft-mask from classpath bank. */
+/** BlindSpot SCORE / EXPOSURE open + soft-mask from classpath bank partitions. */
 class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
     @Autowired
     private lateinit var matchGame: MatchGame
@@ -32,7 +32,30 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
     private lateinit var jsonMapper: JsonMapper
 
     @Test
-    fun `BLINDSPOT_EXPOSURE opens from bank with soft-mask ids`() {
+    fun `BLINDSPOT_SCORE opens with score-gain target and soft-mask`() {
+        val opened = matchGame.createScenarioMatch(
+            scenario = TrainingScenarioEnum.BLINDSPOT_SCORE,
+            difficulty = 0,
+            episodeMode = TrainingEpisodeMode.EVAL,
+            awayControlledBy = CoachControl.HUMAN,
+            trainerSide = TeamSide.HOME,
+        )
+        val episode = opened.trainingEpisode!!
+        assertThat(episode.scenario).isEqualTo(TrainingScenarioEnum.BLINDSPOT_SCORE)
+        assertThat(episode.drillStatus.isInProgress).isTrue()
+        assertThat(episode.softMaskActionIds).isNotEmpty()
+        assertThat(episode.openingTurnScoreGainTarget).isNotNull().isGreaterThan(0)
+        assertThat(opened.actingSeat()).isEqualTo(TeamSide.HOME)
+
+        val legals = legalMovesGenerator.forActingCoach(opened)
+        val soft = legals.filter { trainingScenarios.isSoftMaskScenarioMove(it, opened) }
+        assertThat(soft).hasSize(1)
+        assertThat(soft.single().id).isEqualTo(episode.currentSoftMaskActionId())
+        assertThat(legals.none { trainingScenarios.isPassingScenarioMove(it, opened) }).isTrue()
+    }
+
+    @Test
+    fun `BLINDSPOT_EXPOSURE opens soft-mask-only with null score target`() {
         val opened = matchGame.createScenarioMatch(
             scenario = TrainingScenarioEnum.BLINDSPOT_EXPOSURE,
             difficulty = 0,
@@ -44,11 +67,8 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
         assertThat(episode.scenario).isEqualTo(TrainingScenarioEnum.BLINDSPOT_EXPOSURE)
         assertThat(episode.drillStatus.isInProgress).isTrue()
         assertThat(episode.softMaskActionIds).isNotEmpty()
+        assertThat(episode.openingTurnScoreGainTarget).isNull()
         assertThat(opened.actingSeat()).isEqualTo(TeamSide.HOME)
-        // Fixture / bank may or may not carry an own-turn score target.
-        if (episode.openingTurnScoreGainTarget != null) {
-            assertThat(episode.openingTurnScoreGainTarget).isGreaterThan(0)
-        }
 
         val legals = legalMovesGenerator.forActingCoach(opened)
         val soft = legals.filter { trainingScenarios.isSoftMaskScenarioMove(it, opened) }
