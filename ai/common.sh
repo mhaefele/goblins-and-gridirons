@@ -99,19 +99,27 @@ profile_names() {
   esac
 }
 
-# Bare ``--scenario`` (no NAME): print numbered pin list from ``output/scenario_catalog.json``.
+# Bare ``--scenario`` (no NAME): refresh catalog from the live backend, then print pins.
 # Same formatter as unknown-pin errors in Python — no hard-coded enum names here.
 list_training_scenarios() {
   ensure_python
-  [[ -f "$SCENARIO_CATALOG" ]] \
-    || die "no scenario catalog at $SCENARIO_CATALOG — run ./train.sh or ./eval.sh once against a live backend (./dev.sh), then retry"
-  "$PYTHON" -c '
-from gridiron_ai.train.api.scenarios import format_scenario_pin_options, load_cached_catalog, set_catalog
-catalog = load_cached_catalog()
-if catalog is None:
-    raise SystemExit("scenario catalog cache unreadable")
-set_catalog(catalog)
-print("Available scenarios (number or name):")
+  BASE_URL="$BASE_URL" "$PYTHON" -c '
+import os
+import sys
+from gridiron_ai.train.api.client import GridironClient
+from gridiron_ai.train.api.scenarios import format_scenario_pin_options, refresh_catalog
+
+base = os.environ.get("BASE_URL", "http://localhost:18080")
+client = GridironClient(base)
+try:
+    catalog = refresh_catalog(client)
+except Exception as exc:
+    print(f"failed to refresh scenario catalog from {base}: {exc}", file=sys.stderr)
+    print("start the backend (./dev.sh) and retry bare --scenario", file=sys.stderr)
+    raise SystemExit(1) from None
+finally:
+    client.close()
+print(f"Available scenarios (number or name; refreshed {len(catalog.entries)} from {base}):")
 print(format_scenario_pin_options(catalog))
 '
 }
@@ -132,13 +140,14 @@ Usage (from ai/; backend must be up — ./dev.sh from repo root):
   ./train.sh
   ./train.sh --profile td
   ./train.sh --scenario MARKED_RUN
-  ./train.sh --scenario TD_RUN --cycles 1
-  ./train.sh --scenario                   # list drills (from catalog cache)
+  ./train.sh --scenario 14,23 --cycles 1
+  ./train.sh --scenario                   # refresh catalog + list drills
 
 Options:
   --profile baseline|general|spread|td|defense|all   profile (default: all)
-  --scenario [NAME]                one drill only (skips full-game train/eval);
-                                   bare --scenario lists drills (number or name)
+  --scenario [NAME[,NAME…]]        one or more drills (comma-separated pins/names;
+                                   skips full-game train/eval);
+                                   bare --scenario refreshes catalog then lists drills
   --cycles N                       stop after N train/eval cycles (default: forever)
   --train-heuristic N              PPO timesteps vs HEURISTIC per cycle (0 = skip)
   --train-lookahead N              PPO timesteps vs LOOKAHEAD per cycle (0 = skip)
@@ -173,14 +182,15 @@ Usage (from ai/; backend must be up — ./dev.sh from repo root):
   ./eval.sh
   ./eval.sh --profile td
   ./eval.sh --scenario MARKED_RUN
-  ./eval.sh --scenario TD_RUN --difficulty 5
-  ./eval.sh --scenario                    # list drills (from catalog cache)
+  ./eval.sh --scenario 14,23 --difficulty 5
+  ./eval.sh --scenario                    # refresh catalog + list drills
   ./eval.sh --phase scenario_a
 
 Options:
   --profile baseline|general|spread|td|defense|all   profile (default: all)
-  --scenario [NAME]                one drill only (skips full-game eval);
-                                   bare --scenario lists drills (number or name)
+  --scenario [NAME[,NAME…]]        one or more drills (comma-separated pins/names;
+                                   skips full-game eval);
+                                   bare --scenario refreshes catalog then lists drills
   --difficulty N                   pin drill difficulty 0–5 (requires --scenario; ignores curriculum JSON)
   --cycles N                       how many eval passes (default: once per profile target)
   --eval-heuristic N               eval games vs HEURISTIC (each pass; 0 = skip)

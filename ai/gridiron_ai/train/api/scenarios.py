@@ -201,7 +201,7 @@ def format_scenario_pin_options(catalog: ScenarioCatalog | None = None) -> str:
 
 
 def resolve_scenario_pin(pin: str, catalog: ScenarioCatalog | None = None) -> ScenarioName:
-    """Map ``--scenario`` pin to canonical catalog name (number, any case, or exact name)."""
+    """Map one ``--scenario`` pin to canonical catalog name (number, any case, or exact name)."""
     catalog = catalog or require_catalog()
     raw = pin.strip()
     if not raw:
@@ -226,3 +226,31 @@ def resolve_scenario_pin(pin: str, catalog: ScenarioCatalog | None = None) -> Sc
         f"Unknown scenario {pin!r}. Options (number or name, case-insensitive):\n"
         f"{format_scenario_pin_options(catalog)}"
     )
+
+
+def resolve_scenario_pins(pin: str, catalog: ScenarioCatalog | None = None) -> list[ScenarioName]:
+    """Map ``--scenario`` value to one or more catalog names (comma-separated pins OK).
+
+    Example: ``14,23`` or ``TD_RUN,BLINDSPOT_SCORE``. Order preserved; duplicates dropped.
+    """
+    catalog = catalog or require_catalog()
+    raw = pin.strip()
+    if not raw:
+        raise ValueError(
+            "Empty --scenario value. Options (number or name, case-insensitive):\n"
+            f"{format_scenario_pin_options(catalog)}"
+        )
+    parts = [part.strip() for part in raw.split(",")]
+    if any(not part for part in parts):
+        raise ValueError(
+            f"Empty entry in --scenario {pin!r} (use comma-separated pins, e.g. 14,23). Options:\n"
+            f"{format_scenario_pin_options(catalog)}"
+        )
+    resolved: list[ScenarioName] = []
+    seen: set[ScenarioName] = set()
+    for part in parts:
+        name = resolve_scenario_pin(part, catalog)
+        if name not in seen:
+            resolved.append(name)
+            seen.add(name)
+    return resolved

@@ -179,7 +179,7 @@ from gridiron_ai.train.ppo_stability import (
     PpoStabilityController,
     knobs_for_level,
 )
-from gridiron_ai.train.api.scenarios import refresh_catalog, require_catalog, resolve_scenario_pin
+from gridiron_ai.train.api.scenarios import refresh_catalog, require_catalog, resolve_scenario_pins
 from gridiron_ai.train.persistence.scenario_focus import clear_focus, path_for_focus, write_focus
 from gridiron_ai.debug.ppo_update_evidence import PpoUpdateEvidenceCallback
 from gridiron_ai.train.tb_callback import GridironMetricsCallback, PeriodicFinalSaveCallback
@@ -781,7 +781,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--verbose", action="store_true", help="Scenario eval opening-mispick policy_diag on THEM games; also PPO update evidence (‖θ‖/approx_kl, PASS-edge adv, opening Δp_chosen US vs fail with played paths)")
     p.add_argument("--super-verbose", action="store_true", help="Implies --verbose; also dumps the full ranked legal menu (idx + probs) on THEM opening mispicks")
     p.add_argument("--phase", choices=EVAL_PHASE_CHOICES, default=None, help="Eval-only: load the zip that phase produced (seed / scenario_a / scenario_b); read-only; one pass")
-    p.add_argument("--scenario", default=None, help="One drill only — skips full-game train/eval (default: cycle all from server)")
+    p.add_argument(
+        "--scenario",
+        default=None,
+        help="One or more drills (comma-separated pins/names, e.g. 14,23) — skips full-game "
+        "train/eval (default: cycle all from server)",
+    )
     p.add_argument(
         "--difficulty",
         type=int,
@@ -1302,7 +1307,7 @@ def _scenario_names(*, pin: str | None) -> list[str]:
     catalog = require_catalog()
     if pin is not None:
         try:
-            return [resolve_scenario_pin(pin, catalog)]
+            return resolve_scenario_pins(pin, catalog)
         except ValueError as exc:
             raise SystemExit(str(exc)) from None
     return catalog.names()

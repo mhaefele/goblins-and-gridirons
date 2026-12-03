@@ -5,10 +5,9 @@ from __future__ import annotations
 import pytest
 
 from gridiron_ai.train.api.scenarios import (
-    ScenarioCatalog,
-    ScenarioInfo,
     format_scenario_pin_options,
     resolve_scenario_pin,
+    resolve_scenario_pins,
     summary_scenario_order,
 )
 from tests.catalog_fixture import install_fixture_catalog
@@ -26,6 +25,20 @@ def test_resolve_scenario_pin_by_summary_number() -> None:
     ordered = summary_scenario_order(catalog)
     assert resolve_scenario_pin("1", catalog) == ordered[0]
     assert resolve_scenario_pin(str(len(ordered)), catalog) == ordered[-1]
+
+
+def test_resolve_scenario_pins_comma_separated() -> None:
+    catalog = install_fixture_catalog()
+    ordered = summary_scenario_order(catalog)
+    assert resolve_scenario_pins("1,2", catalog) == [ordered[0], ordered[1]]
+    assert resolve_scenario_pins(f"{ordered[0]},{ordered[1]}", catalog) == [ordered[0], ordered[1]]
+    assert resolve_scenario_pins("1,1,2", catalog) == [ordered[0], ordered[1]]
+
+
+def test_resolve_scenario_pins_rejects_empty_entry() -> None:
+    install_fixture_catalog()
+    with pytest.raises(ValueError, match="Empty entry"):
+        resolve_scenario_pins("1,")
 
 
 def test_resolve_scenario_pin_unknown_name_lists_numbered_options() -> None:
