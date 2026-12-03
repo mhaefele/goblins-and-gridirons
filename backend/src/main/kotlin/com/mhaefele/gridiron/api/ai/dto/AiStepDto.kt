@@ -8,10 +8,16 @@ import com.mhaefele.gridiron.api.ai.dto.internal.AiStepEnvelopeValidation
  *
  * | Block | Fields | Consumer |
  * |-------|--------|----------|
- * | **Policy** | [policy.obs], [policy.legalMoves] | Model tensor + action mask |
- * | **Harness** | [harness] meta, [harness.rewards], [harness.legalRows] | Gym reward + submit sidecar |
+ * | **Policy** | [policy.obs] | Board / hand tensors |
+ * | **Harness** | [harness] meta, rewards, [harness.legalRows] | Head masks + resolve + submit |
  *
- * [@JsonUnwrapped] on [policy] and [harness] — JSON wire is flat (`obs`, `legalMoves`, `rewards`, …).
+ * [@JsonUnwrapped] on [policy] and [harness] — JSON wire is flat (`obs`, `rewards`, `legalRows`, …).
+ *
+ * **Do not reverse-engineer packed [policy.obs].** Floats / ordinals are the learning
+ * contract only. Board geometry, scores, turn-action log, legals, and curriculum flags
+ * for eval / reward / debug live on [harness] (especially [AiHarnessStepDto.rewards] and
+ * [AiHarnessStepDto.legalRows]). If a fact is missing there, add a harness JSON field —
+ * do not unpack the vector.
  */
 data class AiStepDto<Obs>(
     val schemaVersion: Int = AiObsLayout.SCHEMA_VERSION,
@@ -21,7 +27,7 @@ data class AiStepDto<Obs>(
     val harness: AiHarnessStepDto,
 ) {
     init {
-        AiStepEnvelopeValidation.validate(schemaVersion, policy.legalMoves, harness)
+        AiStepEnvelopeValidation.validate(schemaVersion, harness)
     }
 
     fun isEpisodeEnded(): Boolean = harness.isEpisodeEnded()

@@ -1,0 +1,292 @@
+{
+  "schema": 26,
+  "pipeline": {
+    "stage": "scenario_b",
+    "split": null,
+    "profiles": {}
+  },
+  "source": "scenario_b last_eval after catalog-26 overnight (parked pre schema-27 wipe)",
+  "metric": "claim_opening_mass primary = mean opening_expected_p_best_mean on CLAIM_*/DENY_*/CHALLENGE_* (soft-mask-off eval)",
+  "pass_bar": "schema27 claim_Ep >= 1.5x this claim_Ep; board_Ep and board_US within -10% relative",
+  "claim_Ep": 0.46127100657551257,
+  "board_Ep": 0.7667415773271115,
+  "claim_rank_med": 1.7583333333333333,
+  "board_rank_med": 1.1,
+  "board_US": 0.9272727272727272,
+  "n_claim": 22,
+  "n_board": 11,
+  "per_scenario": [
+    {
+      "scenario": "ASSISTED_BLOCK",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.3575088616865617,
+      "opening_expected_rank_best_mean": 3.7,
+      "winrate": 0.75,
+      "slice": "board"
+    },
+    {
+      "scenario": "CHALLENGE_REPLACE",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": null,
+      "opening_expected_rank_best_mean": null,
+      "winrate": 1.0,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_ALL_HANDS",
+      "difficulty": 0,
+      "opening_expected_p_best_mean": 0.4569979858498494,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 0.25,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_CLEAN_SWEEP",
+      "difficulty": 0,
+      "opening_expected_p_best_mean": 0.8025470263549332,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 0.0,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_CONNECT",
+      "difficulty": 4,
+      "opening_expected_p_best_mean": 0.00820620234760113,
+      "opening_expected_rank_best_mean": 84.0,
+      "winrate": 0.05,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_DROP_THEM",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.35411537441735763,
+      "opening_expected_rank_best_mean": 2.15,
+      "winrate": 0.8,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_FAN_OUT",
+      "difficulty": 3,
+      "opening_expected_p_best_mean": 0.2825105883005389,
+      "opening_expected_rank_best_mean": 4.55,
+      "winrate": 0.65,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_GRAB_IT",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.6984971790215907,
+      "opening_expected_rank_best_mean": 1.4210526315789473,
+      "winrate": 0.95,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_HOLD_THE_PIT",
+      "difficulty": 1,
+      "opening_expected_p_best_mean": 0.12231822512665554,
+      "opening_expected_rank_best_mean": 17.75,
+      "winrate": 0.35,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_HUDDLE_UP",
+      "difficulty": 1,
+      "opening_expected_p_best_mean": 0.12406415225090832,
+      "opening_expected_rank_best_mean": 3.75,
+      "winrate": 0.8,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_KEEP_RUNNING",
+      "difficulty": 1,
+      "opening_expected_p_best_mean": 0.326425563339143,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 0.6,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_LOCK_THEM_DOWN",
+      "difficulty": 3,
+      "opening_expected_p_best_mean": 0.4520641955505564,
+      "opening_expected_rank_best_mean": 1.25,
+      "winrate": 0.85,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_PLAY_TO_THE_STANDS",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.6701689481404451,
+      "opening_expected_rank_best_mean": 1.6666666666666667,
+      "winrate": 0.1,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_PUSH_FORWARD",
+      "difficulty": 4,
+      "opening_expected_p_best_mean": 0.5650909691010771,
+      "opening_expected_rank_best_mean": 1.2,
+      "winrate": 0.45,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_SEND_THEM_OFF",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.3876660838048479,
+      "opening_expected_rank_best_mean": 2.15,
+      "winrate": 0.35,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_SEND_THEM_OFF_FOUL",
+      "difficulty": 4,
+      "opening_expected_p_best_mean": 0.09403140935626324,
+      "opening_expected_rank_best_mean": 32.4,
+      "winrate": 0.45,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_STAR_TURN",
+      "difficulty": 0,
+      "opening_expected_p_best_mean": 0.04134990278167559,
+      "opening_expected_rank_best_mean": 10.4,
+      "winrate": 0.1,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_STRIP_IT",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9998877486323089,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 0.15,
+      "slice": "claim"
+    },
+    {
+      "scenario": "CLAIM_THREAD_THE_NEEDLE",
+      "difficulty": 4,
+      "opening_expected_p_best_mean": 0.06270457746454602,
+      "opening_expected_rank_best_mean": 37.8,
+      "winrate": 0.35,
+      "slice": "claim"
+    },
+    {
+      "scenario": "DENY_DROP_THEM",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.6294922953588509,
+      "opening_expected_rank_best_mean": 2.25,
+      "winrate": 1.0,
+      "slice": "claim"
+    },
+    {
+      "scenario": "DENY_LOCK_THEM_DOWN",
+      "difficulty": 4,
+      "opening_expected_p_best_mean": 0.4244208987428144,
+      "opening_expected_rank_best_mean": 1.85,
+      "winrate": 0.8,
+      "slice": "claim"
+    },
+    {
+      "scenario": "DENY_PICKUP",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.8167700216537185,
+      "opening_expected_rank_best_mean": 1.2,
+      "winrate": 0.95,
+      "slice": "claim"
+    },
+    {
+      "scenario": "DENY_STRIP_IT",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.8791289297199285,
+      "opening_expected_rank_best_mean": 1.1,
+      "winrate": 0.95,
+      "slice": "claim"
+    },
+    {
+      "scenario": "DENY_TD",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9495038673456664,
+      "opening_expected_rank_best_mean": 1.05,
+      "winrate": 0.95,
+      "slice": "claim"
+    },
+    {
+      "scenario": "HELD_DO_OVER",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9884690639175303,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 0.85,
+      "slice": "board"
+    },
+    {
+      "scenario": "HELD_PP_REROLL",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.6213515378823196,
+      "opening_expected_rank_best_mean": 1.2,
+      "winrate": 0.85,
+      "slice": "board"
+    },
+    {
+      "scenario": "HELD_SS_REROLL",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9741872656608892,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 1.0,
+      "slice": "board"
+    },
+    {
+      "scenario": "LOOSE_BALL_RUN",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.8297041032142118,
+      "opening_expected_rank_best_mean": 1.1,
+      "winrate": 1.0,
+      "slice": "board"
+    },
+    {
+      "scenario": "MARKED_RUN",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.5049143240804519,
+      "opening_expected_rank_best_mean": 1.45,
+      "winrate": 0.95,
+      "slice": "board"
+    },
+    {
+      "scenario": "STRIP_AND_SCORE",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9995077455769665,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 1.0,
+      "slice": "board"
+    },
+    {
+      "scenario": "TD_RUN",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.8239487955413587,
+      "opening_expected_rank_best_mean": 1.0,
+      "winrate": 1.0,
+      "slice": "board"
+    },
+    {
+      "scenario": "THROW_CLOSER_RANGE",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.8217388612541999,
+      "opening_expected_rank_best_mean": 1.2,
+      "winrate": 0.9,
+      "slice": "board"
+    },
+    {
+      "scenario": "THROW_OPEN_RECEIVER",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.9511750163796103,
+      "opening_expected_rank_best_mean": 1.05,
+      "winrate": 0.95,
+      "slice": "board"
+    },
+    {
+      "scenario": "THROW_TO_ENDZONE",
+      "difficulty": 5,
+      "opening_expected_p_best_mean": 0.5616517754041264,
+      "opening_expected_rank_best_mean": 2.4,
+      "winrate": 0.95,
+      "slice": "board"
+    }
+  ]
+}

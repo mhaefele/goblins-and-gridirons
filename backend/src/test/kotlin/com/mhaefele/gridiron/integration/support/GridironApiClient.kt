@@ -52,12 +52,13 @@ class GridironApiClient(
 
     fun catalogPitches(): PitchCatalogDto = get("/api/catalog/pitches")
 
-    fun defaultCreateMatchRequest(): CreateMatchRequest {
+    fun defaultCreateMatchRequest(coachA: TeamSide = TeamSide.HOME): CreateMatchRequest {
         val teams = catalogTeams().teams
         require(teams.size >= 2) { "Catalog must list at least two teams" }
         return CreateMatchRequest(
             homeTeamId = teams[0].id,
             awayTeamId = teams[1].id,
+            coachA = coachA,
         )
     }
 

@@ -6,6 +6,7 @@ __pycache__/
 .mypy_cache/
 
 # Generated under output/ (profile subdirs: general/spread/td/defense, …)
+output/.start_over_last/
 output/checkpoints/*
 !output/checkpoints/.gitkeep
 output/evals/*
@@ -13,6 +14,8 @@ output/evals/*
 output/runs/
 output/expert/*
 !output/expert/.gitkeep
+output/scenario-bank/
+output/blindspots/
 output/scenario_catalog.json
 output/exported/
 *.zip

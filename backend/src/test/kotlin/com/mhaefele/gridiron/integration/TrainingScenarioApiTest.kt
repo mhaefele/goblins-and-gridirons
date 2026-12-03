@@ -1,12 +1,12 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioFamily
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
+import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
+import com.mhaefele.gridiron.model.TrainingScenarioFamily
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.shared.TeamSide
 import org.assertj.core.api.Assertions.assertThat
@@ -21,9 +21,6 @@ class TrainingScenarioApiTest : BaseApiTest() {
 
     @Autowired
     private lateinit var legalMovesGenerator: LegalMovesGenerator
-
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
 
     @BeforeEach
     fun randomDice() {
@@ -52,6 +49,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
         assertThat(claim.difficultyProxy).isNull()
         assertThat(claim.gatesProgress).isTrue()
 
+        assertThat(entries.single { it.name == TrainingScenarioEnum.BLINDSPOT_SCORE }.gatesProgress).isTrue()
         assertThat(entries.filter { !it.gatesProgress }.map { it.name }).containsExactlyInAnyOrder(
             TrainingScenarioEnum.LOOSE_BALL_BOUNCE,
             TrainingScenarioEnum.CLAIM_STAR_TURN,
@@ -59,6 +57,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
             TrainingScenarioEnum.CHALLENGE_REPLACE,
             TrainingScenarioEnum.DENY_LOCK_THEM_DOWN,
             TrainingScenarioEnum.DENY_PICKUP,
+            TrainingScenarioEnum.BLINDSPOT_EXPOSURE,
         )
     }
 
@@ -93,9 +92,11 @@ class TrainingScenarioApiTest : BaseApiTest() {
         val softMask = step.harness.legalRows.filter { it.softMaskLegal }
         val passing = step.harness.legalRows.filter { it.passingLegal }
         when (scenario) {
-            TrainingScenarioEnum.MARKED_RUN -> {
+            TrainingScenarioEnum.MARKED_RUN,
+            TrainingScenarioEnum.LOOSE_BALL_RUN -> {
+                // Multi-step: opening expected (= passing) matches soft-mask; drill PASSes on TD only.
                 assertThat(softMask).isNotEmpty()
-                assertThat(passing).isEmpty()
+                assertThat(passing).isEqualTo(softMask)
             }
             TrainingScenarioEnum.THROW_TO_ENDZONE,
             TrainingScenarioEnum.THROW_CLOSER_RANGE,
@@ -105,46 +106,109 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 assertThat(passing).isNotEmpty()
                 assertThat(passing).isSubsetOf(softMask)
             }
-            TrainingScenarioEnum.LOOSE_BALL_BOUNCE -> {
-                assertThat(softMask).isEmpty()
-                assertThat(passing).isNotEmpty()
+            TrainingScenarioEnum.LOOSE_BALL_BOUNCE  -> {
+                // Exposure-only — no lesson path; soft-mask may stay empty until a contract exists.
+                assertThat(passing).isEmpty()
             }
-            else                                   -> {
-                // Claim drills open on forced replace: soft-mask bait discard, PASS only after the claim.
-                if (scenario.name.startsWith("CLAIM_")) {
-                    assertThat(softMask).isNotEmpty()
-                    assertThat(passing).isEmpty()
-                } else {
-                    assertThat(softMask).isNotEmpty()
-                    assertThat(passing).isEqualTo(softMask)
-                }
+            TrainingScenarioEnum.BLINDSPOT_SCORE,
+            TrainingScenarioEnum.BLINDSPOT_EXPOSURE -> {
+                // Bank soft-mask only — no lesson PASS path (SCORE grades on score gain).
+                assertThat(passing).isEmpty()
+                assertThat(softMask).isNotEmpty()
+            }
+            else                                    -> {
+                // Soft-mask defaults to the lesson path (claim bait replace included).
+                assertThat(softMask).isNotEmpty()
+                assertThat(passing).isEqualTo(softMask)
             }
         }
     }
 
     @Test
-    fun `GUI submit grades training drill status on scenario matches`() {
+    fun `LOOSE_BALL_RUN soft-masks pickup then EZ continue and PASSes on score`() {
         withRandomDiceRetries {
-            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN))
-            val state = loadMatch(response.matchId)
-            assertThat(state.trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.STILL_IN_PROGRESS)
-            val passing = legalMovesGenerator.forActingCoach(state).filter { trainingScenarios.isPassingScenarioMove(it, state) }
-            check(passing.isNotEmpty()) { "LOOSE_BALL_RUN: expected a passing opening move" }
-            api.play(response.matchId, passing.first().id)
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN, difficulty = 0))
+            val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            val openingSoft = opening.harness.legalRows.filter { it.softMaskLegal }
+            val openingPass = opening.harness.legalRows.filter { it.passingLegal }
+            assertThat(openingSoft).isNotEmpty()
+            assertThat(openingPass).isEqualTo(openingSoft)
+            assertThat(openingPass).allMatch { it.action is LegalAction.Run && (it.action as LegalAction.Run).ballEncounter == BallEncounter.PICK_UP }
+            // Shortest pickup leaves the most residual MA for the EZ continue.
+            val pickup = openingPass.map { it.action }.filterIsInstance<LegalAction.Run>().minBy { it.path.steps }
+
+            val afterPickup = api.aiSubmit(response.matchId, pickup.id, forSeat = TeamSide.HOME)
+            val afterPickupState = loadMatch(response.matchId)
+            assertThat(afterPickupState.trainingEpisode!!.drillStatus.isInProgress).isTrue()
+            val continueRows = afterPickup.next.harness.legalRows.ifEmpty { api.aiStep(response.matchId, forSeat = TeamSide.HOME).harness.legalRows }
+            val continueSoft = continueRows.filter { it.softMaskLegal }
+            assertThat(continueSoft).isNotEmpty()
+            assertThat(continueRows.filter { it.passingLegal }).isEqualTo(continueSoft)
+            val scoringEndZone = afterPickupState.trainingEpisode!!.trainerSide.opposite()
+            assertThat(continueSoft).allMatch { row ->
+                val run = row.action as? LegalAction.Run ?: return@allMatch false
+                afterPickupState.board.squareAt(run.path.squares.last()).isEndZone(scoringEndZone)
+            }
+
+            api.aiSubmit(response.matchId, continueSoft.first().action.id, forSeat = TeamSide.HOME)
             assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
         }
     }
 
     @Test
-    fun `soft-mask scenario flags clear after the first player action`() {
+    fun `one-shot drill PASSes when expected move comes after a distractor action`() {
         withRandomDiceRetries {
-            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.LOOSE_BALL_RUN))
+            // Two trainers + assisted/unassisted targets: burn a non-PASS Block, then the assisted one.
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.ASSISTED_BLOCK))
             val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
-            val pickup = opening.harness.legalRows.first { it.softMaskLegal }
-            val submitted = api.aiSubmit(response.matchId, pickup.legalActionId, forSeat = TeamSide.HOME)
-            val nextChoices = submitted.next.harness.legalRows.ifEmpty { api.aiStep(response.matchId, forSeat = TeamSide.HOME).harness.legalRows }
-            assertThat(nextChoices).isNotEmpty()
-            assertThat(nextChoices).noneMatch { it.softMaskLegal }
+            val distractor = opening.harness.legalRows.first { !it.passingLegal && it.action is LegalAction.Block }
+            api.aiSubmit(response.matchId, distractor.action.id, forSeat = TeamSide.HOME)
+
+            val afterDistractor = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            val passing = afterDistractor.harness.legalRows.filter { it.passingLegal }
+            assertThat(passing).isNotEmpty()
+            // One-shot follow-up soft-masks the frozen opening PASS ids when still legal.
+            assertThat(afterDistractor.harness.legalRows.filter { it.softMaskLegal }).isEqualTo(passing)
+            api.aiSubmit(response.matchId, passing.first().action.id, forSeat = TeamSide.HOME)
+            assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
+        }
+    }
+
+    @Test
+    fun `TD_RUN packs the next step after scoring without trainer-carrier errors`() {
+        withRandomDiceRetries {
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
+            val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            val passing = opening.harness.legalRows.first { it.passingLegal }
+            val submitted = api.aiSubmit(response.matchId, passing.action.id, forSeat = TeamSide.HOME)
+            assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
+            // Packing after PASS must not re-run opening predicates (no ball carrier left).
+            assertThat(submitted.next.harness.legalRows).noneMatch { it.passingLegal || it.softMaskLegal }
+        }
+    }
+
+    @Test
+    fun `TD_RUN throw then former-carrier EZ run does not PASS`() {
+        withRandomDiceRetries {
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN, difficulty = 1))
+            val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            val throwAway = opening.harness.legalRows.firstOrNull { it.action is LegalAction.Throw } ?: error("TD_RUN d1: need a Throw legal to exercise throw-then-run")
+            api.aiSubmit(response.matchId, throwAway.action.id, forSeat = TeamSide.HOME)
+
+            val afterThrow = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            // Non-passing throw leaves the lesson track.
+            assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus)
+                .isEqualTo(TrainingDrillStatus.OFF_PATH)
+            assertThat(afterThrow.harness.legalRows).noneMatch { it.passingLegal || it.softMaskLegal }
+            val board = loadMatch(response.matchId).board
+            val ezRun = afterThrow.harness.legalRows.firstOrNull { row ->
+                val run = row.action as? LegalAction.Run ?: return@firstOrNull false
+                board.squareAt(run.path.squares.last()).isEndZone(TeamSide.AWAY)
+            } ?: error("TD_RUN d1: need a ball-less EZ Run still legal after the throw")
+            api.aiSubmit(response.matchId, ezRun.action.id, forSeat = TeamSide.HOME)
+            // Ball-less EZ run is not the lesson Run-TD — stay off-path (or BAD_TD if graded as wrong TD).
+            assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus)
+                .isIn(TrainingDrillStatus.OFF_PATH, TrainingDrillStatus.BAD_TD)
         }
     }
 
@@ -195,15 +259,15 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 // Claim foul drill opens on forced replace (soft bait, no PASS); claim after discard.
                 if (scenario == TrainingScenarioEnum.CLAIM_SEND_THEM_OFF_FOUL) {
                     val opening = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
-                    api.play(response.matchId, opening.harness.legalRows.first { it.softMaskLegal }.legalActionId)
+                    api.play(response.matchId, opening.harness.legalRows.first { it.softMaskLegal }.action.id)
                     state = loadMatch(response.matchId)
                 }
-                val legals = legalMovesGenerator.forActingCoach(state)
-                assertThat(legals.any { trainingScenarios.isPassingScenarioMove(it, state) })
-                    .withFailMessage("$scenario d$difficulty: no passing legal among ${legals.map { it::class.simpleName }}")
+                val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+                assertThat(step.harness.legalRows.any { it.passingLegal })
+                    .withFailMessage("$scenario d$difficulty: no passing legal among ${step.harness.legalRows.map { it.action::class.simpleName }}")
                     .isTrue()
                 // Enumerate every row the way training does — must not 500 on wrong-type focus tags.
-                assertThat(api.aiStep(response.matchId, forSeat = TeamSide.HOME).harness.legalRows).isNotEmpty()
+                assertThat(step.harness.legalRows).isNotEmpty()
             }
         }
     }
@@ -213,5 +277,20 @@ class TrainingScenarioApiTest : BaseApiTest() {
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.HELD_PP_REROLL))
         val legals = legalMovesGenerator.forActingCoach(loadMatch(response.matchId))
         assertThat(legals.filterIsInstance<LegalAction.ChooseThrowReroll>()).isNotEmpty()
+    }
+
+    @Test
+    fun `HELD_SS_REROLL opens with ChooseBlockReroll as the passing held-check move`() {
+        // Regression: best-move used to cast root pending as BlockContinuation; budgeted block
+        // parks under RegularPlayerAction.delegate — openScenario then failed every placement.
+        repeat(8) {
+            val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.HELD_SS_REROLL))
+            val state = loadMatch(response.matchId)
+            val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
+            assertThat(step.harness.legalRows.map { it.action }.filterIsInstance<LegalAction.ChooseBlockReroll>()).isNotEmpty()
+            assertThat(step.harness.legalRows.any { it.passingLegal })
+                .withFailMessage("HELD_SS_REROLL: no passing legal; kinds=${step.harness.legalRows.map { it.action::class.simpleName }} pending=${state.currentTurnState.pendingDecision?.let { it::class.simpleName }}")
+                .isTrue()
+        }
     }
 }

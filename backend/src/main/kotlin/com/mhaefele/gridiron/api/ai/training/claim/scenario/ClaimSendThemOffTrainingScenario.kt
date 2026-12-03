@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 
 /** Block / Foul the target. Card needs an injury; drill PASS is the block attempt. Soft-mask is default [claimsFocus]. */
 @Component
-class ClaimSendThemOffTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Block::class) {
+internal class ClaimSendThemOffTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Block::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_SEND_THEM_OFF
     override val focusCondition = SEND_THEM_OFF
     override val succeedsOnAttempt = true

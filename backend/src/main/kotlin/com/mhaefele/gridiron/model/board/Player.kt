@@ -1,9 +1,9 @@
 package com.mhaefele.gridiron.model.board
 
-import com.mhaefele.gridiron.shared.PlayerId
-import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.model.catalog.PositionProfile
 import com.mhaefele.gridiron.model.catalog.canHoldBall
+import com.mhaefele.gridiron.shared.PlayerId
+import com.mhaefele.gridiron.shared.TeamSide
 
 /**
  * Persisted player status on the pitch or in the dugout.
@@ -23,6 +23,8 @@ enum class PlayerStatus {
 
 /**
  * A player token — attributes without grid position.
+ *
+ * Catalog [profile] is runtime-only on dumps — see [com.mhaefele.gridiron.model.persistence.PersistentPlayer].
  */
 data class Player(
     val id: PlayerId,

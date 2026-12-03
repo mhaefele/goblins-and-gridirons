@@ -99,8 +99,13 @@ data class BoardDefinition(
  * Layout is fully encoded in the internal grid — no separate definition reference at runtime.
  */
 data class Board(
-    private val squares: Map<Coordinate, BoardSquare>,
+    /**
+     * Pitch grid keyed by coordinate. Prefer [squareAt] / [allSquares] at call sites.
+     * JSON dumps use [com.mhaefele.gridiron.model.persistence.PersistentBoard].
+     */
+    val squares: Map<Coordinate, BoardSquare>,
     val reserves: Map<TeamSide, ReservesArea>,
+    /** Runtime map keyed by id. JSON dumps omit [Player.profile] via [com.mhaefele.gridiron.model.persistence.PersistentPlayer]. */
     val players: Map<PlayerId, Player>,
     val balls: Map<BallId, Ball>,
 ) {

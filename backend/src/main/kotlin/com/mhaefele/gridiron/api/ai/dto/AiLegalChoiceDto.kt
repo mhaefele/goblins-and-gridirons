@@ -1,71 +1,37 @@
 package com.mhaefele.gridiron.api.ai.dto
 
-import com.mhaefele.gridiron.api.dto.response.PotentialChallengeClaim
-import com.mhaefele.gridiron.shared.LegalActionId
+import com.mhaefele.gridiron.api.dto.response.LegalAction
 
 /**
- * One legal choice in AI form — [kind] + ordered free [factors] + [sugarFactors] + submit sidecar.
+ * One harness legal row — GUI-shaped [LegalAction] plus train stamps and gym catalog index.
  *
- * ## Factors (schema 10)
- *
- * [factors] = **free choices only** (MultiDiscrete / `resolve_action` match key).
- * [sugarFactors] = pending-fixed identity (actor/target implied by continuation) — debug / docs;
- * not matched. [legalActionId] still encodes full domain identity for submit.
- * Harness joint head: free [AiFactor.Actor] playerIndex × [kindIndex] (actor `0` when omitted).
- *
- * | kind | free factors |
- * |------|--------------|
- * | path / throw / block / foul / standUp / reserves / declareRun / throwTeammateSelect | `[Actor, BoardTarget]` |
- * | `throwTeammate` / `quickReleaseThrow` / `placeLooseBall` | `[BoardTarget]` (actor sugar) |
- * | `declineOffer` / `reroll` / `adjustByDoOver` / play-bonus | `[]` |
- * | `claimChallenge` / `replaceChallenge` | `[ChallengeSlot]` |
- *
- * Geometry [AiFactor.AttachedBonus] rides in [sugarFactors] (schema 15+).
+ * Policy samples [catalogIndex] in `Discrete(GYM_CATALOG_N)`; resolve matches that index to
+ * a row and submits [action].id. Menu family is on [AiHarnessStepDto.menuFamily], not per row.
+ * Sidecars / richer row meta are TODO (`ai/PPO_STRATEGY.md` § Next model upgrades).
  */
 data class AiLegalChoiceDto(
+    val action: LegalAction,
     /**
-     * Policy kind (`run`, `declineOffer`, …) — human/debug; same as [AiLegalKind.name].
-     * Not used as the MultiDiscrete kind head (see [kindIndex]).
+     * Gym Discrete index in `0 .. GYM_CATALOG_N-1` ([AiPolicyHeadAxes]).
+     * Server-owned encoding — Python must not re-derive band math.
      */
-    val kind: AiLegalKind,
-
+    val catalogIndex: Int,
     /**
-     * 0-based [AiLegalKind.ordinal] — joint MultiDiscrete axis with free actor in the harness
-     * (`actorPlayerIndex * kindHeadSize + kindIndex`). Always equals [kind].ordinal.
+     * Perspective pitch linear `0 .. 164` for spatial gather (finish-B); **-1** = no square
+     * (bench / non-geometry). Not a padded-menu annotation sidecar — gather keys only.
      */
-    val kindIndex: Int,
-
-    /** Free decision factors after [kind], in question order. Empty when kind needs no further pick. */
-    val factors: List<AiFactor>,
-
+    val pitchActorLin: Int = -1,
+    /** Perspective pitch linear for dest / Ball Guard; **-1** when the move has no board dest. */
+    val pitchDestLin: Int = -1,
     /**
-     * Pending-fixed factors (not free). Omitted from MultiDiscrete matching; still useful for
-     * humans / exports. Sugar also lives inside [legalActionId] for engine submit.
-     */
-    val sugarFactors: List<AiFactor> = emptyList(),
-
-    /** Sidecar for `POST /api/ai/matches/{id}/submit` (and GUI `POST .../legal-actions/submit`) — not part of the policy output vector. */
-    val legalActionId: LegalActionId,
-
-    /**
-     * Challenge cards this action could claim (same as GUI [LegalAction.potentialChallengeClaims]).
-     * Harness / shaping sidecar — not part of the MultiDiscrete factor tuple.
-     */
-    val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
-
-    /**
-     * Would grade [TrainingDrillStatus.PASS] on the opening coach turn.
-     * Choice drills (throw target, marked-run follow-up, …) may flag a strict PASS subset while
-     * [softMaskLegal] covers a wider action class (e.g. all carrier throws).
+     * On the lesson path toward drill PASS (may be an intermediate step).
+     * Not the grade itself — [TrainingDrillStatus] / trainingOutcome own that.
+     * Soft-mask defaults to this set; choice drills may widen [softMaskLegal] with fail distractors.
      */
     val passingLegal: Boolean = false,
-
     /**
-     * Rows that receive soft-mask logit bias. Does **not** remove other legal rows.
+     * Soft-mask logit bias (train sampling tilt) — lesson path, optionally plus fail distractors.
+     * Does **not** remove other legal rows. Remap onto catalog logits in Python — not a policy feature.
      */
     val softMaskLegal: Boolean = false,
-) {
-    init {
-        require(kindIndex == kind.ordinal) { "kindIndex=$kindIndex != kind.ordinal=${kind.ordinal} for $kind" }
-    }
-}
+)

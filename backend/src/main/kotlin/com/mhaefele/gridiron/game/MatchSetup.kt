@@ -83,3 +83,24 @@ private fun setupPlayerId(team: TeamSide, index: Int): PlayerId {
     }
     return PlayerId("$prefix$index")
 }
+
+/**
+ * Roster index encoded in [setupPlayerId] (`h3` / `a0`). Used when JSON persistence reinflates
+ * [PositionProfile] from [TeamCatalog] instead of storing the profile blob.
+ *
+ * TODO(backlog Quick TODO): promote to a first-class [PlayerId] (team + roster index) so this
+ * parse is not string convention forever.
+ */
+fun setupRosterIndex(playerId: PlayerId, team: TeamSide): Int {
+    val prefix = when (team) {
+        TeamSide.HOME -> "h"
+        TeamSide.AWAY -> "a"
+    }
+    require(playerId.value.startsWith(prefix)) {
+        "Player ${playerId.value} is not a setup id for $team (expected prefix '$prefix')"
+    }
+    val index = playerId.value.removePrefix(prefix).toIntOrNull()
+        ?: error("Player ${playerId.value} has no roster index after prefix '$prefix'")
+    require(index >= 0) { "Roster index must be ≥ 0, was $index for ${playerId.value}" }
+    return index
+}

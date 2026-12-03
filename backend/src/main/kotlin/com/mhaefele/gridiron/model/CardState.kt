@@ -15,6 +15,8 @@ import com.mhaefele.gridiron.shared.TeamSide
  *
  * Stores [ChallengeCardDefinition] throughout — catalog ids stay on [ChallengeCardDefinition.id]
  * for uniqueness / refund identity, not as a parallel currency callers translate through.
+ *
+ * JSON dumps use [com.mhaefele.gridiron.model.persistence.PersistentCardState].
  */
 data class CardState(
     /** Exactly three tableau slots; `null` = empty (awaiting Refresh). */
@@ -28,8 +30,12 @@ data class CardState(
     /** Claims by the active coach this turn (Clean Sweep when this reaches 3). */
     val claimsThisTurn: Int = 0,
     /**
-     * Ball ids the active coach's team held at the start of their PLAYER_ACTION window
-     * (Grab It!). Cleared / refreshed when a coach's action window opens.
+     * Ball ids the active coach's team held when their **PLAYER_ACTION** window opened
+     * (Grab It! — engine name still says “turn start”; that is **not** [com.mhaefele.gridiron.shared.TurnPhase.TURN_START]).
+     * Written in [com.mhaefele.gridiron.game.cards.ChallengeTurnSteps.openActionWindow] at
+     * PLAYER_ACTION / SEED (after Gang Up + Pre-Turn). Cleared in end-of-turn cleanup.
+     *
+     * AI packs a us/not-us bit from this set when perspective is the active coach — no parallel field.
      */
     val ballsPossessedAtTurnStart: Set<BallId> = emptySet(),
 ) {

@@ -20,15 +20,13 @@ import org.springframework.stereotype.Component
  * any discard. No trusted keep-set oracle yet (own-turn claim search still missing).
  */
 @Component
-class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
+internal class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.CHALLENGE_REPLACE
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         setup.placeRandomReserve(trainerSide, setup::emptyPlayable)
         setup.placeRandomReserve(trainerSide.opposite(), setup::emptyPlayable)
-        scatterDifficultyExtras(setup, trainerSide, difficulty)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState {
@@ -58,6 +56,6 @@ class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
         require(replaces.size == 3) { "CHALLENGE_REPLACE: expected 3 ReplaceChallenge legals, was ${replaces.size}" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         action is LegalAction.ReplaceChallenge
 }

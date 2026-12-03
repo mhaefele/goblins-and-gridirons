@@ -16,13 +16,13 @@ import org.springframework.stereotype.Component
  * Sidestep off or Block the threat before their knockdown ([ai/BLINDSPOTS.md] `left-claim-open`).
  */
 @Component
-class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
+internal class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_DROP_THEM
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyImminentBlockThreat(setup, trainerSide, withBall = false)
         val clearAround = setup.scatterAvoidZones()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =
@@ -30,9 +30,8 @@ class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         require(state.cards.activeCards().any { it.challenge == DROP_THEM }) { "${scenario.name}: Drop Them! must be active" }
-        require(legals.any { isSoftMaskOpeningMove(it, state, trainerSide) }) { "${scenario.name}: no Sidestep escape or Block on the Drop Them threat" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        DenyImminentBlock.isSoftMaskEscapeOrBlock(action, state, trainerSide)
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        DenyImminentBlock.isEscapeOrBlock(action, state, trainerSide)
 }

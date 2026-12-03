@@ -13,7 +13,7 @@ export const ACTION_TYPE_COLORS: Partial<Record<LegalActionType, ActionTypeColor
     FOUL: { fill: "#ef4444", stroke: "#991b1b", label: "Foul" },
     STAND_UP: { fill: "#fbbf24", stroke: "#b45309", label: "Stand up" },
     RESERVES: { fill: "#94a3b8", stroke: "#475569", label: "Reserves" },
-    SKIP: { fill: "#64748b", stroke: "#334155", label: "Skip" },
+    DECLINE: { fill: "#64748b", stroke: "#334155", label: "Decline" },
     CANCEL_THROW_TEAMMATE: { fill: "#64748b", stroke: "#334155", label: "Cancel throw" },
     CHOOSE_BLOCK_REROLL: { fill: "#f97316", stroke: "#c2410c", label: "Block re-roll" },
     CHOOSE_BLOCK_FACE_ORDER: { fill: "#f97316", stroke: "#c2410c", label: "Block order" },
@@ -22,13 +22,12 @@ export const ACTION_TYPE_COLORS: Partial<Record<LegalActionType, ActionTypeColor
     ADJUST_BLOCK_BY_DO_OVER: { fill: "#f59e0b", stroke: "#b45309", label: "Re-roll block" },
     ADJUST_ARMOUR_BY_DO_OVER: { fill: "#f59e0b", stroke: "#b45309", label: "Re-roll armour" },
     PLACE_LOOSE_BALL: { fill: "#fbbf24", stroke: "#b45309", label: "Place ball" },
-    CONTINUE_BLOCK: { fill: "#f97316", stroke: "#c2410c", label: "Continue block" },
-    QUICK_RELEASE_THROW: { fill: "#c084fc", stroke: "#7e22ce", label: "Quick Release" },
+    THROW_TEAMMATE_SELECT: { fill: "#e879f9", stroke: "#a21caf", label: "Select team-mate" },
     CLAIM_CHALLENGE: { fill: "#ef4444", stroke: "#b91c1c", label: "Claim challenge" },
     REPLACE_CHALLENGE: { fill: "#f87171", stroke: "#b91c1c", label: "Replace challenge" },
 };
 
-/** Pitch tint for throw check difficulty — Long and/or obstructed share −1 (capped). */
+/** Pitch tint from [ThrowTarget.throwCheckNeeded] — do not recompute from range/obstruction. */
 export type ThrowDifficulty = "handOff" | "short" | "hard";
 
 export const THROW_DIFFICULTY_COLORS: Record<ThrowDifficulty, { fill: string; stroke: string }> = {
@@ -59,10 +58,9 @@ export type SquareHighlight = {
 const PRIORITY: LegalActionType[] = [
     "BLOCK",
     "FOUL",
-    "CONTINUE_BLOCK",
     "THROW",
     "THROW_TEAMMATE",
-    "QUICK_RELEASE_THROW",
+    "THROW_TEAMMATE_SELECT",
     "CHOOSE_BLOCK_REROLL",
     "CHOOSE_THROW_REROLL",
     "PLACE_LOOSE_BALL",
@@ -71,7 +69,7 @@ const PRIORITY: LegalActionType[] = [
     "RESERVES",
     "SIDESTEP",
     "RUN",
-    "SKIP",
+    "DECLINE",
     "CANCEL_THROW_TEAMMATE",
 ];
 
@@ -87,12 +85,13 @@ const THROW_DIFFICULTY_RANK: Record<ThrowDifficulty, number> = {
 };
 
 export function throwDifficultyForAction(action: LegalActionWire): ThrowDifficulty | null {
-    if (action.kind !== "throw" && action.kind !== "throwTeammate" && action.kind !== "quickReleaseThrow") {
+    if (action.kind !== "throw" && action.kind !== "throwTeammate") {
         return null;
     }
-    if (action.target.range === "HAND_OFF") return "handOff";
-    if (action.target.range === "LONG" || action.target.obstructed) return "hard";
-    return "short";
+    const needed = action.target.throwCheckNeeded;
+    if (needed === 0) return "handOff";
+    if (needed <= 3) return "short";
+    return "hard";
 }
 
 function hardestThrowDifficulty(actions: LegalActionWire[]): ThrowDifficulty | undefined {
@@ -234,27 +233,48 @@ function ballEncounterSuffix(action: LegalActionWire): string {
     }
 }
 
-export function describeAction(action: LegalActionWire): string {
+/**
+ * Quick Release dump-off menu: free `throw` rows + Decline (`skip`) to take the deferred block.
+ * Same shape the old `quickReleaseThrow` + `continueBlock` pair had.
+ */
+export function isQuickReleaseDumpOffMenu(actions: LegalActionWire[]): boolean {
+    return actions.some((action) => action.kind === "throw") && actions.some((action) => action.kind === "skip");
+}
+
+/** Held-check keep: spend row is Choose*Reroll; keep is Decline (`skip` / `declineBonus`) — old `reroll: false` buttons. */
+export function isBlockRerollKeepMenu(actions: LegalActionWire[]): boolean {
+    return actions.some((action) => action.kind === "chooseBlockReroll");
+}
+
+export function isThrowRerollKeepMenu(actions: LegalActionWire[]): boolean {
+    return actions.some((action) => action.kind === "chooseThrowReroll");
+}
+
+export function describeAction(action: LegalActionWire, menu: LegalActionWire[] = []): string {
     const at =
         "targetCoordinate" in action
             ? `(${action.targetCoordinate.x}, ${action.targetCoordinate.y})`
             : "";
     const bonusSuffix =
         action.requiredBonusCard != null
-            ? ` · uses ${action.requiredBonusCard.bonusPlay}`
+            ? ` · uses ${action.requiredBonusCard}`
             : action.availableBonusCards != null && action.availableBonusCards.length > 0
-              ? ` · may use ${action.availableBonusCards.map((c) => c.bonusPlay).join(" / ")}`
+              ? ` · may use ${action.availableBonusCards.join(" / ")}`
               : "";
     if (isBonusCardChoice(action)) return `Play ${action.bonusPlay}`;
     const ballSuffix = ballEncounterSuffix(action);
     const claimSuffix = claimCueSuffix(action);
+    const qrDumpOff = isQuickReleaseDumpOffMenu(menu);
+    // TODO: Prefer actionType (or AtomicAction) over wire `kind` — subtype casing is ugly for copy.
+    // TODO: Menu sniff + this case mountain reverse-engineers offer context (QR / Keep / grant). Explicit
+    // menu cue — and then menu off ActionType / the cue, not kind — AI2.33 (ai/BACKLOG.md#ai233).
     switch (action.kind) {
         case "throw":
-        case "quickReleaseThrow":
         case "throwTeammate": {
             const range = action.target.range.toLowerCase().replace("_", "-");
             const lane = action.target.obstructed ? " obstructed" : "";
-            return `${formatActionType(action.actionType)} ${range}${lane} → ${at}${bonusSuffix}${ballSuffix}${claimSuffix}`;
+            const verb = action.kind === "throw" && qrDumpOff ? "Quick Release" : formatActionType(action.actionType);
+            return `${verb} ${range}${lane} → ${at}${bonusSuffix}${ballSuffix}${claimSuffix}`;
         }
         case "throwTeammateSelect":
             return `${formatActionType(action.actionType)} — choose ${action.teammateId}${bonusSuffix}${claimSuffix}`;
@@ -264,8 +284,6 @@ export function describeAction(action: LegalActionWire): string {
             return `${formatActionType(action.actionType)} opponent at ${at}${bonusSuffix}${ballSuffix}${claimSuffix}`;
         case "foul":
             return `${formatActionType(action.actionType)} prone opponent at ${at}${bonusSuffix}${ballSuffix}${claimSuffix}`;
-        case "continueBlock":
-            return "Take the block — decline quick-release";
         case "run":
         case "mark":
         case "sidestep": {
@@ -279,17 +297,22 @@ export function describeAction(action: LegalActionWire): string {
         case "reserves":
             return `${formatActionType(action.actionType)} deploy → ${at}${bonusSuffix}${ballSuffix}${claimSuffix}`;
         case "skip":
+            if (qrDumpOff) return "Take the block — decline quick-release";
+            if (isBlockRerollKeepMenu(menu)) return "Keep block dice";
+            if (isThrowRerollKeepMenu(menu)) return "Keep throw roll";
             return "Skip — decline this optional follow-up";
         case "declineBonus":
+            if (isBlockRerollKeepMenu(menu)) return "Keep block dice";
+            if (isThrowRerollKeepMenu(menu)) return "Keep throw roll";
             return "Decline — do not play a bonus card";
         case "placeLooseBall":
             return `Place ball (${action.from.x}, ${action.from.y}) → ${at}`;
         case "chooseBlockReroll":
-            return action.reroll ? "Re-roll block dice" : "Keep block dice";
+            return "Re-roll block dice";
         case "chooseBlockFaceOrder":
             return `Resolve as ${action.orderedFaces.map(formatBlockFaceForLabel).join(" → ")}`;
         case "chooseThrowReroll":
-            return action.reroll ? "Re-roll throw" : "Keep throw roll";
+            return "Re-roll throw";
         case "claimChallenge":
             return `Claim ${action.challengeTitle} (+${action.points})`;
         case "replaceChallenge":
@@ -308,10 +331,12 @@ function formatBlockFaceForLabel(face: string): string {
         .join(" ");
 }
 
-/** Longer tooltip for action buttons / chooser. */
-export function describeActionTooltip(action: LegalActionWire): string {
-    const base = describeAction(action);
+/** Longer tooltip for action buttons / chooser. Pass [menu] so QR dump-off copy can match the old continue-block / quick-release strings. */
+export function describeActionTooltip(action: LegalActionWire, menu: LegalActionWire[] = []): string {
+    const base = describeAction(action, menu);
     if (isBonusCardChoice(action)) return `${base}. ${action.description}`;
+    const qrDumpOff = isQuickReleaseDumpOffMenu(menu);
+    // TODO: Same as describeAction — actionType / AI2.33 menu cue over kind sniff (ai/BACKLOG.md#ai233).
     switch (action.kind) {
         case "run":
             return action.ballEncounter === "PICK_UP"
@@ -336,7 +361,9 @@ export function describeActionTooltip(action: LegalActionWire): string {
         case "foul":
             return `${base}. Roll one block die on the Foul chart (Spotted / Take That / Slipped / Got Them).`;
         case "throw":
-            return `${base}. ${action.target.obstructed ? "Line of sight is obstructed (−1)." : "Clear lane."}`;
+            return qrDumpOff
+                ? `${base}. Free quick-release throw or hand-off.`
+                : `${base}. ${action.target.obstructed ? "Line of sight is obstructed (−1)." : "Clear lane."}`;
         case "throwTeammateSelect":
             return `${base}. Then pick a landing square (or cancel).`;
         case "throwTeammate":
@@ -352,25 +379,22 @@ export function describeActionTooltip(action: LegalActionWire): string {
                 ? `${base}. Lands on the ball — it bounces.`
                 : `${base}. Bring a reserve onto the end zone.`;
         case "skip":
+            if (qrDumpOff) return `${base}. Resolve the deferred block.`;
+            if (isBlockRerollKeepMenu(menu)) return `${base}. Keep the dice already rolled.`;
+            if (isThrowRerollKeepMenu(menu)) return `${base}. Keep the throw roll already made.`;
             return `${base}. Leave the player where they are.`;
         case "declineBonus":
+            if (isBlockRerollKeepMenu(menu)) return `${base}. Keep the dice already rolled.`;
+            if (isThrowRerollKeepMenu(menu)) return `${base}. Keep the throw roll already made.`;
             return `${base}. Continue without playing a bonus from hand.`;
         case "placeLooseBall":
             return `${base}. Ball lands here instead of rolling D8.`;
         case "chooseBlockReroll":
-            return action.reroll
-                ? `${base}. You must accept the re-roll result.`
-                : `${base}. Keep the dice already rolled.`;
+            return `${base}. You must accept the re-roll result.`;
         case "chooseBlockFaceOrder":
             return `${base}. Enforcer resolves each die in this order.`;
         case "chooseThrowReroll":
-            return action.reroll
-                ? `${base}. You must accept the re-roll result.`
-                : `${base}. Keep the throw roll already made.`;
-        case "continueBlock":
-            return `${base}. Resolve the deferred block.`;
-        case "quickReleaseThrow":
-            return `${base}. Free quick-release throw or hand-off.`;
+            return `${base}. You must accept the re-roll result.`;
         case "claimChallenge":
             return `${base}. Take this active challenge into your bonus hand.`;
         case "replaceChallenge":
@@ -388,12 +412,19 @@ export function isBonusCardChoice(action: LegalActionWire): action is ForcedBonu
 }
 
 export function actionsForPlayer(actions: LegalActionWire[], playerId: PlayerId): LegalActionWire[] {
-    return actions.filter((action) => "playerId" in action && action.playerId === playerId);
+    return actions.filter((action) => {
+        // ThrowTeammate.playerId is the thrown teammate; the menu still belongs to the thrower.
+        if (action.kind === "throwTeammate") return action.throwerId === playerId;
+        return "playerId" in action && action.playerId === playerId;
+    });
 }
 
 export function eligiblePlayerIds(actions: LegalActionWire[]): Set<PlayerId> {
     return new Set(
-        actions.flatMap((action) => ("playerId" in action ? [action.playerId] : [])),
+        actions.flatMap((action) => {
+            if (action.kind === "throwTeammate") return [action.throwerId];
+            return "playerId" in action ? [action.playerId] : [];
+        }),
     );
 }
 
@@ -468,24 +499,28 @@ export function cancelThrowTeammateActionForPlayer(
 }
 
 /**
- * Optional decline for an ability prompt (Quick Release continue-block, free-grant Skip, …).
+ * Optional decline for an ability prompt (QR dump-off Skip, free-grant Skip, …).
  * Shown on the local coach's ability banner — not on the opponent's.
  */
 export function abilityBannerDecline(actions: LegalActionWire[]): {
     action: LegalActionWire;
     label: string;
+    title: string;
 } | null {
-    const continueBlock = actions.find(
-        (action): action is Extract<LegalActionWire, { kind: "continueBlock" }> => action.kind === "continueBlock",
-    );
-    if (continueBlock != null) {
-        return { action: continueBlock, label: "Take the block" };
-    }
     const skip = actions.find((action): action is Extract<LegalActionWire, { kind: "skip" }> => action.kind === "skip");
-    if (skip != null) {
-        return { action: skip, label: "Skip" };
+    if (skip == null) return null;
+    // QR free-throw window: Decline (Skip) = take the block (decline dump-off) — same copy as old continueBlock.
+    if (isQuickReleaseDumpOffMenu(actions)) {
+        return { action: skip, label: "Take the block", title: describeActionTooltip(skip, actions) };
     }
-    return null;
+    // Ability re-roll keep — same labels the old choose*Reroll(reroll=false) sidebar buttons used.
+    if (isBlockRerollKeepMenu(actions)) {
+        return { action: skip, label: "Keep block dice", title: describeActionTooltip(skip, actions) };
+    }
+    if (isThrowRerollKeepMenu(actions)) {
+        return { action: skip, label: "Keep throw roll", title: describeActionTooltip(skip, actions) };
+    }
+    return { action: skip, label: "Skip", title: describeActionTooltip(skip, actions) };
 }
 
 export function chooseBlockRerollActions(

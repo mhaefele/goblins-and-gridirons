@@ -1,0 +1,33 @@
+---
+description: Catalog dest binding — finish spatial CNN for policy; do not revive join-score
+globs:
+  - ai/**
+  - backend/**/api/ai/**
+alwaysApply: false
+---
+
+# Board × move (post join-score)
+
+**Product (schema 26+):** gym Discrete enumerates **complete moves** (head free-axis product; H1 = actor×dest = **1650**), then masks to legal — not factor soup / anonymous legal-row pads. [`ai/PPO_STRATEGY.md`](ai/PPO_STRATEGY.md); bands [`AiPolicyHeadAxes`](backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiPolicyHeadAxes.kt). Typed harness `legalRows` (`AiPolicyHead` + resolve keys).
+
+**Spatial trunk:** pitch CNN → map; **policy scores catalog moves at the squares the move names** (first cut = gather-at-dest + actor). Gather is interim — Deferred **D0b**. **GAP = critic only**, not a dest substitute.
+
+**Live gym:** `Discrete(1870)` bands; Kotlin `menuFamily` + mask — [`ai/action-heads/BACKLOG.md`](ai/action-heads/BACKLOG.md).
+
+```
+pitch CNN → map (C,H,W)
+ ├─ value: GAP(map) ‖ non_pitch → critic
+ └─ policy: spatial @ move’s squares → catalog logits (mask legalRows)
+Discrete(complete-move bands) → resolve → legalActionId
+```
+
+## Do not
+
+- Revive **join-score** / `Discrete(MAX_LEGAL_MOVES)` row scoring
+- Sample **independent** actor/dest factors without the joint product
+- Treat **GAP** as dest; leave CNN→GAP→flat Discrete as the long-term story
+
+## Do
+
+- Typed resolve keys from Kotlin (`actorIndex`, `dest`, …)
+- Keep gather until an explicit D0b revisit

@@ -1,17 +1,16 @@
 package com.mhaefele.gridiron.game.opponent.lookahead
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
+import com.mhaefele.gridiron.game.action.utils.standingStatus
+import com.mhaefele.gridiron.game.dice.throwSuccessChanceFromNeeded
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.Board
-import com.mhaefele.gridiron.game.action.utils.isAssistedBlock
-import com.mhaefele.gridiron.game.action.utils.standingStatus
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.canHoldBall
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.StandingStatus
 import com.mhaefele.gridiron.shared.TeamSide
-import com.mhaefele.gridiron.shared.ThrowRange
 import kotlin.math.abs
 
 /**
@@ -34,6 +33,8 @@ object LookaheadCandidateRanker {
         return candidates
             .sortedWith(
                 compareByDescending<LegalAction> { weight(it, ctx) }
+                    // Flat weights: prefer ending closer to the loose ball / ball carrier.
+                    .thenBy { ballDistanceAfter(it, ctx) ?: Int.MAX_VALUE }
                     .thenBy { it.id.value },
             )
             .take(limit.coerceAtLeast(1))
@@ -57,12 +58,7 @@ object LookaheadCandidateRanker {
             }
             is LegalAction.Throw            -> {
                 w += 10.0
-                when (action.target.range) {
-                    ThrowRange.HAND_OFF -> w += 22.0
-                    ThrowRange.SHORT    -> w += 16.0
-                    ThrowRange.LONG     -> w += 4.0
-                }
-                if (!action.target.obstructed) w += 18.0
+                w += throwSuccessChanceFromNeeded(action.target.throwCheckNeeded) * 36.0
                 w += progress(action.target.destination, ctx) * 2.0
                 if (ctx.board.squareAt(action.target.destination).isEndZone(ctx.team.opposite())) w += 80.0
                 // Hand/throw to a teammate closer to the scoring end zone.
@@ -74,10 +70,8 @@ object LookaheadCandidateRanker {
             }
             is LegalAction.Block            -> {
                 w += 12.0
-                val blocker = ctx.board.players[action.playerId]
-                val targetId = ctx.board.squareAt(action.destination).playerId
-                val target = targetId?.let { ctx.board.players[it] }
-                if (blocker != null && target != null && isAssistedBlock(blocker, target, ctx.board)) w += 35.0
+                // Extra dice beyond 1 (assist / Gang Up / high Block stat) — wire owns the count.
+                w += (action.blockDiceCount - 1) * 35.0
                 ctx.ballAt?.let { ball ->
                     if (chebyshev(action.destination, ball) == 1) {
                         val occupant = ctx.board.squareAt(action.destination).playerId?.let { ctx.board.players[it] }
@@ -124,10 +118,12 @@ object LookaheadCandidateRanker {
                 else -> if (ez != null) w += (10 - ez.coerceAtMost(10)) * 3.0
             }
         } else {
+            // No ball yet: absolute closeness beats empty-EZ jogs that only “improve” by 1.
             ctx.ballAt?.let { ball ->
                 val from = ctx.board.findSquare(playerId).coordinate
                 val before = chebyshev(from, ball)
                 val after = chebyshev(end, ball)
+                w += (10 - after.coerceAtMost(10)) * 8.0
                 if (after < before) w += (before - after) * 5.0
                 if (after == 0) w += 15.0
             }
@@ -137,8 +133,24 @@ object LookaheadCandidateRanker {
                 val after = chebyshev(end, carrier)
                 if (after < before) w += (before - after) * 3.5
             }
+            // Ball-less scoring-EZ landing is never the lesson — demote vs same-distance approach.
+            if (endSq.isEndZone(ctx.team.opposite())) w -= 40.0
         }
         return w
+    }
+
+    /** Chebyshev from path/block end to [Context.ballAt], or null when the action has no dest. */
+    internal fun ballDistanceAfter(action: LegalAction, ctx: Context): Int? {
+        val ball = ctx.ballAt ?: return null
+        val end = when (action) {
+            is LegalAction.Run      -> action.path.squares.last()
+            is LegalAction.Mark     -> action.path.squares.last()
+            is LegalAction.Sidestep -> action.path.squares.last()
+            is LegalAction.Block    -> action.destination
+            is LegalAction.Foul     -> action.destination
+            else                    -> return null
+        }
+        return chebyshev(end, ball)
     }
 
     private fun endZoneDist(coord: Coordinate, ctx: Context): Int? {

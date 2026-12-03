@@ -37,7 +37,7 @@ class AiSubmitApiTest : BaseApiTest() {
         assertThat(result.afterSubmitRewards).isNull()
         assertThat(result.next.harness.rewards.scoreUs).isEqualTo(before.policy.obs.scoreUs)
         assertThat(result.scoring.touchdownsUs).isEqualTo(0)
-        assertThat(result.scoring.challengeCardsUs).isEqualTo(0)
+        assertThat(result.scoring.challengeClaimsUs).isEmpty()
         assertThat(result.next.harness.actingSeat).isEqualTo(TeamSide.HOME)
         assertThat(result.next.policy.obs.actionsRemaining).isEqualTo(before.policy.obs.actionsRemaining - 1)
         assertThat(result.next.harness.legalRows).isNotEmpty()
@@ -86,11 +86,12 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `same-seat submit next obs matches GET step packed obs`() {
-        dice.queueD6(List(24) { 6 })
         val response = api.createScenarioMatch(scenarioMatchRequest(TrainingScenarioEnum.TD_RUN))
+        matchId = response.matchId
+        dice.useAwesome()
         val before = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val passing = before.harness.legalRows.first { it.passingLegal }
-        val submitPacked = api.aiSubmitPacked(response.matchId, passing.legalActionId, forSeat = TeamSide.HOME)
+        val submitPacked = api.aiSubmitPacked(response.matchId, passing.action.id, forSeat = TeamSide.HOME)
         assertThat(submitPacked.next.policy.obs.values).isNotEmpty()
         val stepPacked = api.aiStepPacked(response.matchId, forSeat = TeamSide.HOME)
         assertThat(submitPacked.next.policy.obs.values).isEqualTo(stepPacked.policy.obs.values)
@@ -98,14 +99,14 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `forSeat waits through a computer turn`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
         placeWhenHuman(created.matchId)
         waitUntilSeat(created.matchId, TeamSide.HOME)
@@ -164,14 +165,14 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `handoff submit next obs matches GET step packed obs`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
         placeWhenHuman(created.matchId)
         waitUntilSeat(created.matchId, TeamSide.HOME)
@@ -187,14 +188,14 @@ class AiSubmitApiTest : BaseApiTest() {
 
     @Test
     fun `GET step forSeat waits until that seat must act`() {
-        dice.queueD6(2) // HOME wins toss → AWAY is Coach A
         val created = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
                 computerOpponent = ComputerOpponentKind.HEURISTIC,
             ),
         )
+        matchId = created.matchId
         dice.usePassThrough()
 
         val step = api.aiStep(created, forSeat = TeamSide.HOME)

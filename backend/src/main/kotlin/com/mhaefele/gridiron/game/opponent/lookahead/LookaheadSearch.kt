@@ -1,9 +1,9 @@
 package com.mhaefele.gridiron.game.opponent.lookahead
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.dice.DiceRollerContext
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
+import com.mhaefele.gridiron.model.MatchDiceScript
+import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.action.pending.regular.RegularPlayerActionLegalMovesGenerator
 import com.mhaefele.gridiron.game.cards.ActionAttachedClaims
 import com.mhaefele.gridiron.game.legalmoves.ActionAttachedBallEncounters
@@ -11,7 +11,7 @@ import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.legalmoves.runPaths
 import com.mhaefele.gridiron.game.legalmoves.throwTeammateLandingMoves
 import com.mhaefele.gridiron.game.legalmoves.toPathFlags
-import com.mhaefele.gridiron.game.opponent.search.DryRunApply
+import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.pending.PendingDecision
 import com.mhaefele.gridiron.model.pending.PlayerSpecificAction
@@ -50,13 +50,12 @@ import com.mhaefele.gridiron.game.action.pending.throwball.OngoingThrow
  * 4. Depth≥2 expands ball-carrier / nearest hunter ([focusedActions]) plus claim-annotated
  *    kids ([deepenKids]) — never full-team fan-out on every ply (swarm teams blow the budget).
  *
- * Uses the injected apply stack (same beans as [com.mhaefele.gridiron.api.MatchGame]). Dice isolation
- * is [DiceRollerContext.withRoller] around [evaluate] — never MatchGame's production roller.
+ * Uses [MatchActionRunner] (same crank as [com.mhaefele.gridiron.api.MatchGame] without persist).
+ * Dry-run dice live on copied [MatchState.dice] only — never MatchGame's live match tape.
  */
 @Component
 class LookaheadSearch(
-    private val dryRunApply: DryRunApply,
-    private val diceRollerContext: DiceRollerContext,
+    private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
     private val regularPlayerActionLegalMovesGenerator: RegularPlayerActionLegalMovesGenerator,
 ) {
@@ -68,6 +67,8 @@ class LookaheadSearch(
     private val depth = 2
     private val maxNodes = 144
     private val pruneMargin = 50.0
+    /** Fixed seed so dry-run leftover rolls are repeatable across evaluate nodes. */
+    private val dryRunDiceSeed = 42L
 
     data class Evaluation(val action: LegalAction, val score: Double)
 
@@ -78,8 +79,7 @@ class LookaheadSearch(
         deadlineNanos: Long? = null,
     ): List<Evaluation> {
         if (candidates.isEmpty()) return emptyList()
-        val dice = ScriptedDiceRoller(fallbackToDefaultPattern = true)
-        return diceRollerContext.withRoller(dice) { evaluateWithDice(state, candidates, team, deadlineNanos, dice) }
+        return evaluateWithDice(state, candidates, team, deadlineNanos)
     }
 
     private fun evaluateWithDice(
@@ -87,7 +87,6 @@ class LookaheadSearch(
         candidates: List<LegalAction>,
         team: TeamSide,
         deadlineNanos: Long?,
-        dice: ScriptedDiceRoller,
     ): List<Evaluation> {
         val started = System.nanoTime()
         var nodes = 0
@@ -121,7 +120,7 @@ class LookaheadSearch(
                 val roots = ArrayList<Pair<LegalAction, Leaf>>(candidates.size)
                 for (action in candidates) {
                     if (!budget()) break
-                    val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: continue
+                    val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: continue
                     nodes++
                     reachedDepth = 1
                     roots.add(action to leaf)
@@ -142,7 +141,7 @@ class LookaheadSearch(
                         val kids = claimKids.ifEmpty { deepenKids(leaf.state, post, team) }
                         for (child in kids) {
                             if (!budget() || timedOut(deadlineNanos)) break
-                            val childLeaf = dryRun(dice, leaf.state, child, team, baseline, deadlineNanos) ?: continue
+                            val childLeaf = dryRun(leaf.state, child, team, baseline, deadlineNanos) ?: continue
                             nodes++
                             reachedDepth = 2
                             bestForRoot = maxOf(bestForRoot, childLeaf.score)
@@ -158,7 +157,7 @@ class LookaheadSearch(
             if (collapsed.size <= 6) {
                 val evals = collapsed.mapNotNull { action ->
                     if (!budget()) return@mapNotNull null
-                    val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: return@mapNotNull null
+                    val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: return@mapNotNull null
                     nodes++
                     reachedDepth = 1
                     Evaluation(action, leaf.score)
@@ -173,7 +172,7 @@ class LookaheadSearch(
             var rootDecisive = false
             for (action in roots) {
                 if (!budget()) break
-                val leaf = dryRun(dice, state, action, team, baseline, deadlineNanos) ?: continue
+                val leaf = dryRun(state, action, team, baseline, deadlineNanos) ?: continue
                 nodes++
                 reachedDepth = 1
                 bestScore = maxOf(bestScore, leaf.score)
@@ -236,7 +235,7 @@ class LookaheadSearch(
                     var expanded = false
                     for (child in kids) {
                         if (!budget()) break
-                        val leaf = dryRun(dice, b.state, child, team, baseline, deadlineNanos) ?: continue
+                        val leaf = dryRun(b.state, child, team, baseline, deadlineNanos) ?: continue
                         nodes++
                         reachedDepth = ply
                         expanded = true
@@ -288,8 +287,19 @@ class LookaheadSearch(
         stop: String,
         timedOut: Boolean,
     ) {
-        if (elapsedNanos < SLOW_NANOS && !timedOut) return
+        // Hitting the think deadline on a full-ish search is normal (esp. parallel expert export).
+        // WARN only on anomalies: wall overrun past the deadline, hot us/node on a long search,
+        // or shallow/few nodes after timeout. Tiny menus (e.g. ReplaceChallenge ×3) inflate
+        // us/node via fixed overhead — ignore that unless wall time is also hot.
         val usPerNode = if (nodes > 0) elapsedNanos / nodes / 1_000L else 0L
+        val anomalous = when {
+            budgetNanos == null                                            -> elapsedNanos >= SLOW_NANOS
+            elapsedNanos > budgetNanos + OVERRUN_SLACK_NANOS               -> true
+            elapsedNanos >= HOT_WALL_NANOS && usPerNode >= HOT_US_PER_NODE -> true
+            timedOut && reachedDepth <= 1 && nodes < rootCount / 2         -> true
+            else                                                           -> false
+        }
+        if (!anomalous) return
         val pending = state.currentTurnState.pendingDecision?.let { deepestDelegate(it)::class.simpleName } ?: "none"
         log.warn(
             "Slow lookahead: {}ms budget={}ms depth={} nodes={}/{} us/node={} stop={} timedOut={} match={} team={} phase={} pending={} roots={} candidates={} mix={}",
@@ -348,12 +358,12 @@ class LookaheadSearch(
     }
 
     /**
-     * Single-action dry-run apply (no follow-up settle). Arena blind-spot forks bind a private
-     * [ScriptedDiceRoller] on [DiceRollerContext] around a sequence of these calls.
+     * Single-action dry-run apply (no follow-up settle). Arena blind-spot forks stamp
+     * [MatchState.dice] on each copied state before calling these.
      */
     fun apply(state: MatchState, action: LegalAction): MatchState = play(state, action)
 
-    private fun play(state: MatchState, action: LegalAction): MatchState = dryRunApply.play(state, action)
+    private fun play(state: MatchState, action: LegalAction): MatchState = matchActionRunner.play(state, action)
 
     /**
      * Settle one mid-action hop without full-menu / claim annotate cost.
@@ -450,10 +460,17 @@ class LookaheadSearch(
         if (legals.isEmpty()) return null
         val team = state.currentTurnState.activeCoach
 
+        // Dance-Step grants: take a tagged geometry row before DeclineBonus (decline-first would skip every Cut Off / Slip Away / Momentum).
+        legals.firstOrNull { it.requiredBonusCard != null }?.let { return it }
         legals.firstOrNull { it is LegalAction.DeclineBonus }?.let { return it }
-        legals.firstOrNull { it is LegalAction.ContinueBlock }?.let { return it }
-        legals.filterIsInstance<LegalAction.ChooseBlockReroll>().firstOrNull { !it.reroll }?.let { return it }
-        legals.filterIsInstance<LegalAction.ChooseThrowReroll>().firstOrNull { !it.reroll }?.let { return it }
+        // Prefer keep (Skip) over spending a reroll when settling held checks.
+        legals.filterIsInstance<LegalAction.Skip>().firstOrNull()?.let { return it }
+        legals.filterIsInstance<LegalAction.ChooseBlockFaceOrder>().let { orders ->
+            if (orders.isNotEmpty()) {
+                val preferred = bestEnforcerOrder(orders.first().orderedFaces)
+                return orders.firstOrNull { it.orderedFaces == preferred } ?: orders.first()
+            }
+        }
         legals.filterIsInstance<LegalAction.PlaceLooseBall>().firstOrNull()?.let { return it }
         legals.filterIsInstance<LegalAction.ThrowTeammate>().firstOrNull()?.let { return it }
         legals.filterIsInstance<LegalAction.PlaySprint>().firstOrNull()?.let { return it }
@@ -539,7 +556,6 @@ class LookaheadSearch(
         state.progress.result != null || state.currentTurnState.activeCoach != team || state.currentTurnState.pendingDecision == null
 
     private fun dryRun(
-        dice: ScriptedDiceRoller,
         state: MatchState,
         action: LegalAction,
         team: TeamSide,
@@ -548,10 +564,9 @@ class LookaheadSearch(
     ): Leaf? {
         if (timedOut(deadlineNanos)) return null
         return try {
-            dice.reset()
-            primaryScript(action)?.invoke(dice)
+            val scripted = state.copy(dice = primaryDice(action))
             val next = applyAndSettle(
-                state = state,
+                state = scripted,
                 action = action,
                 team = team,
                 maxAutoSteps = 10,
@@ -560,11 +575,15 @@ class LookaheadSearch(
             val claimHint = action.potentialChallengeClaims.maxOfOrNull { it.points } ?: 0
             var score = LookaheadScorer.score(next, team) + claimHint * 45.0
             // Dicey blocks: blend shove (positional) with smash (knockdown) so we don't overfit one face.
-            if (action is LegalAction.Block || action is LegalAction.ContinueBlock) {
+            if (action is LegalAction.Block) {
                 if (!timedOut(deadlineNanos)) {
-                    dice.reset()
-                    dice.queueBlockDice(BlockDieFace.SMASH)
-                    val alt = applyAndSettle(state, action, team, 10, deadlineNanos)
+                    val alt = applyAndSettle(
+                        state.copy(dice = dryRunDice(block = listOf(BlockDieFace.SMASH))),
+                        action,
+                        team,
+                        10,
+                        deadlineNanos,
+                    )
                     score = (score + LookaheadScorer.score(alt, team) + claimHint * 45.0) / 2.0
                 }
             }
@@ -576,28 +595,25 @@ class LookaheadSearch(
         }
     }
 
-    /** Only script when the action cannot proceed without a primary roll. Blocks blend in [dryRun]. */
-    private fun primaryScript(action: LegalAction): (ScriptedDiceRoller.() -> Unit)? =
+    /**
+     * Primary face at the head, then a seeded leftover tape ([MatchDiceScript.fromSeed]) for
+     * bounce / armour / … — same spirit as pre-fix “only script the primary”, without empty-queue
+     * exhaust or AWESOME forever-1 bounce ping-pong. Blocks blend smash in [dryRun].
+     */
+    private fun primaryDice(action: LegalAction): MatchDiceScript? =
         when (action) {
-            is LegalAction.DeclareRun                          -> {
-                { queueD6(4) }
-            }
-            is LegalAction.Throw                               ->
-                if (action.target.range == ThrowRange.HAND_OFF) null
-                else {
-                    { queueD6(4) }
-                }
-            is LegalAction.ThrowTeammate                       -> {
-                { queueD6(4) }
-            }
-            is LegalAction.Block, is LegalAction.ContinueBlock -> {
-                { queueBlockDice(BlockDieFace.SHOVE) }
-            }
-            is LegalAction.Foul                                -> {
-                { queueBlockDice(BlockDieFace.SMASH) }
-            }
-            else                                               -> null
+            is LegalAction.DeclareRun    -> dryRunDice(d6 = listOf(4))
+            is LegalAction.Throw         -> if (action.target.range == ThrowRange.HAND_OFF) null else dryRunDice(d6 = listOf(4))
+            is LegalAction.ThrowTeammate -> dryRunDice(d6 = listOf(4))
+            is LegalAction.Block         -> dryRunDice(block = listOf(BlockDieFace.SHOVE))
+            is LegalAction.Foul          -> dryRunDice(block = listOf(BlockDieFace.SMASH))
+            else                         -> null
         }
+
+    private fun dryRunDice(d6: List<Int> = emptyList(), block: List<BlockDieFace> = emptyList()): MatchDiceScript {
+        val leftovers = MatchDiceScript.fromSeed(dryRunDiceSeed)
+        return leftovers.copy(d6 = d6 + leftovers.d6, block = block + leftovers.block)
+    }
 
     /** Compact key for TT within one evaluate() — not a cryptographic hash. */
     private fun positionKey(state: MatchState): Long {
@@ -763,7 +779,13 @@ class LookaheadSearch(
 
     private companion object {
         private val log = LoggerFactory.getLogger(LookaheadSearch::class.java)
-        /** Warn when a search takes at least this long, or hits its think deadline. */
-        private const val SLOW_NANOS = 50_000_000L
+        /** Absolute floor when evaluate() has no think deadline (live seats always pass one). */
+        private const val SLOW_NANOS = 200_000_000L
+        /** WARN if wall time exceeds think budget by more than this (GC / scheduler stall). */
+        private const val OVERRUN_SLACK_NANOS = 50_000_000L
+        /** Floor before us/node can WARN — small menus inflate µs/node without being slow. */
+        private const val HOT_WALL_NANOS = 50_000_000L
+        /** WARN when dry-run cost per node is well above typical ~0.7–1ms under load. */
+        private const val HOT_US_PER_NODE = 2_000L
     }
 }

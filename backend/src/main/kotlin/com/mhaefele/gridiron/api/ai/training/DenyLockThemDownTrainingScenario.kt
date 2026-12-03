@@ -26,15 +26,13 @@ import org.springframework.stereotype.Component
  * (same class as skipped DENY_PICKUP), so this is exposure-only until search values the deny.
  */
 @Component
-class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
+internal class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_LOCK_THEM_DOWN
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyLockThemDownThreat(setup, trainerSide)
         val clearAround = setup.scatterAvoidZones()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =
@@ -42,14 +40,15 @@ class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         require(state.cards.activeCards().any { it.challenge == LOCK_THEM_DOWN }) { "${scenario.name}: Lock Them Down! must be active" }
-        require(legals.any { isSoftMaskOpeningMove(it, state, trainerSide) }) { "${scenario.name}: no legal Block on a Lock Them Down threat marker" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Block) return false
-        val targetId = state.board.squareAt(action.destination).playerId ?: return false
-        val target = state.board.players[targetId] ?: return false
-        return isLockThemDownThreatMarker(target, state.board, trainerSide)
+        else {
+            val targetId = state.board.squareAt(action.destination).playerId ?: return false
+            val target = state.board.players[targetId] ?: return false
+            return isLockThemDownThreatMarker(target, state.board, trainerSide)
+        }
     }
 
     companion object {

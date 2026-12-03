@@ -8,15 +8,12 @@ import org.springframework.stereotype.Component
 
 /** An opponent near their end zone holds the ball; a trainer player is adjacent. Strip and score. */
 @Component
-class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
+internal class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.STRIP_AND_SCORE
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =
-        buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide.opposite(), difficulty)
+        TrainingScenarioBoardSupport.buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide.opposite(), difficulty)
 
-    override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) =
-        validateAdjacentCarrierBlock(state, trainerSide, legals)
-
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskAdjacentCarrierBlock(action, state, trainerSide)
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        TrainingScenarioBoardSupport.isAdjacentCarrierBlock(action, state, trainerSide)
 }

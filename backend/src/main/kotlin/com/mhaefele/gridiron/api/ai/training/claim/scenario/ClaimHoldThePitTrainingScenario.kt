@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 
 /** One Action ends on a Trapdoor while opposition holds a ball (Run / Mark / Sidestep). Soft-mask is default [claimsFocus]. */
 @Component
-class ClaimHoldThePitTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimHoldThePitTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_HOLD_THE_PIT
     override val focusCondition = HOLD_THE_PIT
 

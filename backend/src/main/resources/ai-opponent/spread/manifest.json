@@ -1,17 +1,17 @@
 {
-  "schemaVersion": 15,
+  "schemaVersion": 27,
   "profile": "spread",
   "title": "Spread",
   "description": "Trained for field coverage and ball progress together.",
   "checkpointKey": "spread",
-  "observationVectorLength": 3922,
-  "actionHeadSizes": [
-    374,
-    166,
-    4
-  ],
-  "logitWidth": 544,
-  "inputName": "packed_obs",
-  "outputName": "factor_logits",
+  "observationVectorLength": 2825,
+  "gymCatalogN": 1870,
+  "legalGatherPad": 1024,
+  "inputObsName": "packed_obs",
+  "inputCatalogName": "legal_catalog_index",
+  "inputActorLinName": "legal_pitch_actor_lin",
+  "inputDestLinName": "legal_pitch_dest_lin",
+  "inputGatherCountName": "legal_gather_count",
+  "outputName": "catalog_logits",
   "onnxFile": "policy.onnx"
 }

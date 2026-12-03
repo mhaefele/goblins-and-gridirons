@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Eval train-rotation profiles once — no training, no eval JSON artifacts (stdout only).
-# ``--profile all`` → baseline + general + spread (see reward.profiles_for_all); pin td/defense.
+# ``--profile all`` → baseline + general + spread + defense (see reward.profiles_for_all); pin td.
+# ``--phase seed|scenario_a|scenario_b`` → load that phase’s end zip (read-only; one pass).
 # Usage: ./eval.sh --help
 set -euo pipefail
 
@@ -9,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 PROFILE="all"
-train_cli_parse "$@"
+train_cli_parse eval "$@"
 PROFILE="$TRAIN_CLI_PROFILE"
 
 ensure_python

@@ -11,8 +11,15 @@ export type ComputerOpponentOptionDto = {
     title: string;
     description: string;
 };
+export type ComputerOpponentUnavailableDto = {
+    kind: ComputerOpponentKind;
+    onnxProfile: string | null;
+    reason: string;
+};
 export type ComputerOpponentCatalogDto = {
     opponents: ComputerOpponentOptionDto[];
+    /** Present when classpath ONNX is missing or an old schema — splash ignores these. */
+    unavailable?: ComputerOpponentUnavailableDto[];
     defaultKind: ComputerOpponentKind;
     defaultOnnxProfile: string | null;
 };
@@ -32,7 +39,7 @@ export type LegalActionId = schemas["LegalActionId"];
 export type LegalActionType = NonNullable<schemas["ActionComplete"]["actionType"]>;
 export type PlayerDecisionType = NonNullable<schemas["PlayerAction"]["decisionType"]>;
 export type PlayerAbility = NonNullable<schemas["PlayerAction"]["ability"]>;
-export type BonusPlay = NonNullable<schemas["RequiredBonusCard"]["bonusPlay"]>;
+export type BonusPlay = NonNullable<schemas["ChallengeCardDto"]["bonusPlay"]>;
 export type ChallengeClaimCondition = NonNullable<schemas["ChallengeCardDto"]["challengeCondition"]>;
 export type BlockDieFace = NonNullable<schemas["DiceRolled"]["blockResult"]>;
 export type ThrowRange = NonNullable<schemas["ChooseThrowReroll"]["range"]>;
@@ -46,9 +53,9 @@ export type LegalActionCommon = {
     id?: LegalActionId;
     actionType: LegalActionType;
     /** Present when this action is illegal without playing that bonus (id encodes it). */
-    requiredBonusCard?: { bonusPlay: BonusPlay } | null;
+    requiredBonusCard?: BonusPlay | null;
     /** Optional bonuses offered if you take this action (Back on Your Feet, Dead Eye, …) — not in id. */
-    availableBonusCards?: { bonusPlay: BonusPlay }[];
+    availableBonusCards?: BonusPlay[];
     /**
      * Active challenges this action could earn if resolved as expected (D1.F.4).
      * Distinct from availableBonusCards (play-from-hand).
@@ -120,7 +127,13 @@ export type PlayBonusWire = LegalActionCommon & BonusCardChoiceFields & { kind: 
 
 export type ForcedBonusPlayWire = PlayBonusWire | AdjustDoOverWire;
 
-type ThrowTargetWire = { destination: Coordinate; range: ThrowRange; obstructed: boolean };
+type ThrowTargetWire = {
+    destination: Coordinate;
+    range: ThrowRange;
+    obstructed: boolean;
+    /** Effective min natural roll (`0` = hand-off; `2..6` = same codes as cell throwStat). */
+    throwCheckNeeded: number;
+};
 
 export type LegalActionWire =
     | (BoardTargetedLegalActionBase & { kind: "run"; path: Coordinate[] })
@@ -133,11 +146,17 @@ export type LegalActionWire =
       })
     | (BoardTargetedLegalActionBase & {
           kind: "throwTeammate";
-          teammateId: PlayerId;
+          /** Thrown team-mate (also [playerId]). */
+          throwerId: PlayerId;
           target: ThrowTargetWire;
       })
     | (PlayerLegalActionBase & { kind: "cancelThrowTeammate" })
-    | (BoardTargetedLegalActionBase & { kind: "block"; destination: Coordinate })
+    | (BoardTargetedLegalActionBase & {
+          kind: "block";
+          destination: Coordinate;
+          /** Declare-time dice pool (stat + assist / Gang Up, cap 3). */
+          blockDiceCount: number;
+      })
     | (BoardTargetedLegalActionBase & { kind: "foul"; destination: Coordinate })
     | (BoardTargetedLegalActionBase & { kind: "standUp" })
     | (BoardTargetedLegalActionBase & { kind: "reserves"; placement: Coordinate })
@@ -149,7 +168,6 @@ export type LegalActionWire =
           destination: Coordinate;
           faces: BlockDieFace[];
           assisted: boolean;
-          reroll: boolean;
       })
     | (PlayerLegalActionBase & {
           kind: "chooseBlockFaceOrder";
@@ -162,13 +180,10 @@ export type LegalActionWire =
           naturalRoll: number;
           range: ThrowRange;
           obstructed: boolean;
-          reroll: boolean;
       })
     | AdjustThrowByDoOverWire
     | AdjustBlockByDoOverWire
     | AdjustArmourByDoOverWire
-    | (BoardTargetedLegalActionBase & { kind: "continueBlock"; destination: Coordinate })
-    | (BoardTargetedLegalActionBase & { kind: "quickReleaseThrow"; target: ThrowTargetWire })
     | (BoardTargetedLegalActionBase & { kind: "declareRun" })
     | PlayBonusWire
     | (LegalActionCommon & {

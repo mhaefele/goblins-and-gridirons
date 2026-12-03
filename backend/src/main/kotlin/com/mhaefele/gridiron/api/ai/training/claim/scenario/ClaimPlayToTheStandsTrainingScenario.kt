@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 
 /** One Action scores a Touchdown. Soft-mask is default [claimsFocus]. */
 @Component
-class ClaimPlayToTheStandsTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
+internal class ClaimPlayToTheStandsTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_PLAY_TO_THE_STANDS
     override val focusCondition = PLAY_TO_THE_STANDS
 

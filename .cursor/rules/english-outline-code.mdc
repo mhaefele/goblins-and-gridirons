@@ -1,0 +1,48 @@
+---
+description: Entry methods must BE the English outline — not a KDoc that lies about the shape
+alwaysApply: true
+---
+
+# English outline = the code
+
+If you would explain a method out loud in a handful of beats, **that explanation is the
+method body**. Names and call order must match the spoken words. Do not write a clean
+outline in KDoc/chat and then ship a `when`/retry wall that looks nothing like it.
+
+## Hard gate
+
+1. **Write the outline as calls first** — one line per beat, English-named helpers.
+2. **The public/orchestrating entry IS that outline** — skimmable without reading helpers.
+3. **KDoc does not substitute for shape.** A numbered “Shared outline” comment above a
+   forked body is a failure. Delete the fake outline or rewrite the body until the
+   comment is redundant.
+4. **Special cases are skips inside a named beat** (`…IfNeeded`, early `return state`),
+   not a second top-level pipeline that bypasses half the outline.
+
+## Do
+
+```kotlin
+fun openScenario(...): MatchState {
+    var state = placeBoardOrHydrateBlindSpot(...)
+    state = configureEpisodeIfNeeded(...)
+    state = openTrainerDecisionSurfaceIfNeeded(...)
+    state = clearPlacementScaffoldingIfNeeded(...)
+    state = parkClaimReplaceIfNeeded(...)
+    return finishLearnerOpening(...)
+}
+```
+
+Retry / validation noise wraps the outline (`withPlacementRetries { … }`) — it does not
+replace the outline with a `when (kind)` that only one arm follows the steps.
+
+## Do not
+
+- KDoc listing steps 1…N while the body is `when` → different shapes per arm
+- “Read it this way…” in chat when the code does not look that way (`AGENT_FEEDBACK` C4)
+- Stuffing all beats into one helper so the entry is `return openEverything(...)`
+- Inventing a parallel frankenstein path for the “awkward” variant instead of a no-op beat
+
+## Related
+
+- Length / extract pressure: [`simple-first`](simple-first.mdc)
+- Taste + anti-patterns: `.cursor/AGENT_FEEDBACK.md` C4

@@ -13,7 +13,7 @@ enum class ComputerOpponentKind(
     LOOKAHEAD(
         title = "Lookahead",
         description =
-            "Shallow beam search (width 6, depth 2) over mostly-deterministic legals — path/mark/" + "handoff/claim — dry-run on a private ScriptedDiceRoller. Dicey blocks/bombs and " + "bonus/do-over prompts fall through to the heuristic. Think budget ~300ms vs human, " + "~100ms computer-vs-computer.",),
+            "Shallow beam search (width 6, depth 2) over mostly-deterministic legals — path/mark/" + "handoff/claim — dry-run with ephemeral match dice scripts. Dicey blocks/bombs and " + "bonus/do-over prompts fall through to the heuristic. Think budget ~300ms vs human, " + "~100ms computer-vs-computer.",),
     HEURISTIC(
         title = "Heuristic",
         description =
@@ -21,5 +21,5 @@ enum class ComputerOpponentKind(
     ONNX(
         title = "Trained model",
         description =
-            "MaskablePPO actor exported to ONNX: packed obs → factor logits, then Kotlin " + "conditional pick→remask over the live packed legal set(same heads as training). " + "Profiles differ only by the reward shaping used while training that checkpoint — " + "pick one below. Eval-time shaping is off; the policy weights carry the bias.",),
+            "MaskablePPO actor exported to ONNX: packed obs + legal-move matrix → row scores, " + "then Kotlin picks among currently legal rows (same join-score contract as training). " + "Profiles differ only by the reward shaping used while training that checkpoint — " + "pick one below. Eval-time shaping is off; the policy weights carry the bias.",),
 }

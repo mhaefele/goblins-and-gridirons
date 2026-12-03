@@ -1,13 +1,35 @@
 package com.mhaefele.gridiron.api.ai.dto
 
-/** Drill grade when a training scenario gym episode ends — harness / curriculum only (not obs-packed). */
+import com.mhaefele.gridiron.model.TrainingDrillResult
+
+/**
+ * Harness-relative win/loss/draw for a training episode.
+ *
+ * Conversion from domain [TrainingDrillResult] lives here (AI wire) — not in the
+ * training curriculum package. Specific terminal **reason** is
+ * [AiHarnessStepDto.trainingTerminal] (PASS / CLOSED / LEFT_PATH / …).
+ *
+ * All three appear as soon as the sticky final sticks. Null while the drill is live.
+ */
 enum class AiTrainingOutcome {
-    /** Focus lesson solved ([com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]). */
+    /** Win — [com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]. */
     US,
 
-    /** Coach window closed without pass ([com.mhaefele.gridiron.model.TrainingDrillStatus.STILL_IN_PROGRESS]). */
+    /** Loss — [com.mhaefele.gridiron.model.TrainingDrillStatus.CLOSED]. */
     THEM,
 
-    /** Opening turn scored but missed the focus ([com.mhaefele.gridiron.model.TrainingDrillStatus.DISTRACTED]). */
-    DISTRACTED,
+    /**
+     * Draw — any draw terminal (LEFT_PATH, PATH_EMPTY, BUDGET_DOOMED, WRONG_LESSON,
+     * BAD_TD, UNGRADED, …). Dumps use [AiHarnessStepDto.trainingTerminal] for which one.
+     */
+    DRAW,
+    ;
+
+    companion object {
+        fun from(result: TrainingDrillResult): AiTrainingOutcome = when (result) {
+            TrainingDrillResult.WIN  -> US
+            TrainingDrillResult.LOSS -> THEM
+            TrainingDrillResult.DRAW -> DRAW
+        }
+    }
 }

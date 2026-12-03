@@ -36,6 +36,7 @@ class IntegrationMatchService(
             pitchDefinitionId = DEFAULT_PITCH,
             homeControlledBy = seatControl(agentSeat, TeamSide.HOME),
             awayControlledBy = seatControl(agentSeat, TeamSide.AWAY),
+            coachA = agentSeat,
             computerOpponent = DEFAULT_COMPUTER,
         )
         return IntegrationCreateMatchResponse(
@@ -86,7 +87,7 @@ class IntegrationMatchService(
     }
 
     private fun seatControl(agentSeat: TeamSide, seat: TeamSide): CoachControl =
-        if (seat == agentSeat) CoachControl.TRAINER else CoachControl.COMPUTER
+        if (seat == agentSeat) CoachControl.HARNESS else CoachControl.COMPUTER
 
     private fun randomMatchup(): Pair<TeamCatalogId, TeamCatalogId> {
         val teams = TeamCatalog.allTeams()

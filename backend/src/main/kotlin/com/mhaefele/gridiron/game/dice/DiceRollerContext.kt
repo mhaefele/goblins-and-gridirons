@@ -1,35 +1,36 @@
 package com.mhaefele.gridiron.game.dice
 
+import com.mhaefele.gridiron.game.turn.MatchMutator
 import org.springframework.stereotype.Component
 
 /**
- * Thread-local [DiceRoller] overlay for in-process dry-runs (lookahead) that must not consume
- * the live match roller. Bind for the block, then put back whatever this thread was using —
- * including a previous overlay or none.
- *
- * [ContextualDiceRoller] is the only consumer. The bound instance does not re-enter
- * ([delegate] is null when [self] is the overlay).
+ * Thread-local [MatchMutator] bind so [ContextualDiceRoller] can read [MatchState.dice]
+ * without threading the session through every roll site.
  */
 @Component
 class DiceRollerContext {
-    private val current = ThreadLocal<DiceRoller>()
+    private val matchSession = ThreadLocal<MatchMutator>()
 
-    fun <T> withRoller(roller: DiceRoller, block: () -> T): T {
-        val previous = current.get()
-        current.set(roller)
+    /**
+     * Glue: [DiceRoller] is a Spring singleton; [MatchMutator] is a per-call session that owns
+     * [com.mhaefele.gridiron.model.MatchState.dice]. The honest owner would thread the session
+     * through every roll site — we do not. Bind once per mutate/dry-run window; nested bind is a
+     * bug (no stack). What lies: roll sites still see a plain [DiceRoller], but
+     * [ContextualDiceRoller] refuses to roll unless this bind is active. Real signal: this
+     * ThreadLocal non-null — not "session was constructed" and not [MatchMutator.hasDiceScript]
+     * (null script still rolls via the leaf).
+     */
+    fun <T> withMatchMutator(session: MatchMutator, block: () -> T): T {
+        check(matchSession.get() == null) { "MatchMutator already bound for dice on this thread — nested withMatchMutator is not allowed" }
+        matchSession.set(session)
         return try {
             block()
         } finally {
-            if (previous == null) current.remove() else current.set(previous)
+            matchSession.remove()
         }
     }
 
-    /**
-     * Overlay for [self] to forward to. Null when unbound, or when [self] *is* the overlay
-     * (the leaf must serve its own queues / RNG).
-     */
-    fun delegate(self: DiceRoller): DiceRoller? {
-        val overlay = current.get()
-        return if (overlay != null && overlay !== self) overlay else null
-    }
+    /** Bound session — required for every d6/d8/block through [ContextualDiceRoller]. */
+    fun matchMutator(): MatchMutator =
+        checkNotNull(matchSession.get()) { "Dice roll requires DiceRollerContext.withMatchMutator — no MatchMutator bound on this thread" }
 }

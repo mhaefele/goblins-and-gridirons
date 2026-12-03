@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.api.ai
 
 import com.mhaefele.gridiron.api.MatchGame
+import com.mhaefele.gridiron.api.ai.dto.AiOwnChallengeClaimDto
 import com.mhaefele.gridiron.api.ai.dto.AiScoringDeltaDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedSubmitResultDto
@@ -9,10 +10,13 @@ import com.mhaefele.gridiron.api.ai.dto.packed.AiPackedSubmitResultDto
 import com.mhaefele.gridiron.api.ai.mapping.AiGameStateMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiPackedMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
 import com.mhaefele.gridiron.api.dto.response.LegalAction
+import com.mhaefele.gridiron.game.action.dto.DomainEvent
+import com.mhaefele.gridiron.model.CardState
 import com.mhaefele.gridiron.model.MatchProgress
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.catalog.BonusPlay
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -56,15 +60,23 @@ class AiMatchController(
         @RequestParam(required = false) perspectiveSeat: TeamSide?,
         @RequestParam forSeat: TeamSide,
     ): AiNestedStepDto {
-        val state = turnWait.untilSeatOrTerminal(matchId, forSeat)
+        val waited = turnWait.untilSeatOrTerminal(matchId, forSeat)
         val perspective = perspectiveSeat ?: forSeat
-        val episodeOver = state.isGameEnded() || TrainingEpisodeEnd.isCoachWindowExceeded(state)
-        val legals = if (episodeOver) {
-            emptyList()
+        val (state, legals) = if (waited.isMatchOrTrainingDone()) {
+            waited to emptyList()
         } else {
-            val acting = state.actingSeat()
+            val acting = waited.actingSeat()
             check(acting == forSeat) { "forSeat=$forSeat but acting=$acting after untilSeatOrTerminal" }
-            matchGame.legalActions(state)
+            val menu = matchGame.legalActions(waited)
+            // TODO(training-episode-on-read): GET step may persist episode via afterLegalMenu.
+            val afterInvariants = matchGame.afterLegalMenu(waited, menu)
+            // Rebuild stamps if grader terminated the lesson (budget-doom / path-dry / CLOSED).
+            val nextMenu = if (afterInvariants.trainingEpisode !== waited.trainingEpisode) {
+                matchGame.legalActions(afterInvariants)
+            } else {
+                menu
+            }
+            afterInvariants to nextMenu
         }
         return steps.toAiStepDto(state, legals, perspectiveSeat = perspective)
     }
@@ -114,24 +126,35 @@ class AiMatchController(
         seat: TeamSide,
         encodeSubmit: (AiNestedSubmitResultDto) -> T,
     ): T {
-        require(!TrainingEpisodeEnd.isCoachWindowExceeded(beforeState)) { "Cannot submit after the training coach-turn window" }
+        require(!beforeState.isMatchOrTrainingDone()) { "Cannot submit after the training episode ended" }
         val acting = beforeState.actingSeat()
         require(acting == seat) { "forSeat=$seat but acting=$acting — call GET step?forSeat= first" }
         val matchId = beforeState.id
         val timing = submitTiming.startTiming(matchId)
-        val afterState = timing.engine { matchGame.submitActionOutcome(matchId, legalActionId).newState }
-        val scoring = scoringDelta(beforeState.progress, afterState.progress, seat)
-        val handedOff = !afterState.isGameEnded() && !TrainingEpisodeEnd.isCoachWindowExceeded(afterState) && afterState.actingSeat() != seat
-        val afterWait = timing.turnWait { if(handedOff) turnWait.untilSeatOrTerminal(matchId, seat) else null }
+        val outcome = timing.engine { matchGame.submitActionOutcome(matchId, legalActionId) }
+        val afterState = outcome.newState
+        val scoring = scoringDelta(beforeState, afterState, seat, outcome.events.map { it.event })
+        // # DEVIATION: stop on sticky lesson final, not match-ended alone — otherwise a live menu
+        // packs after the lesson sticks and fails "terminal step must have empty legals".
+        val handedOff = !afterState.isMatchOrTrainingDone() && afterState.actingSeat() != seat
+        val afterWait = timing.turnWait { if (handedOff) turnWait.untilSeatOrTerminal(matchId, seat) else null }
         val latest = afterWait ?: afterState
-        val nextLegals = if (latest.harnessEpisodeOver()) {
-            emptyList()
+        val (stepState, nextLegals) = if (latest.isMatchOrTrainingDone()) {
+            latest to emptyList()
         } else {
             val nextActing = latest.actingSeat()
             check(nextActing == seat) { "forSeat=$seat but acting=$nextActing after handoff wait" }
-            timing.nextLegals { timer -> matchGame.legalActions(latest, timer = timer) }
+            val menu = timing.nextLegals { timer -> matchGame.legalActions(latest, timer = timer) }
+            // TODO(training-episode-on-read): post-submit step pack may persist episode on this read.
+            val afterInvariants = matchGame.afterLegalMenu(latest, menu)
+            val nextMenu = if (afterInvariants.trainingEpisode !== latest.trainingEpisode) {
+                timing.nextLegals { timer -> matchGame.legalActions(afterInvariants, timer = timer) }
+            } else {
+                menu
+            }
+            afterInvariants to nextMenu
         }
-        val dto = timing.packDto { createHarnessSubmitResult(afterState, seat, afterWait, scoring, legalActionId, nextLegals) }
+        val dto = timing.packDto { createHarnessSubmitResult(afterState = afterState, seat = seat, handedOff = afterWait != null, scoring = scoring, chosenLegalActionId = legalActionId, nextLegals = nextLegals, nextState = stepState,) }
         val result = timing.packFlat { encodeSubmit(dto) }
         timing.submit(handedOff)
         return result
@@ -145,48 +168,80 @@ class AiMatchController(
     private fun createHarnessSubmitResult(
         afterState: MatchState,
         seat: TeamSide,
-        afterWait: MatchState?,
+        handedOff: Boolean,
         scoring: AiScoringDeltaDto,
         chosenLegalActionId: LegalActionId,
         nextLegals: List<LegalAction>,
+        nextState: MatchState,
     ): AiNestedSubmitResultDto {
-        val latest = afterWait ?: afterState
-        val sameFrame = afterWait == null
-        val afterSubmitRewards = if (sameFrame) null else gameState.toHarnessRewardSnapshot(afterState, seat)
+        val afterSubmitRewards = if (handedOff) gameState.toHarnessRewardSnapshot(afterState, seat) else null
         return AiNestedSubmitResultDto(
             chosenLegalActionId = chosenLegalActionId,
             scoring = scoring,
             afterSubmitRewards = afterSubmitRewards,
-            next = steps.toAiStepDto(latest, nextLegals, perspectiveSeat = seat),
+            next = steps.toAiStepDto(nextState, nextLegals, perspectiveSeat = seat),
         )
     }
 }
 
 /** Perspective-relative TD / challenge-card deltas for one submit ([seat] = “us”). */
-internal fun scoringDelta(before: MatchProgress, after: MatchProgress, seat: TeamSide): AiScoringDeltaDto {
-    val (tdUsBefore, tdThemBefore) = touchdownsRelative(before, seat)
-    val (tdUsAfter, tdThemAfter) = touchdownsRelative(after, seat)
-    val (cardsUsBefore, cardsThemBefore) = challengeCardsRelative(before, seat)
-    val (cardsUsAfter, cardsThemAfter) = challengeCardsRelative(after, seat)
+internal fun scoringDelta(before: MatchState, after: MatchState, seat: TeamSide, events: List<DomainEvent>): AiScoringDeltaDto {
+    val (tdUsBefore, tdThemBefore) = touchdownsRelative(before.progress, seat)
+    val (tdUsAfter, tdThemAfter) = touchdownsRelative(after.progress, seat)
+    val claimsUs = ownChallengeClaims(before.cards, events, seat)
+    val claimsThem = themChallengeClaims(events, seat.opposite())
+    val cardsUs = after.progress.challengeCards(seat) - before.progress.challengeCards(seat)
+    val cardsThem = after.progress.challengeCards(seat.opposite()) - before.progress.challengeCards(seat.opposite())
+    check(claimsUs.size == cardsUs) { "challengeClaimsUs size ${claimsUs.size} != progress delta $cardsUs" }
+    check(claimsThem.size == cardsThem) { "challengeClaimsThem size ${claimsThem.size} != progress delta $cardsThem" }
+    val playsUs = bonusPlaysSpent(events, seat)
+    val playsThem = bonusPlaysSpent(events, seat.opposite())
     return AiScoringDeltaDto(
         touchdownsUs = tdUsAfter - tdUsBefore,
         touchdownsThem = tdThemAfter - tdThemBefore,
-        challengeCardsUs = cardsUsAfter - cardsUsBefore,
-        challengeCardsThem = cardsThemAfter - cardsThemBefore,
+        challengeClaimsUs = claimsUs,
+        challengeClaimsThem = claimsThem,
+        bonusPlaysUs = playsUs,
+        bonusPlaysThem = playsThem,
+        bonusHandDeltaUs = claimsUs.size - playsUs.size,
+        bonusHandDeltaThem = claimsThem.size - playsThem.size,
     )
 }
 
 private fun touchdownsRelative(progress: MatchProgress, perspective: TeamSide): Pair<Int, Int> =
-    when (perspective) {
-        TeamSide.HOME -> progress.homeTouchdowns to progress.awayTouchdowns
-        TeamSide.AWAY -> progress.awayTouchdowns to progress.homeTouchdowns
-    }
+    progress.touchdowns(perspective) to progress.touchdowns(perspective.opposite())
 
-private fun challengeCardsRelative(progress: MatchProgress, perspective: TeamSide): Pair<Int, Int> =
-    when (perspective) {
-        TeamSide.HOME -> progress.homeChallengeCards to progress.awayChallengeCards
-        TeamSide.AWAY -> progress.awayChallengeCards to progress.homeChallengeCards
-    }
+/**
+ * Own claims this submit — challenge + bonus from the pre-submit tableau slot.
+ *
+ * [DomainEvent.ChallengeCardClaimed] names the slot; bonus stays off the shared event
+ * (opponent-visible). Slot lookup stays unambiguous when several claims share a submit.
+ */
+private fun ownChallengeClaims(beforeCards: CardState, events: List<DomainEvent>, team: TeamSide): List<AiOwnChallengeClaimDto> =
+    events.filterIsInstance<DomainEvent.ChallengeCardClaimed>()
+        .filter { it.team == team }
+        .map { event ->
+            val card = beforeCards.activeSlots.getOrNull(event.slotIndex) ?: error("Claim slot ${event.slotIndex} empty on before tableau")
+            check(card.challenge == event.claimCondition) { "Claim slot ${event.slotIndex} was ${card.challenge} but event said ${event.claimCondition}" }
+            AiOwnChallengeClaimDto(challenge = card.challenge, bonusPlay = card.bonusPlay)
+        }
 
-private fun MatchState.harnessEpisodeOver(): Boolean =
-    isGameEnded() || TrainingEpisodeEnd.isCoachWindowExceeded(this)
+/** Opponent claims this submit — [ChallengeClaimCondition] only (bonus reverse stays hidden). */
+private fun themChallengeClaims(events: List<DomainEvent>, team: TeamSide): List<ChallengeClaimCondition> =
+    events.filterIsInstance<DomainEvent.ChallengeCardClaimed>()
+        .filter { it.team == team }
+        .map { it.claimCondition }
+
+/**
+ * Bonus plays spent this submit ([DomainEvent.BonusPlayed] net of [DomainEvent.BonusReturned]).
+ *
+ * Playing a bonus is public on the event stream (unlike claim reverses). Skip/decline return
+ * is not a spend. EOT trim is not a play.
+ */
+private fun bonusPlaysSpent(events: List<DomainEvent>, team: TeamSide): List<BonusPlay> {
+    val spent = events.filterIsInstance<DomainEvent.BonusPlayed>().filter { it.team == team }.map { it.bonusPlay }.toMutableList()
+    for (returned in events.filterIsInstance<DomainEvent.BonusReturned>().filter { it.team == team }) {
+        spent.remove(returned.bonusPlay)
+    }
+    return spent
+}

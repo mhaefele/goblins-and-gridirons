@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from gridiron_ai.client import (
+from gridiron_ai.train.api.client import (
     GridironApiError,
     _assert_packed_step,
     _assert_packed_submit,
 )
-from gridiron_ai.constants import BOARD_SLOT_COUNT, OBSERVATION_VECTOR_LENGTH, SCHEMA_VERSION
+from gridiron_ai.model.constants import OBSERVATION_VECTOR_LENGTH, SCHEMA_VERSION
 
 
 def _rewards_view() -> dict:
@@ -21,7 +21,17 @@ def _rewards_view() -> dict:
         "touchdownsThem": 0,
         "challengeCardsUs": 0,
         "challengeCardsThem": 0,
-        "cells": [{"hasBall": False, "player": None}] * BOARD_SLOT_COUNT,
+        "bonusHandUs": 0,
+        "players": [
+            {
+                "playerId": "h0",
+                "playerIndex": 1,
+                "teamRel": "US",
+                "coordinate": {"x": 2, "y": 3},
+            }
+        ],
+        "ballCoordinate": {"x": 4, "y": 7},
+        "turnActionLog": [],
     }
 
 
@@ -29,8 +39,12 @@ def _scoring_view() -> dict:
     return {
         "touchdownsUs": 0,
         "touchdownsThem": 0,
-        "challengeCardsUs": 0,
-        "challengeCardsThem": 0,
+        "challengeClaimsUs": [],
+        "challengeClaimsThem": [],
+        "bonusPlaysUs": [],
+        "bonusPlaysThem": [],
+        "bonusHandDeltaUs": 0,
+        "bonusHandDeltaThem": 0,
     }
 
 
@@ -41,20 +55,21 @@ def _harness_meta(*, ended: bool = False) -> dict:
         "resultKind": None,
         "resultWinnerRel": None,
         "trainingEpisodeEnded": ended,
-        "trainingOutcome": "PASS" if ended else None,
+        "trainingOutcome": "US" if ended else None,
+        "trainingTerminal": "PASS" if ended else None,
+        "trainingOutcomeWhy": "lesson PASS" if ended else None,
+        "menuFamily": None if ended else "REGULAR_PLAYER_ACTION",
     }
 
 
 def _legal_row(*, action_id: str = "a") -> dict:
     return {
-        "legalActionId": action_id,
+        "action": {"kind": "run", "id": action_id},
+        "catalogIndex": 0,
+        "pitchActorLin": -1,
+        "pitchDestLin": -1,
         "softMaskLegal": False,
         "passingLegal": False,
-        "kind": "run",
-        "kindIndex": 0,
-        "factors": [],
-        "sugarFactors": [],
-        "potentialChallengeClaims": [],
     }
 
 
@@ -67,7 +82,6 @@ def _minimal_step(*, n: int = 1, ended: bool = False, **overrides: object) -> di
     base = {
         "schemaVersion": SCHEMA_VERSION,
         "obs": [0.0] * OBSERVATION_VECTOR_LENGTH,
-        "legalMoves": [[0, 0, 0]] * row_count,
         "rewards": _rewards_view(),
         "legalRows": _legal_rows(n=row_count),
         **_harness_meta(ended=ended),
@@ -107,6 +121,13 @@ def test_assert_packed_step_requires_rewards_fields() -> None:
         _assert_packed_step(step)
 
 
+def test_assert_packed_step_requires_players() -> None:
+    step = _minimal_step()
+    del step["rewards"]["players"]
+    with pytest.raises(GridironApiError, match="missing players"):
+        _assert_packed_step(step)
+
+
 def test_assert_packed_step_requires_obs_length() -> None:
     step = _minimal_step()
     step["obs"] = [0.0]
@@ -116,14 +137,25 @@ def test_assert_packed_step_requires_obs_length() -> None:
 
 def test_assert_packed_step_live_requires_non_empty_legals() -> None:
     step = _minimal_step(n=0)
-    with pytest.raises(GridironApiError, match="empty legalMoves"):
+    with pytest.raises(GridironApiError, match="empty legalRows"):
         _assert_packed_step(step)
 
 
-def test_assert_packed_step_legal_rows_length_mismatch() -> None:
-    step = _minimal_step(n=2)
-    step["legalRows"] = [_legal_row()]
-    with pytest.raises(GridironApiError, match="legalRows length 1 != 2"):
+def test_assert_packed_step_requires_catalog_index() -> None:
+    step = _minimal_step()
+    del step["legalRows"][0]["catalogIndex"]
+    with pytest.raises(GridironApiError, match="missing catalogIndex"):
+        _assert_packed_step(step)
+
+
+def test_assert_packed_step_requires_pitch_gather_lins() -> None:
+    step = _minimal_step()
+    del step["legalRows"][0]["pitchActorLin"]
+    with pytest.raises(GridironApiError, match="missing pitchActorLin"):
+        _assert_packed_step(step)
+    step = _minimal_step()
+    del step["legalRows"][0]["pitchDestLin"]
+    with pytest.raises(GridironApiError, match="missing pitchDestLin"):
         _assert_packed_step(step)
 
 
@@ -143,8 +175,22 @@ def test_assert_packed_submit_requires_after_submit_rewards_fields() -> None:
 
 def test_assert_packed_submit_requires_scoring() -> None:
     result = _minimal_submit()
-    del result["scoring"]["challengeCardsUs"]
-    with pytest.raises(GridironApiError, match="missing challengeCardsUs"):
+    del result["scoring"]["challengeClaimsUs"]
+    with pytest.raises(GridironApiError, match="missing challengeClaimsUs"):
+        _assert_packed_submit(result)
+
+
+def test_assert_packed_submit_requires_scoring_claim_rows() -> None:
+    result = _minimal_submit()
+    result["scoring"]["challengeClaimsUs"] = [{"challenge": "GRAB_IT"}]
+    with pytest.raises(GridironApiError, match="missing string bonusPlay"):
+        _assert_packed_submit(result)
+
+
+def test_assert_packed_submit_rejects_them_claims_without_names() -> None:
+    result = _minimal_submit()
+    result["scoring"]["challengeClaimsThem"] = [""]
+    with pytest.raises(GridironApiError, match="challengeClaimsThem must be a list"):
         _assert_packed_submit(result)
 
 
@@ -169,6 +215,5 @@ def test_assert_packed_submit_handoff_terminal_next() -> None:
 def test_assert_packed_submit_terminal_rejects_live_legals() -> None:
     result = _minimal_submit(terminal=True)
     result["next"]["legalRows"] = [_legal_row()]
-    result["next"]["legalMoves"] = [[0, 0, 0]]
-    with pytest.raises(GridironApiError, match="terminal but legalMoves"):
+    with pytest.raises(GridironApiError, match="terminal but legalRows"):
         _assert_packed_submit(result)

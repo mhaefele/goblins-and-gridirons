@@ -14,7 +14,7 @@ import com.mhaefele.gridiron.shared.ThrowRange
 import org.springframework.stereotype.Component
 
 @Component
-class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
+internal class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.THROW_OPEN_RECEIVER
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
@@ -39,25 +39,26 @@ class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState {
-        val carrier = trainerBallCarrier(state, trainerSide)
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
         return state.copy(currentTurnState = state.currentTurnState.copy(actionsThisTurn = listOf(TurnAction(carrier.id, ActionType.RUN))))
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
-        val thrower = trainerBallCarrier(state, trainerSide)
-        val throws = legals.filterIsInstance<LegalAction.Throw>().filter { it.playerId == thrower.id && it.target.range == ThrowRange.SHORT && isOpponentEndZone(state.board, it.target.destination, trainerSide) }
+        val thrower = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
+        val throws = legals.filterIsInstance<LegalAction.Throw>().filter { it.playerId == thrower.id && it.target.range == ThrowRange.SHORT && TrainingScenarioBoardSupport.isOpponentEndZone(state.board, it.target.destination, trainerSide) }
         require(throws.any { !it.target.obstructed }) { "THROW_OPEN_RECEIVER: no clear short throw into the scoring end zone" }
         require(throws.any { it.target.obstructed }) { "THROW_OPEN_RECEIVER: no obstructed short throw into the scoring end zone" }
         require(legals.filterIsInstance<LegalAction.Run>().none { it.playerId == thrower.id }) { "THROW_OPEN_RECEIVER: thrower ${thrower.id} still has a legal Run" }
     }
 
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isTrainerBallCarrierThrow(action, state, trainerSide)
-
-    override fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Throw) return false
-        if (action.target.range != ThrowRange.SHORT) return false
-        if (!isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
-        return standingStatus(action.target.destination, state.board) == StandingStatus.OPEN
+        else if (action.target.range != ThrowRange.SHORT) return false
+        else if (!TrainingScenarioBoardSupport.isOpponentEndZone(state.board, action.target.destination, trainerSide)) return false
+        else return standingStatus(action.target.destination, state.board) == StandingStatus.OPEN
     }
+
+    /** Soft-mask expands: all carrier throws (path is open short EZ). */
+    override fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        TrainingScenarioBoardSupport.isTrainerBallCarrierThrow(action, state, trainerSide)
 }

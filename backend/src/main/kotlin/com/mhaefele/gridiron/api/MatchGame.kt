@@ -1,21 +1,21 @@
 package com.mhaefele.gridiron.api
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioTeamPicker
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.stream.MatchEventHub
 import com.mhaefele.gridiron.game.MatchSetup
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.game.action.dto.StoredDomainEvent
-import com.mhaefele.gridiron.game.action.PlayerActionExecutor
-import com.mhaefele.gridiron.game.dice.DiceRoller
+import com.mhaefele.gridiron.game.dice.ContextualDiceRoller
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesPhaseTimer
 import com.mhaefele.gridiron.game.opponent.ComputerCoachRegistry
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
+import com.mhaefele.gridiron.game.turn.MatchActionRunner
 import com.mhaefele.gridiron.game.turn.MatchMutator
-import com.mhaefele.gridiron.game.turn.TurnEngine
+import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
 import com.mhaefele.gridiron.model.CardState
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeCardCatalog
@@ -46,11 +46,11 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /**
- * Persistence boundary for state-changing match workflows: own a [MatchMutator] session, resolve
- * actions via [PlayerActionExecutor], turn the crank via [TurnEngine], then [persist] (events +
- * lastEventId + state + publish). Also the API façade for legal-move menus on real matches
- * ([legalActions] / [legalActionsForViewer]) — training / lookahead keep calling
- * [LegalMovesGenerator] directly (those forks mutate state without advancing [MatchState.lastEventId]).
+ * Persistence boundary for state-changing match workflows: own a [MatchMutator] session, crank via
+ * [MatchActionRunner], then [persist] (events + lastEventId + state + publish). Also the API façade
+ * for legal-move menus on real matches ([legalActions] / [legalActionsForViewer]) — training /
+ * lookahead keep calling [LegalMovesGenerator] directly (those forks mutate state without advancing
+ * [MatchState.lastEventId]).
  *
  * Per-match write lock serializes load→mutate→save so concurrent writers (human HTTP + computer
  * coach) cannot overwrite each other. SSE publish runs after the lock is released. Legal-move
@@ -60,17 +60,16 @@ import kotlin.concurrent.withLock
  * Memory stays bounded by live matches (and brief concurrent stale keys), not a wall-clock TTL.
  *
  * Regular games: [createMatch] → [startMatch]. Scenario games: [createScenarioMatch] only (already
- * opened on the first decision — do not call [startMatch]). When [MatchState.trainingEpisode] is
- * set, [submitActionOutcome] grades drill metadata onto the persisted state.
+ * opened on the first decision — do not call [startMatch]). Training drill grading lives on
+ * [MatchActionRunner.play] when [MatchState.trainingEpisode] is set — do not grade again here.
  */
 @Component
 class MatchGame(
     private val repository: InMemoryMatchRepository,
     private val eventRepository: InMemoryDomainEventRepository,
-    private val dice: DiceRoller,
-    private val playerActionExecutor: PlayerActionExecutor,
+    private val dice: ContextualDiceRoller,
+    private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
-    private val turnEngine: TurnEngine,
     private val eventHub: MatchEventHub,
     @Lazy private val computerCoachRegistry: ComputerCoachRegistry,
     @Lazy private val trainingScenarios: TrainingScenarios,
@@ -97,9 +96,10 @@ class MatchGame(
         coachA: TeamSide? = null,
         announceStart: Boolean = true,
     ): MatchState {
+        val resolvedCoachA = coachA ?: dice.coinTossCoachA()
         val state = MatchSetup.setupMatch(
             id = MatchId(UUID.randomUUID().toString()),
-            coachA = coachA ?: coinToss(),
+            coachA = resolvedCoachA,
             homeTeam = TeamCatalog.team(homeTeamId),
             awayTeam = TeamCatalog.team(awayTeamId),
             pitchDefinitionId = pitchDefinitionId,
@@ -110,7 +110,7 @@ class MatchGame(
         )
         repository.save(state)
         invalidateLegalMenuCache(state.id)
-        maybeScheduleTrainerTtl(state)
+        maybeScheduleHarnessTtl(state)
         if (announceStart) logMatchStarted(state)
         return state
     }
@@ -177,11 +177,10 @@ class MatchGame(
         trainerSide: TeamSide = TeamSide.HOME,
         maxPlacementAttempts: Int = TrainingScenarios.MAX_PLACEMENT_ATTEMPTS,
     ): MatchState {
-        val filter = trainingScenarios.implementation(scenario).trainerTeamFilter
         return createScenarioMatch(
-            homeTeamId = TrainingScenarioTeamPicker.pickTrainerTeamId(filter),
+            homeTeamId = trainingScenarios.pickTrainerTeamId(scenario),
             awayTeamId = TeamCatalog.allTeams().random().id,
-            homeControlledBy = CoachControl.TRAINER,
+            homeControlledBy = CoachControl.HARNESS,
             awayControlledBy = awayControlledBy,
             trainerSide = trainerSide,
             scenario = scenario,
@@ -244,18 +243,10 @@ class MatchGame(
         }
     }
 
-    /**
-     * Toss **loser** is Coach A (sets up first, acts first). Toss winner chooses pitch
-     * (client [pitchDefinitionId] is the product stand-in). D6 1–3 HOME wins → AWAY is Coach A;
-     * 4–6 AWAY wins → HOME is Coach A.
-     */
-    private fun coinToss(): TeamSide =
-        if (dice.d6() <= 3) TeamSide.AWAY else TeamSide.HOME
-
     /** Turn the crank until player input is required (or the match ends). Regular games only. */
     fun startMatch(matchId: MatchId): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            turnEngine.advance(session)
+            matchActionRunner.advance(session)
         }
 
     /** Acting coach's legal menu for GUI / API — empty menu is an invariant break ([LegalMovesGenerator.forActingCoach]). */
@@ -271,6 +262,26 @@ class MatchGame(
         timer: LegalMovesPhaseTimer = LegalMovesPhaseTimer.NOOP,
     ): List<LegalAction> =
         legalMenuCache.computeIfAbsent(LegalMenuKey(state.id, state.lastEventId)) { legalMovesGenerator.forActingCoach(state, timer) }
+
+    /**
+     * After a legal menu was built — forwards to [TrainingScenarios.afterLegalMenu] and may persist.
+     * Match/game must not know *why* the episode changed (freeze / budget-doom / path-dry / CLOSED).
+     *
+     * When the episode changes, callers must **rebuild** [legalActions] from the returned state
+     * before packing ``passingLegal``.
+     *
+     * TODO(training-episode-on-read): GET step / packed step / expert export call this and can
+     * **write** trainingEpisode on a read/observe path. Do not add more write-on-GET here —
+     * move remaining work onto [MatchActionRunner.play] / explicit mutate APIs. Play already
+     * notifies [TrainingScenarios.afterPlay] for sticky grades.
+     */
+    fun afterLegalMenu(state: MatchState, legals: List<LegalAction>): MatchState {
+        val next = trainingScenarios.afterLegalMenu(state, legals)
+        if (next.trainingEpisode === state.trainingEpisode) return state
+        repository.save(next)
+        invalidateLegalMenuCache(next.id)
+        return next
+    }
 
     /**
      * Legal menu as seen by [viewerSeat]: empty when the match is over or that seat is not acting.
@@ -292,25 +303,56 @@ class MatchGame(
 
     fun submitActionOutcome(matchId: MatchId, legalActionId: LegalActionId): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            val before = session.toMatchState()
-            val chosen = legalAction(before, legalActionId)
-            playerActionExecutor.takeAction(session, chosen)
-            turnEngine.advance(session)
-            applyTrainingDrillGrade(session, before, chosen)
+            val chosen = legalAction(session.toMatchState(), legalActionId)
+            matchActionRunner.play(session, chosen)
         }
 
     /** Caller already holds the legal row (bot / dump) — skip menu lookup. */
     fun submitActionOutcome(matchId: MatchId, legalAction: LegalAction): ActionOutcome =
         mutateAndPublish(matchId) { session ->
-            val before = session.toMatchState()
-            playerActionExecutor.takeAction(session, legalAction)
-            turnEngine.advance(session)
-            applyTrainingDrillGrade(session, before, legalAction)
+            matchActionRunner.play(session, legalAction)
         }
+
+    /**
+     * Test / e2e: replace or clear [MatchState.dice]. Does not publish events.
+     */
+    fun replaceTestDice(matchId: MatchId, script: MatchDiceScript?) {
+        writeLock(matchId).withLock {
+            val state = repository.findById(matchId)
+            repository.save(state.copy(dice = script))
+        }
+    }
+
+    fun clearTestDice(matchId: MatchId) = replaceTestDice(matchId, null)
+
+    /** Append faces onto [MatchState.dice] (creates a QUEUED script when null). */
+    fun enqueueTestDiceD6(matchId: MatchId, values: List<Int>) {
+        require(values.isNotEmpty()) { "D6 queue must include at least one value" }
+        mutateDice(matchId) { it.appendD6(values) }
+    }
+
+    fun enqueueTestDiceD8(matchId: MatchId, values: List<Int>) {
+        require(values.isNotEmpty()) { "D8 queue must include at least one value" }
+        mutateDice(matchId) { it.appendD8(values) }
+    }
+
+    fun enqueueTestDiceBlock(matchId: MatchId, faces: List<BlockDieFace>) {
+        require(faces.isNotEmpty()) { "Block queue must include at least one face" }
+        mutateDice(matchId) { it.appendBlock(faces) }
+    }
+
+    private fun mutateDice(matchId: MatchId, transform: (MatchDiceScript) -> MatchDiceScript) {
+        writeLock(matchId).withLock {
+            val state = repository.findById(matchId)
+            val next = transform(state.dice ?: MatchDiceScript())
+            repository.save(state.copy(dice = next))
+        }
+    }
 
     /**
      * Load → mutate → append events → save under the per-match lock; publish after unlock so
      * listeners (e.g. computer coach) never re-enter while holding the write lock.
+     * Dice bind lives in [MatchActionRunner], not around persist.
      */
     private fun mutateAndPublish(matchId: MatchId, mutate: (MatchMutator) -> Unit): ActionOutcome {
         val outcome = writeLock(matchId).withLock {
@@ -320,11 +362,6 @@ class MatchGame(
         }
         eventHub.publish(matchId, outcome.events)
         return outcome
-    }
-
-    private fun applyTrainingDrillGrade(session: MatchMutator, before: MatchState, action: LegalAction) {
-        if (session.trainingEpisode == null) return
-        session.replaceTrainingEpisode(trainingScenarios.updatedTrainingEpisode(before, session.toMatchState(), action))
     }
 
     private fun writeLock(matchId: MatchId): ReentrantLock =
@@ -357,9 +394,9 @@ class MatchGame(
     }
 
     /** Non-human matches: TTL starts when the match is first persisted. */
-    private fun maybeScheduleTrainerTtl(state: MatchState) {
+    private fun maybeScheduleHarnessTtl(state: MatchState) {
         val hasHuman = state.config.homeControlledBy == CoachControl.HUMAN || state.config.awayControlledBy == CoachControl.HUMAN
-        if (!hasHuman) scheduleEviction(state.id, TRAINER_MATCH_TTL_MINUTES, TimeUnit.MINUTES)
+        if (!hasHuman) scheduleEviction(state.id, HARNESS_MATCH_TTL_MINUTES, TimeUnit.MINUTES)
     }
 
     /** Replace any pending eviction for [matchId] — GETs do not refresh TTL. */
@@ -404,7 +441,7 @@ class MatchGame(
 
     companion object {
         private val log = LoggerFactory.getLogger(MatchGame::class.java)
-        private const val TRAINER_MATCH_TTL_MINUTES = 30L
+        private const val HARNESS_MATCH_TTL_MINUTES = 30L
         private const val POST_END_EVICT_MINUTES = 1L
     }
 }

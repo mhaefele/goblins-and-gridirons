@@ -1,0 +1,6 @@
+# Undefined-name checks only (F821…) — the class compileall misses.
+# Full Pyflakes (F) also nags unused imports; keep that out of ./check.sh for now.
+target-version = "py311"
+
+[lint]
+select = ["F821", "F822", "F823"]

@@ -4,6 +4,7 @@ import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 
+/** Pitch cell — terrain + optional occupants. JSON dumps put coords on [com.mhaefele.gridiron.model.persistence.PersistentPlayer] / [com.mhaefele.gridiron.model.persistence.PersistentBall]. */
 sealed class BoardSquare {
     abstract val coordinate: Coordinate
     /** Null when no player occupies this square. */

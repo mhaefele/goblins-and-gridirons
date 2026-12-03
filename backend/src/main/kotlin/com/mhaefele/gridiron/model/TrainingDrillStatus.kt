@@ -1,23 +1,72 @@
 package com.mhaefele.gridiron.model
 
 /**
- * Curriculum drill grade for a training scenario episode (metrics / winrate).
- * Harness may apply a small coach-window terminal from the mapped US/THEM outcome.
+ * Win / loss / draw for a sticky [TrainingDrillStatus] final.
+ * AI harness relative labels (US/THEM/DRAW) are mapped at the wire boundary.
+ */
+enum class TrainingDrillResult {
+    WIN,
+    LOSS,
+    DRAW,
+}
+
+/**
+ * Curriculum drill grade — single sticky source of truth for “can this lesson still PASS?”
  *
- * Stored on [TrainingEpisodeConfig]; only ask the scenario again while [STILL_IN_PROGRESS].
- * [PASS] sticks for the rest of the episode.
+ * **Live (lesson still open)** — trainer’s opening coach turn, match not over; PASS may still stick:
+ * - [ON_PATH] — only ever took `passingLegal`; path still reachable
+ * - [PATH_DRIED] — legacy live path-empty (any finalize → [PATH_EMPTY])
+ * - [OFF_PATH] — took a non-`passingLegal` before a final
+ * - [EXPOSURE] — no lesson path
+ *
+ * **Final (sticky; further plays must not re-open the lesson grade)** — each has a [result]:
+ * - [PASS] → [TrainingDrillResult.WIN] (harness US immediately)
+ * - [CLOSED] → [TrainingDrillResult.LOSS] (harness THEM when the grade sticks)
+ * - Draw finals (harness DRAW immediately, except [UNGRADED] stays labeled UNGRADED on the wire
+ *   for `/U` metrics — still [TrainingDrillResult.DRAW]):
+ *   - [LEFT_PATH] — left the lesson path (`isLessonPathDistracted`)
+ *   - [PATH_EMPTY] — no `passingLegal` left on path / path-dried at close
+ *   - [BUDGET_DOOMED] — PASS unreachable on remaining coach slots
+ *   - [WRONG_LESSON] — opening-turn score hit without the lesson claim
+ *   - [BAD_TD] — touchdown that was not a Run under [TouchdownPassPolicy.RUN_ONLY]
+ *   - [UNGRADED] — BlindSpot exposure close (no score oracle)
+ *
+ * Harness ``trainingEpisodeEnded`` reads [isFinal] on the stuck episode — one stamp, no
+ * parallel play-cutoff clock. Once [isFinal], soft-mask / path grading see [isInProgress] false.
  */
 enum class TrainingDrillStatus {
-    /** Drill solved (metrics US). */
+    ON_PATH,
+    PATH_DRIED,
+    OFF_PATH,
+    EXPOSURE,
+
     PASS,
+    CLOSED,
+    LEFT_PATH,
+    PATH_EMPTY,
+    BUDGET_DOOMED,
+    WRONG_LESSON,
+    BAD_TD,
+    UNGRADED,
+    ;
 
-    /**
-     * Opening coach turn missed the lesson but trainer score gained ≥ [AbstractTrainingScenario.expectedOpeningTurnPoints].
-     * Metrics draw — e.g. claim drill banked a higher-value filler instead of focus.
-     * Wire: [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome.DISTRACTED].
-     */
-    DISTRACTED,
+    val isInProgress: Boolean
+        get() = when (this) {
+            ON_PATH, PATH_DRIED, OFF_PATH, EXPOSURE                                            -> true
+            PASS, CLOSED, LEFT_PATH, PATH_EMPTY, BUDGET_DOOMED, WRONG_LESSON, BAD_TD, UNGRADED -> false
+        }
 
-    /** Neither yet — keep evaluating after later submits. Window end without PASS → THEM. */
-    STILL_IN_PROGRESS,
+    val isFinal: Boolean get() = !isInProgress
+
+    /** Win/loss/draw for finals; null while live. */
+    val result: TrainingDrillResult?
+        get() = when (this) {
+            PASS   -> TrainingDrillResult.WIN
+            CLOSED -> TrainingDrillResult.LOSS
+            LEFT_PATH, PATH_EMPTY, BUDGET_DOOMED, WRONG_LESSON, BAD_TD,
+            UNGRADED,
+                                                                         -> TrainingDrillResult.DRAW
+            ON_PATH, PATH_DRIED, OFF_PATH, EXPOSURE                      -> null
+        }
+
 }

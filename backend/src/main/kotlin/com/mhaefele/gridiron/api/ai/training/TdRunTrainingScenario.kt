@@ -6,9 +6,11 @@ import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
+/** Soft-mask / PASS: carrier Run into the scoring end zone. Non-Run touchdowns grade BAD_TD. */
 @Component
-class TdRunTrainingScenario : AbstractTrainingScenario() {
+internal class TdRunTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.TD_RUN
+    override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         val scoringEndZone = trainerSide.opposite()
@@ -20,17 +22,12 @@ class TdRunTrainingScenario : AbstractTrainingScenario() {
         val tdSquares = setup.squaresAlongRunPaths(setup.runPaths(carrier.player, setup.runPathEndsInEndZone(scoringEndZone)))
         setup.markOppositionScatterAvoid(*tdSquares.toTypedArray())
         val avoid = carrier.adjacentSquares() + tdSquares
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = avoid, trainerAvoid = avoid)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = avoid, trainerAvoid = avoid)
     }
 
-    override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
-        val endZone = trainerSide.opposite()
-        require(runsIntoEndZone(legals, state.board, endZone)) { "TD_RUN: no legal run ends in the $endZone end zone" }
-    }
-
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val carrier = trainerBallCarrier(state, trainerSide)
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        val carrier = TrainingScenarioBoardSupport.trainerBallCarrierOrNull(state, trainerSide) ?: return false
         if (action !is LegalAction.Run || action.playerId != carrier.id) return false
-        return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
+        else return state.board.squareAt(action.path.squares.last()).isEndZone(trainerSide.opposite())
     }
 }

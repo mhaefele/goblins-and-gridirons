@@ -24,7 +24,6 @@ class IntegrationMatchApiTest : BaseApiTest() {
 
     @Test
     fun `integration create returns match with agent seat and legals`() {
-        dice.queueD6(4)
         val created = api.integrationCreateMatch()
         assertThat(created.agentSeat).isEqualTo(TeamSide.HOME)
         assertThat(created.state.actingSeat).isEqualTo(TeamSide.HOME)
@@ -35,7 +34,6 @@ class IntegrationMatchApiTest : BaseApiTest() {
 
     @Test
     fun `integration state returns standard snapshot and LegalAction rows`() {
-        dice.queueD6(4)
         val created = api.integrationCreateMatch()
         finishIntegrationPlacement(created.matchId)
         val frame = api.integrationState(created.matchId)
@@ -49,7 +47,6 @@ class IntegrationMatchApiTest : BaseApiTest() {
 
     @Test
     fun `integration play blocks until agent seat and returns events since pick`() {
-        dice.queueD6(4)
         val created = api.integrationCreateMatch()
         finishIntegrationPlacement(created.matchId)
         val before = api.integrationState(created.matchId)

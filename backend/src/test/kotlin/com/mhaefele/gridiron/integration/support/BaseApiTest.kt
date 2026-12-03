@@ -1,10 +1,10 @@
 package com.mhaefele.gridiron.integration.support
 
+import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.training.CreateScenarioMatchRequest
 import com.mhaefele.gridiron.api.dto.response.CreateMatchResponse
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.board.Board
@@ -21,6 +21,7 @@ import com.mhaefele.gridiron.support.MatchBootstrap
 import com.mhaefele.gridiron.support.MatchBuilder
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -38,7 +39,9 @@ import org.springframework.web.client.HttpStatusCodeException
  * Subclasses must not redeclare `@SpringBootTest` / `@ActiveProfiles` / competing `@Import`s.
  * Pure domain tests (pathfinding, marking, topology, dice math) stay Spring-free.
  *
- * Dice: [ScriptedDiceRoller] with `fallback-to-default-pattern=false` via `application-test.yml`.
+ * Dice: [MatchTestDice] queues onto match-owned [com.mhaefele.gridiron.model.MatchState.dice] via
+ * [MatchGame]. [BeforeEach] / [AfterEach] [MatchTestDice.reset] so awesome/terrible/queues never
+ * leak across tests.
  *
  * Feature behavior is exercised over HTTP ([GridironApiClient], SSE, match seeding) —
  * do not `@Autowired` orchestrators (`TurnEngine`, `PlayerActionExecutor`, `RegularPlayerActionResolver`, …)
@@ -53,7 +56,9 @@ abstract class BaseApiTest {
     lateinit var matchId: MatchId
 
     @Autowired
-    protected lateinit var dice: ScriptedDiceRoller
+    private lateinit var matchGame: MatchGame
+
+    protected lateinit var dice: MatchTestDice
 
     @Autowired
     protected lateinit var api: GridironApiClient
@@ -68,8 +73,14 @@ abstract class BaseApiTest {
     private lateinit var eventRepository: InMemoryDomainEventRepository
 
     @BeforeEach
+    fun bindMatchTestDice() {
+        dice = MatchTestDice(matchGame) { matchId }
+    }
+
+    @BeforeEach
+    @AfterEach
     fun resetDeterministicDice() {
-        dice.reset()
+        if (::dice.isInitialized) dice.reset()
     }
 
     @JvmField

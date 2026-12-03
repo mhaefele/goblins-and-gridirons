@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.api.ai.dto.nested
 
 import com.mhaefele.gridiron.api.ai.dto.internal.AiEnumOrdinal
-import com.mhaefele.gridiron.api.ai.dto.AiFactor
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
 import com.mhaefele.gridiron.api.ai.dto.AiTeamRel
 import com.mhaefele.gridiron.api.ai.dto.AiTerrain
@@ -12,18 +11,16 @@ import com.mhaefele.gridiron.model.catalog.PlayerAbility
 /**
  * Occupant of a board slot — only present when [AiCellObs.player] is non-null.
  *
- * Vectorize in **declaration order**; nested [AiCellPlayerObs.affordance] expands inline after stats.
- * When the cell’s `player` is `null`, emit the same number of values as this type’s fields, all absent:
- * enums → `0`, bools/ints → [AiObsLayout.SENTINEL].
+ * Flat pack (schema 25): [playerIndex] … [canThrowTeammate] only — nested [affordance] is **not**
+ * packed (menu summaries belong on legal rows if needed). Empty slot ⇒ full occupant-width SENTINEL.
  *
  * [move] / [throwStat] / [armour] are packed ints (domain types are sealed — [AiObsLayout]).
- * Always real values while this object exists; empty slot ⇒ [AiCellObs.player] is null (SENTINEL pack).
  */
 data class AiCellPlayerObs(
     /**
      * Stable roster id for this occupant (`1 .. MAX_PLAYERS_PER_TEAM`).
-     * Same value as [AiFactor.Actor.playerIndex] when this player is the actor.
-     * Empty cells pack [AiObsLayout.UNUSED_PLAYER_INDEX] (0).
+     * Same value as the packed legal-row actor when this player is the actor.
+     * Empty cells pack [AiObsLayout.SENTINEL].
      */
     val playerIndex: Int,
     /** Relative to [com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto.perspectiveSeat]. Wire: 0-based ordinal. */
@@ -55,7 +52,8 @@ data class AiCellPlayerObs(
 /**
  * One board slot (pitch square **or** dugout slot): square facts + optional occupant.
  *
- * Append in declaration order: [terrain], [hasBall], then [player] (expanded or absent codes).
+ * Flat pack order (schema 25): [terrain], [hasBall], [pitchX], [pitchY], [distToBall], then
+ * [player] occupant block (or SENTINEL width). Nested JSON may still carry [AiCellPlayerObs.affordance].
  */
 data class AiCellObs(
     /** Wire: 0-based [AiTerrain] ordinal. */
@@ -68,10 +66,46 @@ data class AiCellObs(
     val hasBall: Boolean,
     /** `null` if the slot is empty — still packs a full [AiCellPlayerObs]-width block of absents. */
     val player: AiCellPlayerObs?,
+    /**
+     * Perspective pitch column (`0 .. PLAY_WIDTH-1`). Bench slots use [AiObsLayout.SENTINEL].
+     */
+    val pitchX: Int = AiObsLayout.SENTINEL,
+    /**
+     * Perspective pitch row (`0 .. PLAY_HEIGHT-1`). Bench slots use [AiObsLayout.SENTINEL].
+     */
+    val pitchY: Int = AiObsLayout.SENTINEL,
+    /**
+     * Chebyshev steps to the single on-pitch ball (`0 .. max(H,W)`).
+     * [AiObsLayout.SENTINEL] when no ball is on a playable square (and on benches).
+     */
+    val distToBall: Int = AiObsLayout.SENTINEL,
 ) {
+    init {
+        if (pitchX != AiObsLayout.SENTINEL) {
+            require(pitchX in 0 until AiObsLayout.PLAY_WIDTH) { "pitchX=$pitchX out of range" }
+        }
+        if (pitchY != AiObsLayout.SENTINEL) {
+            require(pitchY in 0 until AiObsLayout.PLAY_HEIGHT) { "pitchY=$pitchY out of range" }
+        }
+        val maxDist = maxOf(AiObsLayout.PLAY_HEIGHT, AiObsLayout.PLAY_WIDTH)
+        require(distToBall == AiObsLayout.SENTINEL || distToBall in 0..maxDist) { "distToBall=$distToBall out of range" }
+    }
+
     companion object {
-        fun emptyPitch(terrain: AiTerrain): AiCellObs =
-            AiCellObs(terrain = terrain, hasBall = false, player = null)
+        fun emptyPitch(
+            terrain: AiTerrain,
+            pitchX: Int = AiObsLayout.SENTINEL,
+            pitchY: Int = AiObsLayout.SENTINEL,
+            distToBall: Int = AiObsLayout.SENTINEL,
+        ): AiCellObs =
+            AiCellObs(
+                terrain = terrain,
+                hasBall = false,
+                player = null,
+                pitchX = pitchX,
+                pitchY = pitchY,
+                distToBall = distToBall,
+            )
 
         fun emptyBench(): AiCellObs = emptyPitch(AiTerrain.BENCH)
     }
@@ -82,6 +116,6 @@ data class AiChallengeSlotObs(
     /** Wire: 0-based [ChallengeClaimCondition] ordinal, or JSON null. */
     @get:AiEnumOrdinal
     val condition: ChallengeClaimCondition?,
-    /** Points when [condition] is set; `0` if empty. */
+    /** Points when [condition] is set; [AiObsLayout.SENTINEL] if empty. */
     val points: Int,
 )

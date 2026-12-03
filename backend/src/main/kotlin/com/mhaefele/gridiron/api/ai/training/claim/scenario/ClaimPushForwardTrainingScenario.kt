@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component
  * Placement keeps the carrier beyond scoring range so the advance cannot become a Touchdown / Play to the Stands.
  */
 @Component
-class ClaimPushForwardTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
+internal class ClaimPushForwardTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_PUSH_FORWARD
     override val focusCondition = PUSH_FORWARD
 

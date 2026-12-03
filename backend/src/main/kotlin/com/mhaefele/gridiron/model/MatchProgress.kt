@@ -53,6 +53,29 @@ data class MatchProgress(
         require(awayChallengeCards >= 0) { "awayChallengeCards cannot be negative" }
         require(pointsVictoryTurnsRemaining == null || pointsVictoryTurnsRemaining >= 0) { "pointsVictoryTurnsRemaining must be ≥ 0 when set, was $pointsVictoryTurnsRemaining" }
     }
+
+    fun scorePoints(side: TeamSide): Int =
+        when (side) {
+            TeamSide.HOME -> homeScore.points
+            TeamSide.AWAY -> awayScore.points
+        }
+
+    fun touchdowns(side: TeamSide): Int =
+        when (side) {
+            TeamSide.HOME -> homeTouchdowns
+            TeamSide.AWAY -> awayTouchdowns
+        }
+
+    fun challengeCards(side: TeamSide): Int =
+        when (side) {
+            TeamSide.HOME -> homeChallengeCards
+            TeamSide.AWAY -> awayChallengeCards
+        }
+
+    companion object {
+        fun touchdownScored(before: MatchProgress, after: MatchProgress, side: TeamSide): Boolean =
+            after.touchdowns(side) > before.touchdowns(side)
+    }
 }
 
 fun MatchProgress.addTouchdown(team: TeamSide): MatchProgress =

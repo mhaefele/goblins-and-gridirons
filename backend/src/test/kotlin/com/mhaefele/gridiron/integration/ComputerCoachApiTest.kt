@@ -36,9 +36,8 @@ class ComputerCoachApiTest : BaseApiTest() {
 
     @Test
     fun `computer seat plays when it is the active coach`() {
-        dice.queueD6(2) // HOME wins toss → AWAY is Coach A (loser)
         val match = api.createAndStartMatch(
-            api.defaultCreateMatchRequest().copy(
+            api.defaultCreateMatchRequest(coachA = TeamSide.AWAY).copy(
                 homeControlledBy = CoachControl.HUMAN,
                 awayControlledBy = CoachControl.COMPUTER,
             ),
@@ -75,7 +74,7 @@ class ComputerCoachApiTest : BaseApiTest() {
 
     @Test
     fun `create accepts onnx computerOpponent without changing seats`() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(onnxPolicy.artifactsPresent(OnnxPolicySession.DEFAULT_PROFILE)) { "run ai/export_opponent.sh to populate classpath:ai-opponent/${OnnxPolicySession.DEFAULT_PROFILE.id}/" }
+        org.junit.jupiter.api.Assumptions.assumeTrue(onnxPolicy.isSeatable(OnnxPolicySession.DEFAULT_PROFILE)) { "run ai/export_opponent.sh (compatible schema) for classpath:ai-opponent/${OnnxPolicySession.DEFAULT_PROFILE.id}/" }
         dice.usePassThrough()
         val match = api.createAndStartMatch(
             api.defaultCreateMatchRequest().copy(

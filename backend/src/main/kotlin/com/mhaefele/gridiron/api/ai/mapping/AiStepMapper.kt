@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.mapping
 import com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepPolicyDto
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
+import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.Board
@@ -18,10 +18,9 @@ import org.springframework.stereotype.Component
 class AiStepMapper(
     private val gameState: AiGameStateMapper,
     private val legalChoices: AiLegalChoiceMapper,
-    private val legalPacker: AiLegalPacker,
 ) {
     /**
-     * Full AI step envelope: policy obs + factor matrix + harness meta/rewards/legals.
+     * Full AI step envelope: policy obs + harness meta/rewards/typed legal rows (head keys).
      *
      * @param perspectiveSeat defaults to the acting seat when omitted by the caller.
      */
@@ -32,22 +31,30 @@ class AiStepMapper(
     ): AiNestedStepDto {
         checkLiveAiLegals(state, legalActions)
         val acting = state.actingSeat()
-        val choices = legalChoices.toLegalChoices(legalActions, perspectiveSeat, state)
+        // Terminal steps are empty-by-contract (see checkLiveAiLegals) — skip menu encode.
+        val menu = if (legalActions.isEmpty()) {
+            AiLegalMenu(menuFamily = null, rows = emptyList())
+        } else {
+            legalChoices.toLegalMenu(legalActions, perspectiveSeat, state)
+        }
         val (resultKind, resultWinnerRel) = gameState.matchResultForHarness(state, perspectiveSeat)
+        val trainingTerminal = state.trainingTerminal()
         return AiNestedStepDto(
             policy = AiNestedStepPolicyDto(
                 obs = gameState.toAiNestedObsDto(state, perspectiveSeat, legalActions),
-                legalMoves = legalPacker.legalMoves(choices),
             ),
             harness = AiHarnessStepDto(
                 actingSeat = acting,
                 perspectiveSeat = perspectiveSeat,
                 resultKind = resultKind,
                 resultWinnerRel = resultWinnerRel,
-                trainingEpisodeEnded = TrainingEpisodeEnd.trainingEpisodeEnded(state),
-                trainingOutcome = TrainingEpisodeEnd.trainingOutcome(state),
+                trainingEpisodeEnded = state.isTrainingEpisodeEnded(),
+                trainingOutcome = trainingTerminal?.result?.let(AiTrainingOutcome::from),
+                trainingTerminal = trainingTerminal,
+                trainingOutcomeWhy = state.trainingOutcomeWhy(),
                 rewards = gameState.toHarnessRewardSnapshot(state, perspectiveSeat),
-                legalRows = choices,
+                menuFamily = menu.menuFamily,
+                legalRows = menu.rows,
             ),
         )
     }
@@ -57,7 +64,7 @@ class AiStepMapper(
      * Fail here (HTTP / expert export) instead of letting the gym harness discover empty choices mid-step.
      */
     fun checkLiveAiLegals(state: MatchState, legalActions: List<LegalAction>) {
-        if (state.isGameEnded() || TrainingEpisodeEnd.isCoachWindowExceeded(state)) {
+        if (state.isMatchOrTrainingDone()) {
             check(legalActions.isEmpty()) { "terminal match must have empty AI legals got=${legalActions.size} ${aiLegalDebug(state)}" }
         } else {
             check(legalActions.isNotEmpty()) { "No legal actions on a live match ${aiLegalDebug(state)}" }

@@ -55,6 +55,7 @@ class MatchMutator(
     val trainingEpisode: TrainingEpisodeConfig? get() = _trainingEpisode
     private var _trainingEpisode: TrainingEpisodeConfig? = initial.trainingEpisode
     private var _lastEventId: Int = initial.lastEventId
+    private var _dice: MatchDiceScript? = initial.dice
     var turn = initial.currentTurnState
     private var _progress = initial.progress
     private var cards = initial.cards
@@ -103,6 +104,39 @@ class MatchMutator(
 
     fun replaceTrainingEpisode(episode: TrainingEpisodeConfig) { _trainingEpisode = episode }
 
+    /** Replace or clear the match-owned dice script (null → fall through to Spring roller). */
+    fun replaceDice(script: MatchDiceScript?) { _dice = script }
+
+    /** True when [MatchState.dice] is set — [com.mhaefele.gridiron.game.dice.ContextualDiceRoller] may consume here. */
+    fun hasDiceScript(): Boolean = _dice != null
+
+    fun canTakeD6(): Boolean = _dice?.canProvideD6() == true
+
+    fun canTakeD8(): Boolean = _dice?.canProvideD8() == true
+
+    fun canTakeBlock(count: Int): Boolean = _dice?.canProvideBlock(count) == true
+
+    fun takeD6(): Int {
+        val script = checkNotNull(_dice) { "takeD6 requires MatchDiceScript" }
+        val (face, next) = script.takeD6()
+        _dice = next
+        return face
+    }
+
+    fun takeD8(): Int {
+        val script = checkNotNull(_dice) { "takeD8 requires MatchDiceScript" }
+        val (face, next) = script.takeD8()
+        _dice = next
+        return face
+    }
+
+    fun takeBlockDice(count: Int): List<com.mhaefele.gridiron.game.dice.dto.BlockDieFace> {
+        val script = checkNotNull(_dice) { "takeBlockDice requires MatchDiceScript" }
+        val (faces, next) = script.takeBlock(count)
+        _dice = next
+        return faces
+    }
+
     fun toMatchState(): MatchState {
         val turnToPersist = turn.currentPlayerAction?.let { current ->
             turn.copy(
@@ -117,6 +151,7 @@ class MatchMutator(
             currentTurnState = turnToPersist,
             progress = _progress,
             cards = cards,
+            dice = _dice,
             lastEventId = _lastEventId,
         )
     }
@@ -395,7 +430,14 @@ class MatchMutator(
 
     // --- Challenge cards (D1) ----------------------------------------------------------------
 
-    fun snapshotBallsPossessedAtTurnStart(team: TeamSide) { cards = cards.copy(ballsPossessedAtTurnStart = possessionByTeam(board.board)[team].orEmpty()) }
+    /**
+     * Grab It! snapshot for the upcoming PLAYER_ACTION window.
+     * Called from [com.mhaefele.gridiron.game.cards.ChallengeTurnSteps.openActionWindow] at
+     * PLAYER_ACTION / SEED — **after** TURN_START and PRE_TURN, not at phase TURN_START.
+     */
+    fun snapshotBallsPossessedAtTurnStart(team: TeamSide) {
+        cards = cards.copy(ballsPossessedAtTurnStart = possessionByTeam(board.board)[team].orEmpty())
+    }
 
     /** Fill empty active slots from the deck top (Pre-Turn Refresh). */
     fun refreshChallengeTableau() {
@@ -482,7 +524,9 @@ class MatchMutator(
         return discarded
     }
 
-    fun resetClaimsThisTurn() { cards = cards.copy(claimsThisTurn = 0, ballsPossessedAtTurnStart = emptySet()) }
+    fun resetClaimsThisTurn() {
+        cards = cards.copy(claimsThisTurn = 0, ballsPossessedAtTurnStart = emptySet())
+    }
 
     /**
      * Play the first hand card matching [bonus] for [team]. Coaches choose a bonus type;

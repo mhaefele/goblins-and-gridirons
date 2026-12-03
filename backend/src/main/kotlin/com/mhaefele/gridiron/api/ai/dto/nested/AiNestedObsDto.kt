@@ -13,14 +13,19 @@ import com.mhaefele.gridiron.shared.TurnPhase
  *
  * Prefer `null` for absent optionals (enums and ints alike).
  *
+ * **Do not reverse-engineer this for harness / eval / reward.** Nested ordinals and the
+ * packed float vector are the **learning** contract. Readable mid-turn facts (turn-action
+ * log, scores, players, ball) ship as JSON on
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto] — add a harness field if
+ * something is missing; do not unpack `obs`.
+ *
  * **AI JSON wire:** packable enums use [@AiEnumOrdinal] / [@AiEnumOrdinalContent]
  * (0-based ordinal numbers, not names). Harness metadata on [com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto]
  * (`actingSeat`, `resultKind`, …) stay name strings.
  *
  * **Vector pack** ([AiObsEncoding] / [com.mhaefele.gridiron.api.ai.mapping.AiObsPacker]):
- * enums `null` → `0` else `ordinal + 1`; optional ints `null` → [AiObsLayout.SENTINEL];
- * booleans → `0`/`1`. A null [AiCellObs.player] still emits one code per [AiCellPlayerObs] field
- * (enums as 0, bools/ints as SENTINEL) — fixed width, no hole.
+ * absent (`null`) → [AiObsLayout.SENTINEL]; present enums → raw `ordinal`; booleans → `0`/`1`.
+ * A null [AiCellObs.player] still emits one [SENTINEL] per [AiCellPlayerObs] field — fixed width.
  */
 data class AiNestedObsDto(
     val turnNumber: Int,
@@ -64,6 +69,25 @@ data class AiNestedObsDto(
     /** True between All-In Tackle grant and the free Block completing. */
     val modAllInTackleProneAfterBlock: Boolean,
 
+    /**
+     * Whether **perspective** held a ball when the active PLAYER_ACTION window opened
+     * (Grab It! us/not-us). Derived from [com.mhaefele.gridiron.model.CardState.ballsPossessedAtTurnStart]
+     * when perspective is the active coach; otherwise false (that set only tracks the active team).
+     * Snapshot timing: PLAYER_ACTION / SEED — not [TurnPhase.TURN_START].
+     */
+    val heldBallAtActionWindowOpen: Boolean,
+
+    /**
+     * Ordered pitch actions this coach turn so far (live rows only — **not** null-padded).
+     * Length `0 .. [AiObsLayout.TURN_ACTION_LOG_SLOTS]`; packer pads the wire to fixed width.
+     * Chronological; if over pad, drop newest so early Keep-Running Runs stay visible.
+     *
+     * Harness / eval twin (enum **names**, not ordinals):
+     * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto.turnActionLog] — read that,
+     * do not unpack this field from packed `obs`.
+     */
+    val turnActionLog: List<AiTurnActionLogSlot>,
+
     /** Length [AiObsLayout.ACTIVE_CHALLENGE_SLOTS]. */
     val challenges: List<AiChallengeSlotObs>,
     /** Wire: 0-based [ChallengeClaimCondition] ordinal, or JSON null. */
@@ -90,6 +114,7 @@ data class AiNestedObsDto(
     val cells: List<AiCellObs>,
 ) {
     init {
+        require(turnActionLog.size <= AiObsLayout.TURN_ACTION_LOG_SLOTS) { "turnActionLog size ${turnActionLog.size} > ${AiObsLayout.TURN_ACTION_LOG_SLOTS}" }
         require(challenges.size == AiObsLayout.ACTIVE_CHALLENGE_SLOTS) { "challenges size ${challenges.size} != ${AiObsLayout.ACTIVE_CHALLENGE_SLOTS}" }
         require(ownBonusPlay.size == AiObsLayout.BONUS_HAND_SLOTS) { "ownBonusPlay size ${ownBonusPlay.size} != ${AiObsLayout.BONUS_HAND_SLOTS}" }
         require(cells.size == AiObsLayout.BOARD_SLOT_COUNT) { "cells size ${cells.size} != ${AiObsLayout.BOARD_SLOT_COUNT}" }

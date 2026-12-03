@@ -33,6 +33,7 @@ class MatchController(
             pitchDefinitionId = request.pitchDefinitionId,
             homeControlledBy = request.homeControlledBy,
             awayControlledBy = request.awayControlledBy,
+            coachA = request.coachA,
             computerOpponent = request.computerOpponent,
             onnxProfile = onnxProfile,
         )

@@ -32,7 +32,6 @@ import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.model.catalog.hasAbility
 import com.mhaefele.gridiron.shared.ActionType
-import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.PlayerId
 import org.springframework.context.annotation.Lazy
@@ -262,11 +261,9 @@ class BlockResolver(
                     val blocker = session.board.getPlayer(ongoing.blockerId)
                     val faces = ongoing.faces!!
                     if (blocker.hasAbility(PlayerAbility.Enforcer) && faces.size > 1) {
-                        // Browser humans keep a meaningful order prompt; TRAINER / COMPUTER auto-sort.
-                        // chooseBlockFaceOrder is omitted from the AI learning contract (schema 15+).
+                        // Distinct permutations → coach picks order (humans + AI learning seats).
                         val orders = distinctFaceOrders(faces)
-                        val humanChooses = orders.size > 1 && session.config.controlledBy(session.activeCoach) == CoachControl.HUMAN
-                        if (humanChooses) {
+                        if (orders.size > 1) {
                             ongoing.offeredAbility = PlayerAbility.Enforcer
                             ongoing.offeredAbilityPlayerId = ongoing.blockerId
                             ongoing.stage = OngoingBlock.BlockStage.HANDLE_ENFORCER_ORDER
@@ -441,9 +438,9 @@ class BlockResolver(
 
     private fun handleQuickRelease(session: MatchMutator, ongoing: OngoingBlockMutator, action: LegalAction) {
         when (action) {
-            is LegalAction.ContinueBlock     -> Unit
-            is LegalAction.QuickReleaseThrow -> throwResolver.beginQuickReleaseThrow(session, action)
-            else                             -> error("HANDLE_QUICK_RELEASE expects ContinueBlock or QuickReleaseThrow, was ${action::class.simpleName}")
+            is LegalAction.Skip  -> Unit // target declines free throw
+            is LegalAction.Throw -> throwResolver.beginQuickReleaseThrow(session, action)
+            else                 -> error("HANDLE_QUICK_RELEASE expects Skip or Throw, was ${action::class.simpleName}")
         }
     }
 
@@ -451,7 +448,6 @@ class BlockResolver(
         when (action) {
             is LegalAction.DeclineBonus -> Unit
             is LegalAction.PlayBrace    -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(ongoing.targetTeam, action.bonusPlay)
                 ongoing.braceNoAssist = true
                 ongoing.braceShoveIsMiss = true
@@ -464,7 +460,6 @@ class BlockResolver(
         when (action) {
             is LegalAction.DeclineBonus -> Unit
             is LegalAction.PlayUnderdog -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(session.activeCoach, action.bonusPlay)
                 ongoing.underdog = true
             }
@@ -475,13 +470,13 @@ class BlockResolver(
     /** Returns true when post-pool abilities should be re-checked (Do-Over re-roll). */
     private fun handlePostPool(session: MatchMutator, ongoing: OngoingBlockMutator, action: LegalAction): Boolean {
         when (action) {
-            is LegalAction.DeclineBonus        -> {
+            is LegalAction.DeclineBonus, is LegalAction.Skip -> {
+                // Decline Do-Over and/or keep held faces (no Second Swing spend).
                 ongoing.doOverBlockDeclined = true
-                val blocker = session.board.getPlayer(ongoing.blockerId)
-                return blocker.hasAbility(PlayerAbility.`Second Swing`) && !ongoing.secondSwingUsed
+                ongoing.secondSwingUsed = true
+                return false
             }
-            is LegalAction.AdjustBlockByDoOver -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
+            is LegalAction.AdjustBlockByDoOver               -> {
                 session.playBonusCard(session.activeCoach, BonusPlay.`Do-Over`)
                 val newFaces = dice.blockDice(ongoing.faces!!.size)
                 val blocker = session.board.getPlayer(ongoing.blockerId)
@@ -490,26 +485,22 @@ class BlockResolver(
                 ongoing.faces = newFaces
                 return true
             }
-            is LegalAction.ChooseBlockReroll   -> {
+            is LegalAction.ChooseBlockReroll                 -> {
                 ongoing.doOverBlockDeclined = true
-                if (action.reroll) {
-                    val blocker = session.board.getPlayer(ongoing.blockerId)
-                    val count = blockDiceCount(blocker.profile.stats.blockDiceCount, ongoing.assisted)
-                    val rerolled = dice.blockDice(count)
-                    val blockResult = if (blocker.hasAbility(PlayerAbility.Enforcer)) null else bestBlockFace(rerolled)
-                    val ability = when {
-                        blocker.hasAbility(PlayerAbility.Enforcer) -> PlayerAbility.Enforcer
-                        else                                       -> PlayerAbility.`Second Swing`
-                    }
-                    session.board.record(blockDiceRolled(rerolled, blockResult, ability = ability))
-                    ongoing.faces = rerolled
-                    ongoing.secondSwingUsed = true
-                } else {
-                    ongoing.secondSwingUsed = true
+                val blocker = session.board.getPlayer(ongoing.blockerId)
+                val count = blockDiceCount(blocker.profile.stats.blockDiceCount, ongoing.assisted)
+                val rerolled = dice.blockDice(count)
+                val blockResult = if (blocker.hasAbility(PlayerAbility.Enforcer)) null else bestBlockFace(rerolled)
+                val ability = when {
+                    blocker.hasAbility(PlayerAbility.Enforcer) -> PlayerAbility.Enforcer
+                    else                                       -> PlayerAbility.`Second Swing`
                 }
+                session.board.record(blockDiceRolled(rerolled, blockResult, ability = ability))
+                ongoing.faces = rerolled
+                ongoing.secondSwingUsed = true
                 return false
             }
-            else                               -> error("HANDLE_POST_POOL unexpected command ${action::class.simpleName}")
+            else                                             -> error("HANDLE_POST_POOL unexpected command ${action::class.simpleName}")
         }
     }
 

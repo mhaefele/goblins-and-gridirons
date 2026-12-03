@@ -17,7 +17,6 @@ class MatchGameStateApiTest : BaseApiTest() {
 
     @Test
     fun `fresh match exposes opening turn clock and zero scores`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A (loser)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
 
         placeAllInitialPieces(match)
@@ -38,7 +37,6 @@ class MatchGameStateApiTest : BaseApiTest() {
 
     @Test
     fun `run decrements actions remaining on game state`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 

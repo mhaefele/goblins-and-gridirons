@@ -7,14 +7,23 @@ import com.mhaefele.gridiron.api.ai.dto.nested.AiCellPlayerObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiChallengeSlotObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiHeldCheckObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedObsDto
-import com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance
 import org.springframework.stereotype.Component
 
 /**
  * Flattens [AiNestedObsDto] into the learning float vector (length [AiObsLayout.OBSERVATION_VECTOR_LENGTH]).
  *
- * Concat order matches `ai/gridiron_ai/constants.py` / Python `obs_flat_to_dict` field count:
- * scalars → challenges → deck → hand → heldCheck → cells[0..184] (each terrain, hasBall, player block).
+ * Concat order matches `ai/gridiron_ai/model/constants.py` / Python `obs_flat_to_dict`:
+ * scalars → heldBallAtActionWindowOpen → turnActionLog → challenges → deck → hand → heldCheck → cells[0..184]
+ * (each cell: terrain, hasBall, pitchX, pitchY, distToBall, then occupant or SENTINEL block).
+ *
+ * Menu-summary [com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance] stays on the nested
+ * DTO for tests / debug — it is **not** packed (schema 25).
+ *
+ * **Packed output is policy-only.** Do not reverse-engineer this vector for harness / eval /
+ * reward / curriculum — those facts ship as JSON on
+ * [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto] and legal rows. Turn-action log
+ * for humans: [com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto.turnActionLog], not
+ * the packed turn-log band.
  */
 @Component
 class AiObsPacker {
@@ -42,6 +51,18 @@ class AiObsPacker {
         put(AiObsEncoding.run { obs.modGangUp.toObsCode() })
         put(AiObsEncoding.run { obs.modAllInTackleProneAfterBlock.toObsCode() })
         check(i == AiObsLayout.SCALAR_COUNT) { "scalar pack width $i != ${AiObsLayout.SCALAR_COUNT}" }
+        put(AiObsEncoding.run { obs.heldBallAtActionWindowOpen.toObsCode() })
+        check(i == AiObsLayout.SCALAR_COUNT + AiObsLayout.HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT) { "heldBallAtActionWindowOpen pack width $i" }
+        for (slot in obs.turnActionLog) {
+            put(slot.actorIndex)
+            // null verb = non-pitch “other” — still see the actor.
+            put(AiObsEncoding.run { slot.verb.toObsCode() })
+        }
+        repeat(AiObsLayout.TURN_ACTION_LOG_SLOTS - obs.turnActionLog.size) {
+            put(AiObsLayout.SENTINEL)
+            put(AiObsLayout.SENTINEL)
+        }
+        check(i == AiObsLayout.SCALAR_COUNT + AiObsLayout.HELD_BALL_AT_ACTION_WINDOW_OPEN_COUNT + AiObsLayout.TURN_ACTION_LOG_PACK) { "turnActionLog pack end $i" }
 
         for (slot in obs.challenges) {
             packChallenge(slot) { put(it) }
@@ -67,7 +88,7 @@ class AiObsPacker {
 
     private inline fun packHeldCheck(held: AiHeldCheckObs, put: (Int) -> Unit) {
         put(AiObsEncoding.run { held.kind.toObsCode() })
-        put(held.d6 ?: 0)
+        put(AiObsEncoding.run { held.d6.toObsCode() })
         for (face in held.blockFaces) {
             put(AiObsEncoding.run { face.toObsCode() })
         }
@@ -76,6 +97,9 @@ class AiObsPacker {
     private inline fun packCell(cell: AiCellObs, put: (Int) -> Unit) {
         put(AiObsEncoding.run { cell.terrain.toObsCode() })
         put(AiObsEncoding.run { cell.hasBall.toObsCode() })
+        put(cell.pitchX)
+        put(cell.pitchY)
+        put(cell.distToBall)
         val player = cell.player
         if (player == null) {
             packAbsentPlayer(put)
@@ -85,17 +109,16 @@ class AiObsPacker {
     }
 
     private inline fun packAbsentPlayer(put: (Int) -> Unit) {
-        put(AiObsLayout.UNUSED_PLAYER_INDEX)
-        put(0) // teamRel
-        put(0) // status
+        put(AiObsLayout.SENTINEL) // playerIndex
+        put(AiObsLayout.SENTINEL) // teamRel
+        put(AiObsLayout.SENTINEL) // status
         put(AiObsLayout.SENTINEL) // turnEnded
         put(AiObsLayout.SENTINEL) // move
         put(AiObsLayout.SENTINEL) // blockDice
         put(AiObsLayout.SENTINEL) // throwStat
         put(AiObsLayout.SENTINEL) // armour
-        put(0) // ability
+        put(AiObsLayout.SENTINEL) // ability
         put(AiObsLayout.SENTINEL) // canThrowTeammate
-        packAbsentAffordance(put)
     }
 
     private inline fun packPresentPlayer(player: AiCellPlayerObs, put: (Int) -> Unit) {
@@ -109,30 +132,5 @@ class AiObsPacker {
         put(player.armour)
         put(AiObsEncoding.run { player.ability.toObsCode() })
         put(AiObsEncoding.run { player.canThrowTeammate.toObsCode() })
-        packAffordance(player.affordance, put)
-    }
-
-    private inline fun packAffordance(affordance: AiPlayerAffordance, put: (Int) -> Unit) {
-        put(AiObsEncoding.run { affordance.canScoreTouchdown.toObsCode() })
-        put(AiObsEncoding.run { affordance.mightClaimChallenge.toObsCode() })
-        put(AiObsEncoding.run { affordance.certainClaimChallenge.toObsCode() })
-        put(AiObsEncoding.run { affordance.canReachBallSquare.toObsCode() })
-        put(AiObsEncoding.run { affordance.canPickupBall.toObsCode() })
-        put(affordance.reachMinX)
-        put(affordance.reachMaxX)
-        put(affordance.reachMinY)
-        put(affordance.reachMaxY)
-    }
-
-    private inline fun packAbsentAffordance(put: (Int) -> Unit) {
-        put(AiObsLayout.SENTINEL) // canScoreTouchdown
-        put(AiObsLayout.SENTINEL) // mightClaimChallenge
-        put(AiObsLayout.SENTINEL) // certainClaimChallenge
-        put(AiObsLayout.SENTINEL) // canReachBallSquare
-        put(AiObsLayout.SENTINEL) // canPickupBall
-        put(AiObsLayout.SENTINEL) // reachMinX
-        put(AiObsLayout.SENTINEL) // reachMaxX
-        put(AiObsLayout.SENTINEL) // reachMinY
-        put(AiObsLayout.SENTINEL) // reachMaxY
     }
 }

@@ -3,11 +3,9 @@ package com.mhaefele.gridiron.game.opponent.lookahead
 import com.mhaefele.gridiron.api.ai.AiSubmitTiming
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.action.utils.isAssistedBlock
 import com.mhaefele.gridiron.game.action.utils.neighbors
 import com.mhaefele.gridiron.game.action.utils.standingStatus
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.board.Board
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
@@ -22,11 +20,11 @@ import org.springframework.stereotype.Component
 /**
  * AI1.6 — lookahead on mostly-deterministic actions; dicey blocks/bombs stay with the heuristic.
  *
- * Prompt handling still defers to [ScriptedOpponentStrategy]. Search uses the injected apply stack
- * with a private [com.mhaefele.gridiron.game.dice.ScriptedDiceRoller] bound on
- * [com.mhaefele.gridiron.game.dice.DiceRollerContext] — never MatchGame's production roller.
+ * Prompt handling still defers to [ScriptedOpponentStrategy]. Search dry-runs stamp ephemeral
+ * [com.mhaefele.gridiron.model.MatchDiceScript] on copied state — never MatchGame's live tape.
  *
- * Think budget: ~300ms when facing a human seat, ~100ms for computer-vs-computer (arena / AI v AI).
+ * Think budget: ~300ms when facing a human seat, ~100ms for computer-vs-computer (arena / AI v AI),
+ * ~150ms when [com.mhaefele.gridiron.api.ai.export.ExpertGameExporter] pins [EXPERT_EXPORT_THINK_NANOS].
  */
 @Component
 @Primary
@@ -107,7 +105,7 @@ class LookaheadOpponentStrategy(
             return ChosenAction(correctSearchMiss(state, heurPick, heurPick, searchable), searchNanos = ran.searchNanos)
         }
         val baseline = LookaheadScorer.score(state, state.currentTurnState.activeCoach)
-        val chosen = rankedChoice(searchable, heurPick, ran.ranked, baseline)
+        val chosen = rankedChoice(searchable, heurPick, ran.ranked, baseline, state)
         val action = correctSearchMiss(state, chosen, heurPick, searchable)
         val scores = SearchScores(baseline, ran.ranked.maxOf { it.score }, usedSearch = true)
         return ChosenAction(action, scores, searchNanos = ran.searchNanos)
@@ -177,8 +175,10 @@ class LookaheadOpponentStrategy(
         heurPick: LegalAction,
         ranked: List<LookaheadSearch.Evaluation>,
         baseline: Double,
+        state: MatchState,
     ): LegalAction {
-        val best = ranked.maxBy { it.score }
+        // No clear winner: among near-tied leaves, prefer ending closer to the ball.
+        val best = pickNearTiedBest(ranked, state)
         val heurScore = ranked.firstOrNull { it.action.id == heurPick.id }?.score
         val claimOnBest = best.action.potentialChallengeClaims.maxOfOrNull { it.points } ?: 0
         return when {
@@ -190,8 +190,28 @@ class LookaheadOpponentStrategy(
             claimOnBest >= 1 && (heurScore == null || best.score >= heurScore) -> best.action
             // Only override the heuristic when search beat it by a clear margin on a shared candidate.
             heurScore != null && best.action.isMostlyDeterministic() && best.score >= heurScore + 40.0 -> best.action
-            else                                                                                       -> heurPick
+            // Flat pack that still includes the heuristic: closest-to-ball among the near-tie, not empty-EZ luck.
+            heurScore != null && heurScore >= ranked.maxOf { it.score } - NEAR_TIE_SCORE -> best.action
+            else                                                                         -> heurPick
         }
+    }
+
+    /**
+     * Among evals within [NEAR_TIE_SCORE] of the top leaf, pick closest-to-ball (then highest score).
+     * Decisive gaps still collapse to the unique max.
+     */
+    private fun pickNearTiedBest(
+        ranked: List<LookaheadSearch.Evaluation>,
+        state: MatchState,
+    ): LookaheadSearch.Evaluation {
+        val top = ranked.maxOf { it.score }
+        val tied = ranked.filter { it.score >= top - NEAR_TIE_SCORE }
+        if (tied.size == 1) return tied.single()
+        val team = state.currentTurnState.activeCoach
+        val ctx = LookaheadCandidateRanker.Context.from(state, team)
+        return tied.minWith(
+            compareBy<LookaheadSearch.Evaluation> { LookaheadCandidateRanker.ballDistanceAfter(it.action, ctx) ?: Int.MAX_VALUE }.thenByDescending { it.score },
+        )
     }
 
     /** Search dry-runs favor bombs, obstructed throws, and solo blocks. Put the obvious play back. */
@@ -205,7 +225,7 @@ class LookaheadOpponentStrategy(
         val cleared = preferClearThrow(chosen, heurPick, searchable)
         val opened = preferOpenThrow(cleared, heurPick, searchable, state)
         val scored = preferScoringThrow(opened, searchable, state)
-        val assisted = preferAssistedBlock(scored, heurPick, searchable, state.board)
+        val assisted = preferAssistedBlock(scored, heurPick, searchable)
         val onCarrier = preferBlockOnOpponentCarrier(assisted, heurPick, searchable, state, team)
         return preferClaimAnnotated(onCarrier, heurPick, searchable)
     }
@@ -241,13 +261,10 @@ class LookaheadOpponentStrategy(
         val throws = legal.filterIsInstance<LegalAction.Throw>()
             .filter { it.playerId == carrier.id && board.squareAt(it.target.destination).isEndZone(ez) }
         if (throws.isEmpty()) return null
-        throws.filter { it.target.range == ThrowRange.SHORT && standingStatus(it.target.destination, board) == StandingStatus.OPEN }.minWithOrNull(compareBy<LegalAction.Throw>({ if (it.target.obstructed) 1 else 0 }))?.let { return it }
-        return throws.minWithOrNull(
-            compareBy<LegalAction.Throw>(
-                { throwRangeRank(it.target.range) },
-                { if (it.target.obstructed) 1 else 0 },
-            ),
-        )
+        throws.filter { it.target.throwCheckNeeded in 1..3 && standingStatus(it.target.destination, board) == StandingStatus.OPEN }
+            .minByOrNull { it.target.throwCheckNeeded }
+            ?.let { return it }
+        return throws.minByOrNull { it.target.throwCheckNeeded }
     }
 
     /** Long bomb annotated for an active Thread the Needle card. */
@@ -291,16 +308,10 @@ class LookaheadOpponentStrategy(
     }
 
     private fun obviousAssistedBlock(state: MatchState, legal: List<LegalAction>): LegalAction? {
-        val board = state.board
-        val assisted = legal.filterIsInstance<LegalAction.Block>().filter { block ->
-            val blocker = board.player(block.playerId)
-            val targetId = board.squareAt(block.destination).playerId ?: return@filter false
-            val target = board.player(targetId)
-            isAssistedBlock(blocker, target, board)
-        }
-        if (assisted.isEmpty()) return null
-        val solo = legal.filterIsInstance<LegalAction.Block>().filter { it !in assisted }
-        return if (solo.isNotEmpty()) assisted.first() else null
+        val blocks = legal.filterIsInstance<LegalAction.Block>()
+        val multi = blocks.filter { it.blockDiceCount > 1 }
+        if (multi.isEmpty()) return null
+        return if (blocks.any { it.blockDiceCount == 1 }) multi.first() else null
     }
 
     /** Block the opponent guarding a contested loose ball before chasing bounce paths. */
@@ -347,20 +358,14 @@ class LookaheadOpponentStrategy(
         chosen: LegalAction,
         heurPick: LegalAction,
         legal: List<LegalAction>,
-        board: Board,
     ): LegalAction {
-        fun assisted(action: LegalAction.Block): Boolean {
-            val blocker = board.player(action.playerId)
-            val targetId = board.squareAt(action.destination).playerId ?: return false
-            val target = board.player(targetId)
-            return isAssistedBlock(blocker, target, board)
-        }
-        if (chosen is LegalAction.Block && assisted(chosen)) return chosen
-        val assistedBlocks = legal.filterIsInstance<LegalAction.Block>().filter(::assisted)
-        if (assistedBlocks.isEmpty()) return chosen
-        if (chosen is LegalAction.Block && !assisted(chosen)) {
-            (heurPick as? LegalAction.Block)?.takeIf(::assisted)?.let { return it }
-            return assistedBlocks.first()
+        fun multiDie(action: LegalAction.Block): Boolean = action.blockDiceCount > 1
+        if (chosen is LegalAction.Block && multiDie(chosen)) return chosen
+        val multiBlocks = legal.filterIsInstance<LegalAction.Block>().filter(::multiDie)
+        if (multiBlocks.isEmpty()) return chosen
+        if (chosen is LegalAction.Block && !multiDie(chosen)) {
+            (heurPick as? LegalAction.Block)?.takeIf(::multiDie)?.let { return it }
+            return multiBlocks.first()
         }
         return chosen
     }
@@ -379,26 +384,15 @@ class LookaheadOpponentStrategy(
             ?: chosen
     }
 
-    private fun throwRangeRank(range: ThrowRange): Int = when (range) {
-        ThrowRange.HAND_OFF -> 0
-        ThrowRange.SHORT    -> 1
-        ThrowRange.LONG     -> 2
-    }
-
-    /** Prefer hand-off/short scoring throws over long bombs when both reach the end zone. */
+    /** Prefer easier scoring throws (lower [ThrowTarget.throwCheckNeeded]) when both reach the end zone. */
     private fun preferScoringThrow(chosen: LegalAction, legal: List<LegalAction>, state: MatchState): LegalAction {
         if (chosen !is LegalAction.Throw) return chosen
         val ez = state.currentTurnState.activeCoach.opposite()
         val board = state.board
         val better = legal.filterIsInstance<LegalAction.Throw>()
             .filter { it.playerId == chosen.playerId && board.squareAt(it.target.destination).isEndZone(ez) }
-            .minWithOrNull(
-                compareBy<LegalAction.Throw>(
-                    { throwRangeRank(it.target.range) },
-                    { if (it.target.obstructed) 1 else 0 },
-                ),
-            )
-        if (better != null && (chosen.target.range == ThrowRange.LONG || throwRangeRank(better.target.range) < throwRangeRank(chosen.target.range))) {
+            .minByOrNull { it.target.throwCheckNeeded }
+        if (better != null && better.target.throwCheckNeeded < chosen.target.throwCheckNeeded) {
             return better
         }
         return chosen
@@ -483,5 +477,9 @@ class LookaheadOpponentStrategy(
     companion object {
         const val AI_VS_AI_THINK_NANOS = 100_000_000L
         const val HUMAN_THINK_NANOS = 300_000_000L
+        /** Expert dump LOOKAHEAD seats — above AI-vs-AI so parallel export still finishes a full-ish ply. */
+        const val EXPERT_EXPORT_THINK_NANOS = 150_000_000L
+        /** Leaf EV band treated as a tie for closest-to-ball ranking (≪ [LookaheadScorer.DECISIVE_MARGIN]). */
+        const val NEAR_TIE_SCORE = 40.0
     }
 }

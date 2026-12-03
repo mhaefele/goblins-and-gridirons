@@ -49,7 +49,6 @@ class ReservesResolver(
         when (command) {
             is LegalAction.DeclineBonus  -> session.consumeRegularActionSlot()
             is LegalAction.PlayFreshLegs -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(session.activeCoach, command.bonusPlay)
                 session.markCurrentPlayerActionFree()
             }
@@ -70,7 +69,7 @@ class ReservesResolver(
     }
 
     private fun shouldOfferFreshLegsBonus(session: MatchMutator, action: LegalAction.Reserves): Boolean {
-        if (action.availableBonusCards.none { it.bonusPlay == BonusPlay.`Fresh Legs` }) return false
+        if (action.availableBonusCards.none { it == BonusPlay.`Fresh Legs` }) return false
         return BonusOffers.hasPlayable(session, session.activeCoach, BonusPlay.`Fresh Legs`)
     }
 }

@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.integration.playthrough
 
 import com.mhaefele.gridiron.api.MatchGame
+import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
@@ -27,6 +28,7 @@ class SingleGameArenaRunner(
     private val eventRepository: InMemoryDomainEventRepository,
     private val lookahead: LookaheadOpponentStrategy,
     private val legalMovesGenerator: LegalMovesGenerator,
+    private val steps: AiStepMapper,
 ) {
     fun getTeamSetup(
         strategy: OpponentStrategy,
@@ -94,6 +96,9 @@ class SingleGameArenaRunner(
                     val legal = teamStatistics.collectLegalMovesStatistics { legalMovesGenerator.forActingCoach(state) }
 
                     check(legal.isNotEmpty())
+                    // Every live menu must encode through the AI step path (catalogIndex + pick-one).
+                    // Fails loud on unexpected H1 twins / missing axes — same as /api/ai step.
+                    steps.toAiStepDto(state, legal)
 
                     val strategy = when (teamToPlay) {
                         TeamSide.HOME -> homeTeamSetup.strategy

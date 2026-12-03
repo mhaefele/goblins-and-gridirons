@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
  * Geometry: teammate marks T1 with the blocker; T2 is adjacent to the blocker only.
  */
 @Component
-class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
+internal class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.ASSISTED_BLOCK
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
@@ -27,7 +27,7 @@ class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
             setup.emptyAdjacentSquares(blocker.square, excluding = listOf(targetAssisted.square)) { setup.manhattanDistance(it, assister.square) > 1 },
         )
         val clearAround = blocker.adjacentSquares() + assister.adjacentSquares() + targetAssisted.adjacentSquares() + targetUnassisted.adjacentSquares()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
@@ -36,7 +36,7 @@ class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
         require(blocks.any { !isAssisted(it, state.board) }) { "ASSISTED_BLOCK: no unassisted Block" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
         action is LegalAction.Block && isAssisted(action, state.board)
 
     private fun isAssisted(action: LegalAction.Block, board: Board): Boolean {

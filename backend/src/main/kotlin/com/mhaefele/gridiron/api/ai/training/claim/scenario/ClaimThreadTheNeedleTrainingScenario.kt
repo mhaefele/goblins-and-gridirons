@@ -10,13 +10,14 @@ import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.THREAD_THE_NE
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.ThrowRange
 import org.springframework.stereotype.Component
+import com.mhaefele.gridiron.api.ai.training.TrainingScenarioBoardSupport
 
 /**
  * Long Throw (negative throw-check). Card needs success; drill PASS is the throw attempt.
  * Soft-mask is default [claimsFocus] — validate enforces Long range + no TD-run leak.
  */
 @Component
-class ClaimThreadTheNeedleTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
+internal class ClaimThreadTheNeedleTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_THREAD_THE_NEEDLE
     override val focusCondition = THREAD_THE_NEEDLE
     override val succeedsOnAttempt = true
@@ -32,8 +33,8 @@ class ClaimThreadTheNeedleTrainingScenario : AbstractChallengeClaimTrainingScena
         ) { "${scenario.name}: expected a Long Throw annotated for $focusCondition" }
         // Same curriculum isolation as Completion: a scoring Run steals the lesson from the Long Throw.
         require(
-            !runsIntoEndZone(
-                legals.filterIsInstance<LegalAction.Run>().filter { it.playerId == trainerBallCarrier(state, trainerSide).id },
+            !TrainingScenarioBoardSupport.runsIntoEndZone(
+                legals.filterIsInstance<LegalAction.Run>().filter { it.playerId == TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide).id },
                 state.board,
                 trainerSide.opposite(),
             ),

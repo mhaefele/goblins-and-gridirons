@@ -1,12 +1,13 @@
 """Print a short status board from latest eval JSON + checkpoints (no backend).
 
 Default: compact train + eval summary tables only. ``--verbose``: full per-profile
-detail (eval blocks, scenario drills, legend). Curriculum / steps come from the active
-``checkpoint_key`` via ``resolve_targets(..., purpose=\"summary\")``. Scenario eval JSON:
-``evals/baseline/``; shaped full-game eval JSON: ``evals/{general,spread,td,defense}/``
-(see ``paths.py`` / ``common.sh``).
+detail (eval blocks, legend). During ``scenario_a`` / ``scenario_b``, the compact board
+always lists every curriculum drill (not only with ``--verbose``). Curriculum / steps
+come from the active ``checkpoint_key`` via ``resolve_targets(..., purpose=\"summary\")``.
+Scenario eval JSON: ``evals/baseline/``; shaped full-game eval JSON:
+``evals/{general,spread,td,defense}/`` (see ``paths.py`` / ``common.sh``).
 ``--profile all`` → ``profiles_for_all(\"summary\")`` (baseline + all shaped, including
-``td`` / ``defense``). Train/eval ``all`` omits those specialists — see
+``td``). Train/eval ``all`` omits that specialist — see
 ``reward.profiles_for_all``.
 """
 
@@ -20,13 +21,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from gridiron_ai.eval_head_agreement import (
-    HEAD_AGREEMENT_OK_RATE,
-    HEAD_AGREEMENT_WATCH_RATE,
-    format_head_agreement,
+from gridiron_ai.debug.eval_debug import format_eval_game_line
+from gridiron_ai.debug.scenario_draws import format_imperfect_draws_section
+from gridiron_ai.train.metrics import format_scenario_eval_headline, format_wld_bit
+from gridiron_ai.train.cycle_time import format_mix_line, last_cycle_log_times
+from gridiron_ai.train.paths import CYCLE_TIME_LOG_PATH, EVAL_DIR
+from gridiron_ai.model.reward import (
+    FULL_GAME_ONNX_OPPONENT_PROFILES,
+    REWARD_PROFILES,
+    SHAPED_PROFILES,
+    profiles_for_all,
 )
-from gridiron_ai.paths import EVAL_DIR
-from gridiron_ai.reward import FULL_GAME_ONNX_OPPONENT_PROFILES, REWARD_PROFILES, SHAPED_PROFILES
 from scripts.train_self_play import (
     CLIP_RANGE,
     DEFAULT_BATCH_SIZE,
@@ -35,44 +40,49 @@ from scripts.train_self_play import (
     DEFAULT_N_STEPS,
     DEFAULT_VF_COEF,
     N_EPOCHS,
-    PROFILE_ENT_COEF,
-    PROFILE_VF_COEF,
     TARGET_KL,
     _DEFAULT_LEARNING_RATE,
 )
-from gridiron_ai.scenario_curriculum import (
+from gridiron_ai.train.scenario_curriculum import (
     CLAIM_UNLOCK_BOARD_DIFFICULTY,
-    DEFAULT_SCENARIO_TRAIN_LEARNING,
-    DEFAULT_SCENARIO_TRAIN_MASTERED,
+    GATE_PROGRESS_WAIVE_FAILURES,
     MAX_DIFFICULTY,
-    SCENARIO_EVAL_PASS_MIN_WINS,
-    SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER,
-    SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER,
-    SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD,
-    active_scenario_catalog,
+    SCENARIO_CATCHUP_TRAIN_UNITS,
     all_scenarios_mastered,
     board_scenarios_in_catalog,
     claims_unlocked,
     drill_stat_count,
+    eval_pass_min_wins,
     gate_failure_count,
     get_difficulty,
     is_progress_waived,
+    last_eval_metrics,
+    last_eval_prior_metrics,
+    last_eval_rank_history,
+    last_eval_winrate_trail,
     load_gate_failures,
+    load_last_eval,
     load_levels,
     path_for_gate_failures,
+    path_for_last_eval,
     path_for_stem,
-    scenario_train_multiplier,
-    train_timesteps_for_scenario,
+    scenario_catchup_train_units,
+    scenario_train_budget_units,
+    scenarios_for_cycle,
+    train_multiplier_summary_lines,
 )
-from gridiron_ai.scenarios import (
+from gridiron_ai.train.api.scenarios import (
+    ScenarioCatalog,
     load_cached_catalog,
     require_catalog,
     scenario_phase_order,
     set_catalog,
     summary_scenario_order,
 )
-from gridiron_ai.pipeline_state import load_pipeline
-from gridiron_ai.training_phases import (
+from gridiron_ai.train.persistence.scenario_focus import load_live_focus, path_for_focus
+from gridiron_ai.train.pipeline_state import load_pipeline
+from gridiron_ai.train.training_phases import (
+    PHASE_SCENARIO_A,
     PHASE_SCENARIO_B,
     TrainTarget,
     game_phase_unlocked,
@@ -88,7 +98,7 @@ _PROFILE_BLURB = {
     "general": "shared ball / challenge shaping",
     "spread": "covering-radius Δ (field coverage)",
     "td": "TD amp + stronger ball hold",
-    "defense": "strip / dugout / carrier blocks",
+    "defense": "KD / dugout / free the ball",
 }
 _STEPS_RE = re.compile(r"maskable_ppo_selfplay_(\d+)_steps\.zip$")
 _DEFAULT_TREND_STEPS = 100_000
@@ -300,20 +310,7 @@ def _num_delta(before: float, after: float, *, digits: int = 1) -> str:
     return f"{sign}{delta:.{digits}f}"
 
 
-def _head_agreement_text(stats: dict[str, Any] | None) -> str:
-    """Latest-eval head line, or an em dash when that artifact predates the counter."""
-    if not stats:
-        return "—"
-    raw = stats.get("head_agreement")
-    if not isinstance(raw, dict) or int(raw.get("decisions") or 0) <= 0:
-        return "—"
-    return format_head_agreement(raw)
-
-
 def _fmt_eval_block(label: str, stats: dict[str, Any]) -> list[str]:
-    wins = int(stats["wins"])
-    losses = int(stats["losses"])
-    draws = int(stats["draws"])
     steps_bit = ""
     raw_steps = stats.get("training_steps")
     if raw_steps is not None:
@@ -321,33 +318,115 @@ def _fmt_eval_block(label: str, stats: dict[str, Any]) -> list[str]:
             steps_bit = f"  training_steps={int(raw_steps)}"
         except (TypeError, ValueError):
             pass
-    lines = [
+    return [
         f"  vs {label}:{steps_bit}",
         (
-            f"    winrate={_pct(stats['winrate'])}  wins={wins} losses={losses} draws={draws}  "
+            f"    winrate={_pct(stats.get('winrate'))}  {format_wld_bit(stats)}  "
             f"win_by_4_rate={_pct(stats.get('win_by_4_rate'))}"
         ),
         (
-            f"    score_us={stats['score_us']:.1f} score_them={stats['score_them']:.1f} "
-            f"score_diff={stats['score_diff']:+.1f}  "
+            f"    score_us={float(stats.get('score_us') or 0):.1f} "
+            f"score_them={float(stats.get('score_them') or 0):.1f} "
+            f"score_diff={float(stats.get('score_diff') or 0):+.1f}  "
             f"td_rate={_pct(stats.get('td_rate'))}  "
-            f"touchdowns={stats['touchdowns']:.2f} touchdowns_them={stats['touchdowns_them']:.2f}"
+            f"touchdowns={float(stats.get('touchdowns') or 0):.2f} "
+            f"touchdowns_them={float(stats.get('touchdowns_them') or 0):.2f}"
         ),
         (
-            f"    ball_rate_us={_pct(stats['ball_rate_us'])} ball_rate_them={_pct(stats['ball_rate_them'])}  "
-            f"ball_opp_half_rate_us={_pct(stats['ball_opp_half_rate_us'])}  "
-            f"ball_proximity_us={stats['ball_proximity_us']:.2f}"
+            f"    ball_rate_us={_pct(stats.get('ball_rate_us'))} "
+            f"ball_rate_them={_pct(stats.get('ball_rate_them'))}  "
+            f"ball_opp_half_rate_us={_pct(stats.get('ball_opp_half_rate_us'))}  "
+            f"ball_proximity_us={float(stats.get('ball_proximity_us') or 0):.2f}"
         ),
         (
-            f"    truncation_rate={_pct(stats['truncation_rate'])}  "
-            f"submit_error_rate={_pct(stats['submit_error_rate'])}  "
-            f"turns={stats['turns']:.1f} total_actions={stats['total_actions']:.1f}"
+            f"    truncation_rate={_pct(stats.get('truncation_rate'))}  "
+            f"submit_error_rate={_pct(stats.get('submit_error_rate'))}  "
+            f"turns={float(stats.get('turns') or 0):.1f} "
+            f"total_actions={float(stats.get('total_actions') or 0):.1f}"
         ),
     ]
-    head = _head_agreement_text(stats)
-    if head != "—":
-        lines.append(f"    {head}")
-    return lines
+
+
+# First N games from a failing scenario eval JSON (``--verbose``).
+_SCENARIO_FAIL_EVAL_GAMES = 10
+
+
+def _fmt_scenario_fail_eval_games(target: TrainTarget) -> str | None:
+    """First 10 train-format game lines for active drills whose latest eval failed.
+
+    Active = same set as the train sandwich: ``scenarios_for_cycle`` with next-cycle
+    train budget > 0 (healthy d5 skipped; soft-d5 / climbers included).
+    """
+    catalog = require_catalog()
+    eval_dir = target.eval_dir()
+    if not eval_dir.is_dir():
+        return None
+    levels = target.load_levels()
+    gate_failures = load_gate_failures(path_for_gate_failures(target.save_stem()))
+    drill_stats = target.load_drill_stats_cumulative()
+    scenario_names = catalog.names()
+    game_phase = game_phase_unlocked(target.checkpoint_key)
+    proxies = catalog.proxy_sources()
+    active = [
+        name
+        for name in scenarios_for_cycle(levels, scenario_names, gate_failures)
+        if name not in proxies
+        and scenario_train_budget_units(
+            name,
+            levels,
+            scenario_names,
+            game_phase=game_phase,
+            gate_failures=gate_failures,
+            drill_stats=drill_stats,
+        )
+        > 0
+    ]
+    lines = [
+        f"  failed scenario evals (active drills; first {_SCENARIO_FAIL_EVAL_GAMES} "
+        f"games from latest eval_*.json):"
+    ]
+    found = False
+    for scenario in active:
+        level = get_difficulty(levels, scenario)
+        _path, stats = _latest_scenario_eval(eval_dir, scenario)
+        if stats is None:
+            continue
+        eval_d = _scenario_eval_difficulty(_path, stats)
+        # Skip just-promoted: latest artifact is a pass at the previous d.
+        if eval_d is None or eval_d != level:
+            continue
+        episodes_n = int(stats.get("episodes") or 0)
+        wins = int(stats.get("wins") or 0)
+        if episodes_n <= 0 or wins >= eval_pass_min_wins(episodes_n):
+            continue
+        raw = stats.get("episodes_raw")
+        if not isinstance(raw, list) or not raw:
+            continue
+        games = [ep for ep in raw if isinstance(ep, dict)][:_SCENARIO_FAIL_EVAL_GAMES]
+        if not games:
+            continue
+        found = True
+        short = catalog.short_name(scenario)
+        d_bit = f"d{eval_d}"
+        steps = stats.get("training_steps")
+        steps_bit = f"  training_steps={int(steps)}" if steps is not None else ""
+        lines.append(
+            f"  {short} {d_bit}  {format_wld_bit(stats)} ({episodes_n} ep){steps_bit}  "
+            f"games 1–{len(games)}:"
+        )
+        for index, episode in enumerate(games, start=1):
+            # Same stdout as train after-eval (expected= / turn1=).
+            block = format_eval_game_line(
+                episode,
+                game_num=index,
+                games=episodes_n,
+                truncated=bool(episode.get("truncated")),
+                scenario=scenario,
+            )
+            lines.append(block)
+    if not found:
+        return None
+    return "\n".join(lines)
 
 
 def _fmt_trend(
@@ -497,12 +576,32 @@ def _policy_entropy_level(nats: float) -> str:
     return "watch"
 
 
+# PPO approx_kl oscillates hard across updates; a single low tick is not "no progress."
+_APPROX_KL_LEVEL_WINDOW = 5
+
+
 def _approx_kl_level(kl: float) -> str:
+    # Too-low = under-updating (looks like "stable" but the policy is not moving).
+    # STUCK! only for near-zero steps; the 1e-4…1e-3 band is watch (early/flat mesa noise).
+    if kl < 0.0001:
+        return "STUCK!"
+    if kl < 0.001:
+        return "watch"
     if kl <= 0.02:
         return "ok"
     if kl <= 0.05:
         return "watch"
     return "bad"
+
+
+def _approx_kl_level_from_series(values: list[float]) -> str:
+    """Grade from recent median so one sub-floor update does not shout STUCK!."""
+    if not values:
+        return "ok"
+    window = values[-_APPROX_KL_LEVEL_WINDOW:]
+    ordered = sorted(window)
+    median = ordered[len(ordered) // 2]
+    return _approx_kl_level(median)
 
 
 def _explained_variance_level(value: float) -> str:
@@ -529,6 +628,8 @@ def _value_loss_level(values: list[float]) -> str:
 
 
 def _clip_fraction_level(value: float) -> str:
+    # Near-zero alone is fine (updates inside the trust region). High = thrashing the clip.
+    # Corroborate dead updates via approx_kl STUCK, not a second false alarm here.
     if value <= 0.05:
         return "ok"
     if value <= 0.2:
@@ -574,8 +675,9 @@ def _train_health_cells(checkpoint_key: str, *, trend_steps: int) -> tuple[str, 
     entropy_level = _policy_entropy_level(policy_entropy)
     kl_bit = "—"
     if kl:
-        kl_value = kl[-1][1]
-        kl_bit = f"{kl_value:.4f} {_approx_kl_level(kl_value)}"
+        kl_values = [value for _step, value in kl]
+        # Show latest; grade from recent median (see _approx_kl_level_from_series).
+        kl_bit = f"{kl_values[-1]:.4f} {_approx_kl_level_from_series(kl_values)}"
     return (
         f"≈{policy_entropy:.2f} nats {entropy_level}",
         f"entropy_loss={latest_entropy_loss:.3f} ({entropy_note}, {entropy_level})",
@@ -657,6 +759,130 @@ def _fmt_train_health_table(targets: list[TrainTarget], *, trend_steps: int) -> 
     )
 
 
+# STUCK! ends with punctuation — no trailing \b (\! is already non-word).
+# STUCK! ends with punctuation — no trailing \b (\! is already non-word).
+_SHOUT_LEVEL = re.compile(r"(STUCK!|\bbad\b)")
+
+_TRAIN_HEALTH_FIELDS = (
+    ("policy_entropy", 2),
+    ("entropy", 3),
+    ("approx_kl", 4),
+    ("explained_variance", 5),
+    ("value_loss", 6),
+    ("clip_fraction", 7),
+)
+
+# Scenario shout thresholds — loud when curriculum is spinning without progress.
+# Scenario STUCK! = catch-up train × (≥2×); same band as peer-impact / multiplier listing.
+
+
+def _collect_train_warnings(targets: list[TrainTarget], *, trend_steps: int) -> list[str]:
+    """Shout-worthy train-health lines (STUCK! / bad) for the warnings section."""
+    warnings: list[str] = []
+    for row in _train_health_rows(targets, trend_steps=trend_steps):
+        profile = row[1]
+        for field, index in _TRAIN_HEALTH_FIELDS:
+            if index >= len(row):
+                continue
+            cell = row[index]
+            match = _SHOUT_LEVEL.search(cell)
+            if match is None:
+                continue
+            level = match.group(1)
+            if level == "STUCK!" and field == "approx_kl":
+                warnings.append(
+                    f"STUCK! {profile} approx_kl={cell.split()[0]} — "
+                    "PPO barely moving the policy; burning timesteps with no progress. "
+                    "Do: bump learning_rate in train_self_play (default 1e-3); confirm clip_fraction "
+                    "is also ~0 (corroborates under-updating); if scenario openings are flat, "
+                    "spend budget on stuck drills (2×/8×) rather than more raw steps — "
+                    "raising entropy alone explores without larger updates"
+                )
+            else:
+                warnings.append(f"{level} {profile} {field}={cell}")
+    return warnings
+
+
+def _collect_scenario_warnings(targets: list[TrainTarget]) -> list[str]:
+    """Shout when drills are not clearing gates / openings stay unranked after many cycles."""
+    catalog = require_catalog()
+    warnings: list[str] = []
+    seen_keys: set[str] = set()
+    for target in targets:
+        if target.checkpoint_key in seen_keys:
+            continue
+        seen_keys.add(target.checkpoint_key)
+        levels = target.load_levels()
+        if not levels:
+            continue
+        gate_failures = load_gate_failures(path_for_gate_failures(target.save_stem()))
+        drill_stats = target.load_drill_stats_cumulative()
+        scenario_names = catalog.names()
+        claims_on = claims_unlocked(levels, scenario_names, gate_failures)
+        game_phase = game_phase_unlocked(target.checkpoint_key)
+        for scenario in scenario_names:
+            if catalog.is_claim(scenario) and not claims_on:
+                continue
+            if scenario in catalog.proxy_sources():
+                continue
+            units = scenario_catchup_train_units(
+                scenario,
+                levels,
+                scenario_names,
+                gate_failures=gate_failures,
+                drill_stats=drill_stats,
+                game_phase=game_phase,
+            )
+            if units < SCENARIO_CATCHUP_TRAIN_UNITS:
+                continue
+            level = get_difficulty(levels, scenario)
+            short = catalog.short_name(scenario)
+            tag = f"{short} d{level} [{target.checkpoint_key}]"
+            fails = gate_failure_count(gate_failures, scenario, difficulty=level)
+            demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
+            bits = [f"{units}×"]
+            if fails:
+                bits.append(f"gate_fails={fails}")
+            if demotes:
+                bits.append(f"d5_demotes={demotes}")
+            if is_progress_waived(gate_failures, scenario, levels):
+                bits.append(f"waived(≥{GATE_PROGRESS_WAIVE_FAILURES})")
+            warnings.append(
+                f"STUCK! {tag} {', '.join(bits)} — "
+                "catch-up train budget (same band as train multipliers / peer-impact)"
+            )
+    return warnings
+
+
+def _collect_all_warnings(targets: list[TrainTarget], *, trend_steps: int) -> list[str]:
+    return [
+        *_collect_train_warnings(targets, trend_steps=trend_steps),
+        *_collect_scenario_warnings(targets),
+    ]
+
+
+def _fmt_warnings_section(warnings: list[str]) -> str:
+    if not warnings:
+        return ""
+    lines = ["warnings"]
+    for warning in warnings:
+        lines.append(f"  ! {warning}")
+    return "\n".join(lines)
+
+
+def format_train_warnings_section(
+    profile: str = "all",
+    *,
+    trend_steps: int | None = None,
+) -> str:
+    """Public entry for interrupt / CLI — resolve summary targets and format shouts."""
+    steps = _DEFAULT_TREND_STEPS if trend_steps is None else trend_steps
+    targets = resolve_targets(profile, purpose="summary")
+    if not targets:
+        return ""
+    return _fmt_warnings_section(_collect_all_warnings(targets, trend_steps=steps))
+
+
 def _fmt_model_config_table() -> str:
     header = (
         "profile",
@@ -671,6 +897,7 @@ def _fmt_model_config_table() -> str:
         "shaping (train)",
     )
     rollout = f"{DEFAULT_N_ENVS}×{DEFAULT_N_STEPS}"
+    target_kl_bit = "none" if TARGET_KL is None else f"{TARGET_KL:g}"
     rows: list[tuple[str, ...]] = [
         (
             "default",
@@ -679,7 +906,7 @@ def _fmt_model_config_table() -> str:
             f"{DEFAULT_VF_COEF:g}",
             str(N_EPOCHS),
             str(CLIP_RANGE),
-            str(TARGET_KL),
+            target_kl_bit,
             rollout,
             str(DEFAULT_BATCH_SIZE),
             _PROFILE_BLURB["baseline"],
@@ -690,8 +917,8 @@ def _fmt_model_config_table() -> str:
             (
                 profile,
                 "—",
-                f"{PROFILE_ENT_COEF[profile]:g}" if profile in PROFILE_ENT_COEF else "—",
-                f"{PROFILE_VF_COEF[profile]:g}" if profile in PROFILE_VF_COEF else "—",
+                "—",
+                "—",
                 "—",
                 "—",
                 "—",
@@ -700,7 +927,7 @@ def _fmt_model_config_table() -> str:
                 _PROFILE_BLURB[profile],
             )
         )
-    return _fmt_padded_table("config (PPO + reward shaping — shared unless profile row overrides)", header, rows)
+    return _fmt_padded_table("config (PPO shared; profile rows = shaping only)", header, rows)
 
 
 def _compact_column_guide(*, trend_steps: int) -> str:
@@ -708,7 +935,7 @@ def _compact_column_guide(*, trend_steps: int) -> str:
     return "\n".join(
         [
             f"Train column guide — optimizer health from the last {window} PPO steps (parallel self-play batches, not eval games):",
-            "  Level tags (in the table beside each value): ok = healthy band, watch = borderline, bad = concerning.",
+            "  Level tags (in the table beside each value): ok = healthy band, watch = borderline, bad = concerning, STUCK! = no progress (shouts).",
             "  Trend tags (↑/↓/flat, better/worse) compare the last quarter of the window to the first.",
             "  steps",
             "    Total environment actions this checkpoint has been trained on (max over saved checkpoint zips).",
@@ -727,7 +954,9 @@ def _compact_column_guide(*, trend_steps: int) -> str:
             "    stable randomness (flat): usually fine.",
             "  approx_kl",
             "    Mean policy change per training update (Kullback–Leibler divergence).",
-            "    Levels: ok up to 0.02 (matches target_kl); watch 0.02–0.05; bad above 0.05.",
+            "    Levels (recent median of last 5 updates): STUCK! below 0.0001 (near-zero steps); "
+            "watch 0.0001–0.001 (anemic) or 0.02–0.05; ok 0.001–0.02; bad above 0.05. "
+            "Cell shows the latest value. STUCK! → bump LR / focus stuck drills; see warnings text.",
             "  explained_variance",
             "    Critic quality: a separate value head predicts future score from each board state.",
             "    This is how well those predictions match actual returns (1 = perfect, 0 = no better than guessing the average, negative = worse than that).",
@@ -740,7 +969,7 @@ def _compact_column_guide(*, trend_steps: int) -> str:
             "  clip_fraction",
             "    Fraction of policy updates PPO clipped because the step would have changed the policy too much (0–1).",
             "    Levels: ok up to 0.05; watch 0.05–0.2; bad above 0.2 (optimizer often hitting the clip cap).",
-            "    Near 0 = updates always inside the trust region.",
+            "    Near 0 = updates inside the trust region (fine alone; with approx_kl STUCK! it corroborates under-updating).",
             "    ↓ better; ↑ worse; flat OK at low values.",
             "",
         ]
@@ -753,7 +982,7 @@ def _legend() -> str:
             "Field glossary (names match eval JSON / TensorBoard):",
             "  steps                  PPO env timesteps trained (checkpoint max)",
             "  training_steps         PPO timesteps when this eval ran (in eval JSON)",
-            "  winrate                wins / decided games (eval, shaping off)",
+            "  winrate                wins / decided games (eval, shaping off; soft-mask bias off unless --eval-episode-mode TRAIN)",
             "  wins / losses / draws  raw full-game outcomes",
             "  win_by_4_rate          fraction winning by ≥4 points",
             "  score_us / score_them  mean points per game",
@@ -767,34 +996,43 @@ def _legend() -> str:
             "  truncation_rate        games hitting 500-action cap",
             "  submit_error_rate      failed HTTP submits",
             "  turns / total_actions  match length + policy submits",
-            "  drill_rate             scenario winrate (PASS / decided games)",
-            "  W/L/D on drill rows      decided scenario episodes (DISTRACTED → D)",
-            "  d0–d5                 curriculum level (active phase checkpoint)",
+            "  drill_rate             own-train winrate trail (last ≤4 before/after; (b)/(a) tags; peer probes omitted)",
+            "  W/L/D[/U] on drill rows  decided scenario episodes (DRAW terminals → D; UNGRADED → U)",
+            "  expected: rank→…→rank (n=pref/legal) p= logit_gap=   last ≤4 train-time eval "
+            "best PASS ranks (oldest→newest; before+after); n= preferred/legal (latest only); "
+            "p= best expected-row softmax; logit_gap= logit(argmax)−logit(best PASS) — not p−first_p",
+            "  first_p                mean opening chosen-move p (can exceed expected p when argmax ≠ lesson)",
+            "  d0–d5                 curriculum level (active phase checkpoint); "
+            "dN↑/↓ when that level differs from latest eval @d (promoted/demoted since)",
+            "  →                      live train focus (scenario_focus.json; pid still alive)",
             "  (optional)             gatesProgress=false — trained/eval'd, not a curriculum gate (oracle or placement not trusted yet)",
-            "  (waived)               gate_fails threshold — temporarily excluded from gates",
-            "  gate_fails             current-difficulty / all-time imperfect after-evals",
-            f"  train 1×/2×/4×         next-cycle PPO budget multiplier (gating drills; see criteria under drill lists)",
-            "  cycles                 train sandwich units cumulative (scenario_a→current; 2× gate fails below d5 or behind pack; 4× current fail + behind pack or ≥5 demotes)",
+            "  (no scenario eval; tracks X)  difficultyProxy drill — train only; after-eval/gates ride on X",
+            "  (waived)               claim hit fail threshold — temporarily excluded from gates "
+            f"(claims only; threshold {GATE_PROGRESS_WAIVE_FAILURES}; boards never waive)",
+            "  gate_fails             current-difficulty / all-time imperfect after-evals (omitted for proxy drills)",
+            "  failed scenario evals  --verbose: first 10 train-format game lines "
+            "(expected= / turn1=) for active drills (same as train sandwich) "
+            "whose latest eval_*.json at the current curriculum d failed "
+            "(skips just-promoted: pass at previous d)",
+            "  scenario draws         compact board: recent scenario_draws.log EVAL "
+            "tail for imperfect drills @ current d (outcome counts, off_lesson titles, "
+            "sample turn1) — same signal as diagnose; no separate python script",
+            f"  train 1×/2×/8×         next-cycle PPO budget multiplier (gating drills; see criteria under drill lists)",
+            f"  STUCK! (scenario)     catch-up band only (≥{SCENARIO_CATCHUP_TRAIN_UNITS}×) — same scale as train "
+            "multipliers / peer-impact; soft d5 (1×) and healthy d5 (0×) are not stuck",
+            "  cycles                 train sandwich units cumulative (scenario_a→current; 2× gate fails / behind pack; 8× fail at pack min / below-d4 opening / ≥5 demotes after board d4+)",
             "  d5_demotes             times this drill was demoted from d5",
             "  policy_entropy         −train/entropy_loss — high = exploratory, low = peaked policy",
             "  entropy                entropy_loss plus trend over the train window",
-            "  approx_kl              PPO policy change per update (small = stable)",
+            "  approx_kl              PPO policy change per update "
+            "(profile board: TB series; drill rows: last train-segment update before after-eval; "
+            "<1e-4 STUCK!; 1e-4…1e-3 watch; too large = thrashing)"
             "  explained_variance     critic: value-head prediction fit (−1..1; higher = better)",
             "  value_loss             critic: raw return-prediction training loss (lower = better)",
             "  clip_fraction          fraction of PPO updates clipped (high = trust-region limited)",
             "  trend                  eval + train deltas over last N PPO training_steps",
             "  summary steps          checkpoint max PPO timesteps per profile tree",
             "  summary scenario_b     last baseline eval before profiles split (fixed at fork)",
-            "  heads                  action-head agreement on the latest full-game eval (— until the next eval)",
-            (
-                f"  heads levels           ok ≥ {HEAD_AGREEMENT_OK_RATE:.2f}, "
-                f"watch ≥ {HEAD_AGREEMENT_WATCH_RATE:.2f}, bad below — on played_tgt and joint"
-            ),
-            "  heads played_tgt       target head's favorite square still legal for the actor that was played",
-            "  heads joint            played row is the legal row with the highest sum of raw head logits",
-            "  heads ak_tgt           unmasked actor×kind and target favorites sit on one legal row (ungraded)",
-            "  heads triple           all three unmasked favorites are one legal row (ungraded; challenge head)",
-            "  heads sm               decisions that had a soft-mask row (0 on full games)",
             "",
         ]
     )
@@ -812,83 +1050,6 @@ def _gate_exclusion_bit(
     if is_progress_waived(gate_failures, scenario, levels):
         return " (waived)"
     return ""
-
-
-def _train_boost_criteria_lines() -> list[str]:
-    """How scenario_train_multiplier maps gating drills to 1× / 2× / 4× next cycle."""
-    return [
-        "  train multipliers (next cycle):",
-        "    1× default PPO budget (optional drills never boost; d5 gate fails do not double)",
-        (
-            f"    2× gate_fails at current d (below d{MAX_DIFFICULTY}); or below pack max once "
-            f"every gating board drill is d{CLAIM_UNLOCK_BOARD_DIFFICULTY}+ (not waived) with no current fail"
-        ),
-        (
-            f"    4× current fail and (below pack max or d5_demotes≥"
-            f"{SCENARIO_TRAIN_HIGH_DEMOTE_THRESHOLD})"
-        ),
-    ]
-
-
-def _train_boost_lines(
-    levels: dict[str, int],
-    scenarios: list[str],
-    gate_failures: dict[str, dict[str, int]],
-    drill_stats: dict[str, dict[str, int]],
-    *,
-    game_phase: bool,
-) -> list[str]:
-    """Drills that would train at 2× or 4× on the next scenario cycle."""
-    lines = _train_boost_criteria_lines()
-    if all_scenarios_mastered(levels, scenarios):
-        lines.extend(["  train 2×: — (scenario train off)", "  train 4×: —"])
-        return lines
-    if game_phase:
-        lines.extend(["  train 2×: — (game phase)", "  train 4×: —"])
-        return lines
-    catalog = require_catalog()
-    claims_on = claims_unlocked(levels, scenarios, gate_failures)
-    all_mastered = False
-    at_2x: list[str] = []
-    at_4x: list[str] = []
-    for scenario in active_scenario_catalog(levels, scenarios, gate_failures):
-        if catalog.is_claim(scenario) and not claims_on:
-            continue
-        if (
-            train_timesteps_for_scenario(
-                scenario,
-                levels,
-                scenarios,
-                learning=DEFAULT_SCENARIO_TRAIN_LEARNING,
-                mastered=DEFAULT_SCENARIO_TRAIN_MASTERED,
-                all_mastered=all_mastered,
-                gate_failures=gate_failures,
-                drill_stats=drill_stats,
-            )
-            <= 0
-        ):
-            continue
-        difficulty = get_difficulty(levels, scenario)
-        multiplier = scenario_train_multiplier(
-            scenario,
-            levels,
-            scenarios,
-            difficulty=difficulty,
-            gate_failures=gate_failures,
-            drill_stats=drill_stats,
-        )
-        short = catalog.short_name(scenario)
-        if multiplier == SCENARIO_TRAIN_GATE_FAIL_MULTIPLIER:
-            at_2x.append(short)
-        elif multiplier == SCENARIO_TRAIN_BELOW_PACK_MAX_MULTIPLIER:
-            at_4x.append(short)
-    lines.extend(
-        [
-            f"  train 2×: {', '.join(at_2x) if at_2x else '—'}",
-            f"  train 4×: {', '.join(at_4x) if at_4x else '—'}",
-        ]
-    )
-    return lines
 
 
 def _curriculum_note(
@@ -941,10 +1102,7 @@ def _curriculum_note(
 def _fmt_wld_summary(stats: dict[str, Any] | None, *, arrow: str = "") -> str:
     if stats is None:
         return "—"
-    wins = int(stats["wins"])
-    losses = int(stats["losses"])
-    draws = int(stats["draws"])
-    return f"W{wins}/L{losses}/D{draws} ({_pct(stats['winrate'])}{arrow})"
+    return f"{format_wld_bit(stats)} ({_pct(stats['winrate'])}{arrow})"
 
 
 def _winrate_arrow(before: float, after: float) -> str:
@@ -1227,29 +1385,6 @@ def _bottom_summary_rows(targets: list[TrainTarget]) -> list[tuple[str, ...]]:
     return rows
 
 
-def _fmt_heads_table(targets: list[TrainTarget]) -> str:
-    """Lookahead and heuristic columns — the matchups the head check is for."""
-    rows: list[tuple[str, ...]] = []
-    for target in targets:
-        eval_dir = target.eval_dir()
-        cells: list[str] = []
-        for prefix in ("eval_vs-lookahead_", "eval_vs-heuristic_"):
-            _path, stats = _latest_json(eval_dir, prefix)
-            cells.append(_head_agreement_text(stats))
-        rows.append((target.reward_profile, *cells))
-    if not rows:
-        return ""
-    return _fmt_padded_table(
-        (
-            "heads (latest full-game eval — "
-            f"ok ≥ {HEAD_AGREEMENT_OK_RATE:.2f}, watch ≥ {HEAD_AGREEMENT_WATCH_RATE:.2f}, bad below; "
-            "words are on played_tgt and joint)"
-        ),
-        ("profile", "lookahead", "heuristic"),
-        rows,
-    )
-
-
 def _fmt_profiles_bottom_summary(targets: list[TrainTarget]) -> str:
     rows = _bottom_summary_rows(targets)
     if not rows:
@@ -1261,6 +1396,183 @@ def _fmt_profiles_bottom_summary(targets: list[TrainTarget]) -> str:
     )
 
 
+def _fmt_train_multiplier_blocks(targets: list[TrainTarget]) -> str:
+    """Next-cycle train × lines for compact summary; omit targets with nothing to train.
+
+    Summary ``all`` includes pin-only specialists (e.g. ``td``) for eval rows — skip
+    their × blocks. A lone pinned target still shows (that profile is what we train).
+    """
+    names = require_catalog().names()
+    train_keys = set(profiles_for_all("train"))
+    multi = len(targets) > 1
+    blocks: list[str] = []
+    for target in targets:
+        if multi and target.checkpoint_key in REWARD_PROFILES and target.checkpoint_key not in train_keys:
+            continue
+        lines = train_multiplier_summary_lines(
+            target.load_levels(),
+            names,
+            load_gate_failures(path_for_gate_failures(target.save_stem())),
+            target.load_drill_stats_cumulative(),
+            game_phase=game_phase_unlocked(target.checkpoint_key),
+        )
+        if not lines:
+            continue
+        if multi:
+            lines = [
+                f"  {target.checkpoint_key} train multipliers (next cycle):",
+                *lines[1:],
+            ]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _fmt_scenario_drills(target: TrainTarget) -> str:
+    """All curriculum drills for one checkpoint (always shown in scenario_a / scenario_b)."""
+    catalog = require_catalog()
+    scenarios = catalog.names()
+    if not scenarios:
+        return ""
+    levels = target.load_levels()
+    save_stem = target.save_stem()
+    gate_failures = load_gate_failures(path_for_gate_failures(save_stem))
+    last_eval = load_last_eval(path_for_last_eval(save_stem))
+    drill_stats = target.load_drill_stats_cumulative()
+    eval_dir = target.eval_dir()
+    claims_on = claims_unlocked(levels, scenarios, gate_failures)
+    name_width = max((len(catalog.short_name(name)) for name in scenarios), default=0)
+    scenario_numbers = {name: num for num, name in enumerate(summary_scenario_order(catalog), start=1)}
+    proxy_sources = catalog.proxy_sources()
+    focus = load_live_focus(path_for_focus(save_stem))
+    focus_scenario = focus["scenario"] if focus is not None else None
+    lines = [
+        "scenario drills (curriculum d · latest eval @d; --scenario N or name):",
+    ]
+    phases = (
+        scenario_phase_order(catalog.board_names(), catalog),
+        scenario_phase_order(catalog.claim_names(), catalog),
+    )
+    first_phase = True
+    for phase in phases:
+        if not phase:
+            continue
+        if not first_phase:
+            lines.append("")
+        first_phase = False
+        for scenario in phase:
+            level = get_difficulty(levels, scenario)
+            short = f"{catalog.short_name(scenario):<{name_width}}"
+            gate_bit = _gate_exclusion_bit(scenario, levels, gate_failures)
+            cycles = drill_stat_count(drill_stats, scenario, "cycles")
+            demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
+            cycle_bit = f" cycles={cycles}" if cycles else ""
+            demote_bit = f" d5_demotes={demotes}" if demotes else ""
+            num = scenario_numbers[scenario]
+            leader = f"→ {num:2d}  " if scenario == focus_scenario else f"  {num:2d}  "
+            prefix = f"{leader}{short}  d{level}  "
+            if catalog.is_claim(scenario) and not claims_on:
+                lines.append(f"{prefix}— (deferred){cycle_bit}{demote_bit}{gate_bit}")
+                continue
+            # Proxy drills train only — after-eval + gate_fails ride on the difficulty target.
+            if scenario in proxy_sources:
+                proxy = catalog.short_name(catalog.curriculum_key(scenario))
+                lines.append(
+                    f"{prefix}— (no scenario eval; tracks {proxy})"
+                    f"{cycle_bit}{demote_bit}{gate_bit}"
+                )
+                continue
+            eval_path, stats = _latest_scenario_eval(eval_dir, scenario)
+            if stats:
+                wins = int(stats["wins"])
+                losses = int(stats.get("losses", 0))
+                draws = int(stats.get("draws", 0))
+                ungraded = int(stats.get("ungraded", 0))
+                games = int(stats["episodes"])
+                eval_d = _scenario_eval_difficulty(eval_path, stats)
+                stale = eval_d is not None and eval_d != level
+                passed = (
+                    games > 0
+                    and wins >= eval_pass_min_wins(games)
+                    and games >= wins
+                )
+                bump = " ↑" if passed and not stale and level < MAX_DIFFICULTY else ""
+                stale_bit = " (stale)" if stale else ""
+                fails = gate_failure_count(gate_failures, scenario, difficulty=level)
+                fails_total = gate_failure_count(gate_failures, scenario)
+                fail_bit = f" gate_fails={fails}/{fails_total}" if fails_total else ""
+                opening_stats = last_eval_metrics(last_eval, scenario, level) or stats
+                opening_prior = last_eval_prior_metrics(last_eval, scenario, level)
+                rank_history = last_eval_rank_history(last_eval, scenario, level)
+                winrate_trail = last_eval_winrate_trail(last_eval, scenario, level)
+                headline_stats = {
+                    **opening_stats,
+                    "winrate": stats["winrate"],
+                    "wins": wins,
+                    "losses": losses,
+                    "draws": draws,
+                    "ungraded": ungraded,
+                    "episodes": games,
+                    "scenario_difficulty": eval_d,
+                }
+                headline = format_scenario_eval_headline(
+                    short_name=short,
+                    difficulty=level,
+                    stats=headline_stats,
+                    prior=opening_prior,
+                    rank_history=rank_history or None,
+                    winrate_trail=winrate_trail or None,
+                    eval_difficulty=eval_d,
+                )
+                # leader has ``→ NN  `` / ``  NN  ``; headline starts with padded short name + dN.
+                lines.append(
+                    f"{leader}{headline}"
+                    f"{bump}{stale_bit}"
+                    f"{fail_bit}{cycle_bit}{demote_bit}{gate_bit}"
+                )
+            else:
+                fails = gate_failure_count(gate_failures, scenario, difficulty=level)
+                fails_total = gate_failure_count(gate_failures, scenario)
+                fail_bit = f" gate_fails={fails}/{fails_total}" if fails_total else ""
+                lines.append(
+                    f"{prefix}— (no eval yet){fail_bit}{cycle_bit}{demote_bit}{gate_bit}"
+                )
+
+    game_phase = game_phase_unlocked(target.checkpoint_key)
+    lines.append(f"  {_curriculum_note(levels, gate_failures, game_phase=game_phase)}")
+    draws = _fmt_imperfect_scenario_draws(target, catalog=catalog, levels=levels, eval_dir=eval_dir)
+    if draws:
+        lines.append("")
+        lines.append(draws)
+    return "\n".join(lines)
+
+
+def _fmt_imperfect_scenario_draws(
+    target: TrainTarget,
+    *,
+    catalog: ScenarioCatalog,
+    levels: dict[str, int],
+    eval_dir: Path,
+) -> str | None:
+    """Recent ``scenario_draws.log`` digest for drills failing after-eval at current d."""
+    imperfect: list[tuple[str, str, int]] = []
+    for scenario in summary_scenario_order(catalog):
+        if scenario in catalog.proxy_sources():
+            continue
+        level = get_difficulty(levels, scenario)
+        _path, stats = _latest_scenario_eval(eval_dir, scenario)
+        if stats is None:
+            continue
+        eval_d = _scenario_eval_difficulty(_path, stats)
+        if eval_d is None or eval_d != level:
+            continue
+        episodes_n = int(stats.get("episodes") or 0)
+        wins = int(stats.get("wins") or 0)
+        if episodes_n <= 0 or wins >= eval_pass_min_wins(episodes_n):
+            continue
+        imperfect.append((scenario, catalog.short_name(scenario), level))
+    return format_imperfect_draws_section(imperfect)
+
+
 def _fmt_compact_board(
     targets: list[TrainTarget],
     *,
@@ -1270,12 +1582,23 @@ def _fmt_compact_board(
     sections: list[str] = []
     if include_guide:
         sections.append(_compact_column_guide(trend_steps=trend_steps))
+    # scenario_a / scenario_b: drill board right above config (always, not only --verbose).
+    for target in targets:
+        if target.phase in (PHASE_SCENARIO_A, PHASE_SCENARIO_B):
+            drills = _fmt_scenario_drills(target)
+            if drills:
+                sections.append(drills)
+    # Train × first among status tables — next-cycle budget before health/eval noise.
+    multipliers = _fmt_train_multiplier_blocks(targets)
+    if multipliers:
+        sections.append(multipliers)
     sections.append(_fmt_model_config_table())
     train = _fmt_train_health_table(targets, trend_steps=trend_steps)
+    warnings = _fmt_warnings_section(_collect_all_warnings(targets, trend_steps=trend_steps))
     summary = _fmt_profiles_bottom_summary(targets)
-    heads = _fmt_heads_table(targets)
     la_trend = _fmt_lookahead_trend(targets)
-    tables = "\n\n".join(part for part in (train, summary, heads, la_trend) if part)
+    # Warnings right under train health so STUCK!/bad are hard to miss.
+    tables = "\n\n".join(part for part in (train, warnings, summary, la_trend) if part)
     if tables:
         sections.append(tables)
     return "\n\n".join(section for section in sections if section)
@@ -1287,7 +1610,8 @@ def _summarize_target(target: TrainTarget, *, trend_steps: int) -> str:
     eval_dir = target.eval_dir()
     checkpoint_dir = target.checkpoint_dir()
     levels = target.load_levels()
-    gate_failures = load_gate_failures(path_for_gate_failures(target.save_stem()))
+    save_stem = target.save_stem()
+    gate_failures = load_gate_failures(path_for_gate_failures(save_stem))
     drill_stats = target.load_drill_stats_cumulative()
     steps = _training_steps(checkpoint_dir)
     key_bit = f" [{checkpoint_key}]" if checkpoint_key != profile else ""
@@ -1332,68 +1656,23 @@ def _summarize_target(target: TrainTarget, *, trend_steps: int) -> str:
     if trend:
         lines.append(trend)
 
-    lines.append("  scenario drills (curriculum d · latest eval @d; --scenario N or name):")
-    catalog = require_catalog()
-    scenarios = catalog.names()
-    claims_on = claims_unlocked(levels, scenarios, gate_failures)
-    name_width = max((len(catalog.short_name(name)) for name in scenarios), default=0)
-    scenario_numbers = {name: num for num, name in enumerate(summary_scenario_order(catalog), start=1)}
-    phases = (
-        scenario_phase_order(catalog.board_names(), catalog),
-        scenario_phase_order(catalog.claim_names(), catalog),
-    )
-    first_phase = True
-    for phase in phases:
-        if not phase:
-            continue
-        if not first_phase:
-            lines.append("")
-        first_phase = False
-        for scenario in phase:
-            level = get_difficulty(levels, scenario)
-            short = f"{catalog.short_name(scenario):<{name_width}}"
-            gate_bit = _gate_exclusion_bit(scenario, levels, gate_failures)
-            cycles = drill_stat_count(drill_stats, scenario, "cycles")
-            demotes = drill_stat_count(drill_stats, scenario, "d5_demotes")
-            cycle_bit = f" cycles={cycles}" if cycles else ""
-            demote_bit = f" d5_demotes={demotes}" if demotes else ""
-            prefix = f"    {scenario_numbers[scenario]:2d}  {short}  d{level}  "
-            if catalog.is_claim(scenario) and not claims_on:
-                lines.append(f"{prefix}— (deferred){cycle_bit}{demote_bit}{gate_bit}")
-                continue
-            eval_path, stats = _latest_scenario_eval(eval_dir, scenario)
-            if stats:
-                wins = int(stats["wins"])
-                losses = int(stats.get("losses", 0))
-                draws = int(stats.get("draws", 0))
-                games = int(stats["episodes"])
-                eval_d = _scenario_eval_difficulty(eval_path, stats)
-                eval_tag = f"@d{eval_d} " if eval_d is not None else ""
-                stale = eval_d is not None and eval_d != level
-                passed = games > 0 and wins >= SCENARIO_EVAL_PASS_MIN_WINS and games >= wins
-                bump = " ↑" if passed and not stale and level < MAX_DIFFICULTY else ""
-                stale_bit = " (stale)" if stale else ""
-                fails = gate_failure_count(gate_failures, scenario, difficulty=level)
-                fails_total = gate_failure_count(gate_failures, scenario)
-                fail_bit = f" gate_fails={fails}/{fails_total}" if fails_total else ""
-                lines.append(
-                    f"{prefix}{eval_tag}drill_rate={_pct(stats['winrate'])} "
-                    f"W{wins}/L{losses}/D{draws} ({games} ep){bump}{stale_bit}"
-                    f"{fail_bit}{cycle_bit}{demote_bit}{gate_bit}"
-                )
-            else:
-                fails = gate_failure_count(gate_failures, scenario, difficulty=level)
-                fails_total = gate_failure_count(gate_failures, scenario)
-                fail_bit = f" gate_fails={fails}/{fails_total}" if fails_total else ""
-                lines.append(
-                    f"{prefix}— (no eval yet){fail_bit}{cycle_bit}{demote_bit}{gate_bit}"
-                )
-
-    game_phase = game_phase_unlocked(checkpoint_key)
-    lines.append(f"  {_curriculum_note(levels, gate_failures, game_phase=game_phase)}")
-    lines.extend(
-        _train_boost_lines(levels, scenarios, gate_failures, drill_stats, game_phase=game_phase)
-    )
+    # scenario_a / scenario_b drills live on the compact board (always). Verbose profiles
+    # still list drills here so shaped-checkpoint detail stays self-contained.
+    if target.phase not in (PHASE_SCENARIO_A, PHASE_SCENARIO_B):
+        drills = _fmt_scenario_drills(target)
+        if drills:
+            lines.append(drills)
+        catalog = require_catalog()
+        scenarios = catalog.names()
+        game_phase = game_phase_unlocked(checkpoint_key)
+        lines.extend(
+            train_multiplier_summary_lines(
+                levels, scenarios, gate_failures, drill_stats, game_phase=game_phase
+            )
+        )
+    fail_games = _fmt_scenario_fail_eval_games(target)
+    if fail_games:
+        lines.append(fail_games)
     return "\n".join(lines)
 
 
@@ -1409,6 +1688,18 @@ def _newest_eval_stamp() -> str:
         return "no eval artifacts found"
     when = datetime.fromtimestamp(newest, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return f"newest eval artifact {when}"
+
+
+def _fmt_cycle_time_mix() -> str:
+    """Last-cycle mix from ``runs/train_eval_cycle_times.tsv`` (empty until a train cycle writes it)."""
+    parsed = last_cycle_log_times(CYCLE_TIME_LOG_PATH)
+    if parsed is None:
+        return ""
+    buckets, total_time = parsed
+    if sum(buckets.values()) <= 0:
+        return ""
+    line = format_mix_line(buckets, total_s=total_time if total_time > 0 else None)
+    return f"last cycle time: {line.removeprefix('time mix: ')}"
 
 
 def main() -> None:
@@ -1452,6 +1743,8 @@ def main() -> None:
 
     footer = "\n".join(phase_status_lines())
 
+    time_mix = _fmt_cycle_time_mix()
+
     if args.verbose:
         print("Goblins & Gridirons model summary")
         print(_newest_eval_stamp())
@@ -1466,6 +1759,9 @@ def main() -> None:
             print(compact)
         print()
         print(footer)
+        if time_mix:
+            print()
+            print(time_mix)
         return
 
     compact = _fmt_compact_board(
@@ -1477,6 +1773,9 @@ def main() -> None:
         print(compact)
         print()
     print(footer)
+    if time_mix:
+        print()
+        print(time_mix)
 
 
 if __name__ == "__main__":

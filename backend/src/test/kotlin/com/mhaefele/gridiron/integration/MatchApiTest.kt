@@ -1,10 +1,8 @@
 package com.mhaefele.gridiron.integration
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.api.mapping.toChallengeTableauDto
 import com.mhaefele.gridiron.game.opponent.ComputerCoachRegistry
 import com.mhaefele.gridiron.integration.support.BaseApiTest
-import com.mhaefele.gridiron.model.CardState
 import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TurnPhase
@@ -22,7 +20,6 @@ class MatchApiTest : BaseApiTest() {
 
     @Test
     fun `create match returns create response without board`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val response = api.createAndStartMatch(api.defaultCreateMatchRequest())
 
         val matchId = response.matchId
@@ -37,21 +34,25 @@ class MatchApiTest : BaseApiTest() {
         assertThat(gameState.homeControlledBy).isEqualTo(CoachControl.HUMAN)
         assertThat(gameState.awayControlledBy).isEqualTo(CoachControl.HUMAN)
         assertThat(gameState.result).isNull()
-        assertThat(gameState.challenges).isEqualTo(toChallengeTableauDto(CardState.dealInCatalogOrder()))
+        // Create-time challenge shuffle is live random — only shape, not catalog order.
+        assertThat(gameState.challenges.activeSlots).hasSize(3)
+        assertThat(gameState.challenges.activeSlots).allMatch { it != null }
+        assertThat(gameState.challenges.deckTop).isNotNull
+        assertThat(gameState.challenges.deckRemaining).isEqualTo(23)
+        assertThat(gameState.challenges.discardCount).isZero()
 
         placeAllInitialPieces(matchId)
 
         val afterPlacement = api.gameState(matchId)
         assertThat(afterPlacement.phase).isEqualTo(TurnPhase.PLAYER_ACTION)
         assertThat(afterPlacement.actionsRemaining).isEqualTo(3)
-        assertThat(afterPlacement.challenges).isEqualTo(toChallengeTableauDto(CardState.dealInCatalogOrder()))
+        assertThat(afterPlacement.challenges).isEqualTo(gameState.challenges)
 
         assertThat(api.pieces(response).players).hasSize(12)
     }
 
     @Test
     fun `create match and submit a legal run`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
 
         placeAllInitialPieces(match.matchId)
@@ -66,7 +67,6 @@ class MatchApiTest : BaseApiTest() {
 
     @Test
     fun `delete match frees snapshot and is idempotent`() {
-        dice.queueD6(4)
         val match = api.createAndStartMatch(
             api.defaultCreateMatchRequest().copy(
                 awayControlledBy = CoachControl.COMPUTER,

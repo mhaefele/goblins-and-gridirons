@@ -13,6 +13,7 @@ import com.mhaefele.gridiron.game.cards.DoOverRoll
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.game.dice.ThrowCheckOutcome
 import com.mhaefele.gridiron.game.dice.throwCheck
+import com.mhaefele.gridiron.game.dice.throwCheckNeeded
 import com.mhaefele.gridiron.game.turn.MatchMutator
 import com.mhaefele.gridiron.model.pending.ThrowContinuation
 import com.mhaefele.gridiron.model.board.Player
@@ -60,7 +61,7 @@ class ThrowResolver(
         standingTeammateAt(mutator, thrower, action.target.destination)
 
         val ongoingThrow = OngoingThrowMutator(OngoingThrow(action.playerId, action.target, OngoingThrow.ThrowStage.INITIALIZE))
-        when (action.requiredBonusCard?.bonusPlay) {
+        when (action.requiredBonusCard) {
             BonusPlay.`Hail Mary Pass` -> {
                 // Card already consumed via requiredBonusCard auto-play; effect is process-scoped here.
                 // throwTargets already stamped this row long and clear. Reject a throw that claims the card
@@ -221,16 +222,19 @@ class ThrowResolver(
             is LegalAction.PlayDeadEye  -> {
                 // The throw target is already chosen. Playing Dead Eye spends the card and makes the
                 // following check 2+, before the dice are rolled.
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(session.activeCoach, command.bonusPlay)
                 ongoingThrow.deadEye = true
             }
             is LegalAction.PlayHailMary -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(session.activeCoach, command.bonusPlay)
                 ongoingThrow.hailMary = true
                 // Declared target used ruler geometry. The card ignores range and obstruction.
-                ongoingThrow.target = ThrowTarget(ongoingThrow.target.destination, ThrowRange.LONG, obstructed = false)
+                ongoingThrow.target = ThrowTarget(
+                    destination = ongoingThrow.target.destination,
+                    range = ThrowRange.LONG,
+                    obstructed = false,
+                    throwCheckNeeded = throwCheckNeeded(ThrowStat.Threshold(4), ThrowRange.SHORT, obstructed = false),
+                )
             }
             else                        -> error("ThrowTargetChosen expects PlayDeadEye, PlayHailMary, or DeclineBonus, was ${command::class.simpleName}")
         }
@@ -239,14 +243,14 @@ class ThrowResolver(
     //  returns true if we need to check abilities again, false if not
     private fun handleHeldThrowCheck(session: MatchMutator, ongoingThrow: OngoingThrowMutator, command: LegalAction): Boolean {
         when (command) {
-            //  Decline everything offered
-            is LegalAction.DeclineBonus -> {
+            // Decline Do-Over and/or keep held roll (no Pinpoint spend).
+            is LegalAction.DeclineBonus, is LegalAction.Skip -> {
                 ongoingThrow.doOverThrowDeclined = true
+                ongoingThrow.pinpointPasserUsed = true
                 return false
             }
             // One reroll per check (reference/rulebook-digest.md#checks: cannot re-roll a re-roll). Take this result.
             is LegalAction.AdjustThrowByDoOver -> {
-                // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
                 session.playBonusCard(session.activeCoach, BonusPlay.`Do-Over`)
                 rollAndRecordOutcome(session, ongoingThrow, BonusPlay.`Do-Over`)
                 return false
@@ -255,10 +259,8 @@ class ThrowResolver(
             // fumble, and using it is the one reroll — the card is the other choice, not a follow-up.
             is LegalAction.ChooseThrowReroll -> {
                 ongoingThrow.doOverThrowDeclined = true
-                if (command.reroll) {
-                    rollAndRecordOutcome(session, ongoingThrow, playerAbility = PlayerAbility.`Pinpoint Passer`)
-                    ongoingThrow.pinpointPasserUsed = true
-                }
+                rollAndRecordOutcome(session, ongoingThrow, playerAbility = PlayerAbility.`Pinpoint Passer`)
+                ongoingThrow.pinpointPasserUsed = true
                 return false
             }
             else                             -> error("ThrowDiceReroll unexpected command ${command::class.simpleName}")
@@ -281,7 +283,7 @@ class ThrowResolver(
     }
 
     /** One-shot Quick Release from Block — applies catch/bounce immediately; no continuation parked. */
-    fun beginQuickReleaseThrow(session: MatchMutator, action: LegalAction.QuickReleaseThrow) {
+    fun beginQuickReleaseThrow(session: MatchMutator, action: LegalAction.Throw) {
         val mutator = session.board
         val throwerId = action.playerId
         val destination = action.target.destination

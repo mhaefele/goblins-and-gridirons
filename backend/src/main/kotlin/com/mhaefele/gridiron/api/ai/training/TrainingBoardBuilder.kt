@@ -2,6 +2,8 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.game.action.utils.inThrowRulerRange
 import com.mhaefele.gridiron.game.action.utils.neighbors
+import com.mhaefele.gridiron.game.action.utils.standingStatus
+import com.mhaefele.gridiron.game.legalmoves.markPaths as engineMarkPaths
 import com.mhaefele.gridiron.game.legalmoves.runPaths as engineRunPaths
 import com.mhaefele.gridiron.model.board.Ball
 import com.mhaefele.gridiron.model.board.BallId
@@ -19,6 +21,7 @@ import com.mhaefele.gridiron.model.catalog.canHoldBall
 import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.Path
 import com.mhaefele.gridiron.shared.PlayerId
+import com.mhaefele.gridiron.shared.StandingStatus
 import com.mhaefele.gridiron.shared.TeamSide
 import kotlin.math.abs
 
@@ -27,7 +30,7 @@ import kotlin.math.abs
  * emitting domain events. Modeled after [com.mhaefele.gridiron.support.BoardScenario]; keep
  * placement helpers aligned if we merge the two later.
  */
-class TrainingBoardBuilder(
+internal class TrainingBoardBuilder(
     board: Board,
 ) {
     var board: Board = board
@@ -395,7 +398,13 @@ class TrainingBoardBuilder(
     fun runPaths(player: Player, pathFilter: (Path) -> Boolean = { true }): List<Path> =
         engineRunPaths(player, board, fixedMove(player)).filter(pathFilter)
 
-    /** Pathfind from a candidate square before the player is deployed (placement filters). */
+    /**
+     * Pathfind as if [player] stood on [start] (placement: player is still a reserve).
+     *
+     * Engine [runPaths] always starts at [Board.findSquare] — no from-square argument — so this
+     * overlays them onto [start] on a probe board. For an already-on-pitch actor use
+     * [runPathsAfterRelocating] (must vacate the old square or Board rejects a duplicate).
+     */
     fun runPathsFromSquare(player: Player, start: BoardSquare, pathFilter: (Path) -> Boolean = { true }): List<Path> {
         val standing = player.copy(status = PlayerStatus.STANDING)
         val probeBoard = board.withSquareUpdates(
@@ -403,6 +412,40 @@ class TrainingBoardBuilder(
             players = board.players + (standing.id to standing),
         )
         return engineRunPaths(standing, probeBoard, fixedMove(player)).filter(pathFilter)
+    }
+
+    /**
+     * Pathfind as if an **on-pitch** [player] had already stepped to [start] (vacates their
+     * current square, then same probe as [runPathsFromSquare]).
+     */
+    fun runPathsAfterRelocating(player: Player, start: BoardSquare, pathFilter: (Path) -> Boolean = { true }): List<Path> {
+        val standing = player.copy(status = PlayerStatus.STANDING)
+        return engineRunPaths(standing, boardAfterRelocating(standing, start), fixedMove(player)).filter(pathFilter)
+    }
+
+    /**
+     * Mark paths as if an on-pitch [player] already stood on [start].
+     * Empty when that square is Marked — Mark is only offered whilst Open
+     * ([com.mhaefele.gridiron.game.legalmoves.allowedActionTypes]); pathfind alone still
+     * returns destinations from a Marked start.
+     */
+    fun markPathsAfterRelocating(player: Player, start: BoardSquare): List<Path> {
+        val standing = player.copy(status = PlayerStatus.STANDING)
+        val probe = boardAfterRelocating(standing, start)
+        if (standingStatus(standing, probe) != StandingStatus.OPEN) return emptyList()
+        return engineMarkPaths(standing, probe)
+    }
+
+    /** Probe board with [player] on [start] (vacates their current square when elsewhere). */
+    fun boardAfterRelocating(player: Player, start: BoardSquare): Board {
+        val standing = player.copy(status = PlayerStatus.STANDING)
+        val current = board.findSquare(player.id)
+        val updates = linkedMapOf<Coordinate, BoardSquare>()
+        if (current.coordinate != start.coordinate) {
+            updates[current.coordinate] = current.withoutOccupant()
+        }
+        updates[start.coordinate] = start.withOccupant(standing.id)
+        return board.withSquareUpdates(updates, players = board.players + (standing.id to standing))
     }
 
     fun runPathEndsInEndZone(endZone: TeamSide): (Path) -> Boolean =
@@ -503,7 +546,7 @@ class TrainingBoardBuilder(
 }
 
 /** A player deployed from reserves by [TrainingBoardBuilder]. */
-class PlacedPlayer internal constructor(
+internal class PlacedPlayer(
     val player: Player,
     private val builder: TrainingBoardBuilder,
 ) {
@@ -520,6 +563,14 @@ private fun BoardSquare.withOccupant(playerId: com.mhaefele.gridiron.shared.Play
     is TrapdoorSquare    -> copy(playerId = playerId)
     is BlockedSquare     -> error("Cannot place player on blocked square $coordinate")
     is OutOfBoundsSquare -> error("Cannot place player on out-of-bounds square $coordinate")
+}
+
+private fun BoardSquare.withoutOccupant(): BoardSquare = when (this) {
+    is FieldSquare    -> copy(playerId = null)
+    is EndZoneSquare  -> copy(playerId = null)
+    is TrapdoorSquare -> copy(playerId = null)
+    is BlockedSquare,
+    is OutOfBoundsSquare -> this
 }
 
 private fun BoardSquare.withLooseBall(ballId: BallId): BoardSquare = when (this) {

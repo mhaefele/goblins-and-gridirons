@@ -1,9 +1,11 @@
 package com.mhaefele.gridiron.api.ai.mapping
 
-import com.mhaefele.gridiron.api.ai.dto.HarnessRewardCellDto
-import com.mhaefele.gridiron.api.ai.dto.HarnessRewardPlayerDto
+import com.mhaefele.gridiron.api.ai.dto.HarnessActiveChallengeSlotDto
+import com.mhaefele.gridiron.api.ai.dto.HarnessPlayerDto
 import com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto
+import com.mhaefele.gridiron.api.ai.dto.HarnessTurnActionLogSlot
 import com.mhaefele.gridiron.api.ai.dto.AiObsLayout
+import com.mhaefele.gridiron.api.ai.dto.AiPitchSquare
 import com.mhaefele.gridiron.api.ai.dto.AiTeamRel
 import com.mhaefele.gridiron.api.ai.dto.AiTerrain
 import com.mhaefele.gridiron.api.ai.dto.nested.AiCellObs
@@ -12,6 +14,8 @@ import com.mhaefele.gridiron.api.ai.dto.nested.AiChallengeSlotObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiHeldCheckObs
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedObsDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiPlayerAffordance
+import com.mhaefele.gridiron.api.ai.dto.nested.AiTurnActionLogSlot
+import com.mhaefele.gridiron.model.TurnAction
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.dto.response.MatchResultKind
 import com.mhaefele.gridiron.game.action.pending.armourcheck.OngoingArmourCheck
@@ -62,7 +66,20 @@ class AiGameStateMapper {
             touchdownsThem = touchdownsThem,
             challengeCardsUs = challengeCardsUs,
             challengeCardsThem = challengeCardsThem,
-            cells = toHarnessRewardCells(state.board, perspectiveSeat),
+            bonusHandUs = state.cards.handCards(perspectiveSeat).size,
+            players = toHarnessPlayers(state.board, perspectiveSeat),
+            ballCoordinate = ballCoordinate(state.board),
+            turnActionLog = toHarnessTurnActionLog(state.currentTurnState.actionsThisTurn),
+            activeChallenges = state.cards.activeSlots.map { card ->
+                if (card == null) {
+                    HarnessActiveChallengeSlotDto()
+                } else {
+                    HarnessActiveChallengeSlotDto(
+                        challengeTitle = card.challenge.displayName,
+                        points = card.points,
+                    )
+                }
+            },
         )
     }
 
@@ -101,6 +118,8 @@ class AiGameStateMapper {
             modHoldTheLine = state.currentTurnState.bonusModifiers.holdTheLine,
             modGangUp = state.currentTurnState.bonusModifiers.gangUp,
             modAllInTackleProneAfterBlock = allInTackleProneAfterBlock(state),
+            heldBallAtActionWindowOpen = heldBallAtActionWindowOpen(state, perspectiveSeat),
+            turnActionLog = toTurnActionLog(state.currentTurnState.actionsThisTurn),
             challenges = toAiChallengeSlots(state.cards),
             deckTopCondition = state.cards.deckTop?.challenge,
             deckSize = state.cards.deck.size,
@@ -110,6 +129,30 @@ class AiGameStateMapper {
             cells = toAiCells(state.board, perspectiveSeat, state.currentTurnState.turnEndedPlayers, affordances),
         )
     }
+
+    /**
+     * Us/not-us from existing Grab It! set. That set only tracks the **active** team, so this
+     * is true only when perspective is active and the set is non-empty.
+     */
+    private fun heldBallAtActionWindowOpen(state: MatchState, perspectiveSeat: TeamSide): Boolean =
+        state.currentTurnState.activeCoach == perspectiveSeat && state.cards.ballsPossessedAtTurnStart.isNotEmpty()
+
+    private fun toTurnActionLog(actions: List<TurnAction>): List<AiTurnActionLogSlot> {
+        // Every actionsThisTurn row keeps the actor. Pitch types get ActionType verb; others
+        // get verb=null (“other”). Chronological; if over pad, drop newest. Wire pad = packer.
+        return actions
+            .map { action ->
+                AiTurnActionLogSlot.fromTurnAction(
+                    actorIndex = aiPlayerIndex(action.playerId),
+                    actionType = action.actionType,
+                )
+            }
+            .take(AiObsLayout.TURN_ACTION_LOG_SLOTS)
+    }
+
+    /** Harness JSON twin of [toTurnActionLog] — enum **names**, not ordinals. */
+    private fun toHarnessTurnActionLog(actions: List<TurnAction>): List<HarnessTurnActionLogSlot> =
+        toTurnActionLog(actions).map { HarnessTurnActionLogSlot(actorIndex = it.actorIndex, verb = it.verb) }
 
     /** Pitch or dugout index in perspective-relative [AiObsLayout] space for [playerId]. */
     fun perspectiveBoardIndexOf(board: Board, playerId: PlayerId, perspectiveSeat: TeamSide): Int =
@@ -150,34 +193,26 @@ class AiGameStateMapper {
     fun perspectivePitchIndex(coord: Coordinate, perspectiveSeat: TeamSide): Int =
         AiObsLayout.toPerspectiveIndex(pitchIndex(coord), perspectiveSeat)
 
+    /** Perspective-relative [AiPitchSquare] for packed dest / source columns. */
+    fun perspectivePitchXy0(coord: Coordinate, perspectiveSeat: TeamSide): AiPitchSquare =
+        AiObsLayout.toPerspectivePitchXy0(coord, perspectiveSeat)
+
     private fun requirePitchMatchesAiLayout(state: MatchState) {
         val def = PitchCatalog.definition(state.config.pitchDefinitionId)
         require(def.playWidth == AiObsLayout.PLAY_WIDTH && def.playHeight == AiObsLayout.PLAY_HEIGHT) { "AI obs layout expects ${AiObsLayout.PLAY_WIDTH}x${AiObsLayout.PLAY_HEIGHT}, pitch ${state.config.pitchDefinitionId} is ${def.playWidth}x${def.playHeight}" }
     }
 
     private fun scoresRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeScore.points to state.progress.awayScore.points
-            TeamSide.AWAY -> state.progress.awayScore.points to state.progress.homeScore.points
-        }
+        state.progress.scorePoints(perspective) to state.progress.scorePoints(perspective.opposite())
 
     private fun touchdownsRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeTouchdowns to state.progress.awayTouchdowns
-            TeamSide.AWAY -> state.progress.awayTouchdowns to state.progress.homeTouchdowns
-        }
+        state.progress.touchdowns(perspective) to state.progress.touchdowns(perspective.opposite())
 
     private fun challengeCardsRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.progress.homeChallengeCards to state.progress.awayChallengeCards
-            TeamSide.AWAY -> state.progress.awayChallengeCards to state.progress.homeChallengeCards
-        }
+        state.progress.challengeCards(perspective) to state.progress.challengeCards(perspective.opposite())
 
     private fun emergencyReservesRelative(state: MatchState, perspective: TeamSide): Pair<Int, Int> =
-        when (perspective) {
-            TeamSide.HOME -> state.config.homeEmergencyReserves to state.config.awayEmergencyReserves
-            TeamSide.AWAY -> state.config.awayEmergencyReserves to state.config.homeEmergencyReserves
-        }
+        state.config.emergencyReserves(perspective) to state.config.emergencyReserves(perspective.opposite())
 
     private fun toAiResult(result: MatchResult?, perspective: TeamSide): Pair<MatchResultKind?, AiTeamRel?> =
         when (result) {
@@ -197,7 +232,7 @@ class AiGameStateMapper {
 
     private fun toAiChallengeSlots(cards: CardState): List<AiChallengeSlotObs> =
         cards.activeSlots.map { card ->
-            if (card == null) AiChallengeSlotObs(condition = null, points = 0)
+            if (card == null) AiChallengeSlotObs(condition = null, points = AiObsLayout.SENTINEL)
             else AiChallengeSlotObs(condition = card.challenge, points = card.points)
         }
 
@@ -247,39 +282,42 @@ class AiGameStateMapper {
         return AiHeldCheckObs.empty()
     }
 
-    private fun toHarnessRewardCells(board: Board, perspective: TeamSide): List<HarnessRewardCellDto> {
-        val cells = MutableList(AiObsLayout.BOARD_SLOT_COUNT) { HarnessRewardCellDto() }
-        for (y in 1..AiObsLayout.PLAY_HEIGHT) {
-            for (x in 1..AiObsLayout.PLAY_WIDTH) {
-                val obsIndex = AiObsLayout.toPerspectiveIndex(AiObsLayout.squareIndex(x, y), perspective)
-                cells[obsIndex] = toHarnessRewardCell(board.squareAt(Coordinate(x, y)), board, perspective)
+    /** Pitch + dugout roster for harness joins (absolute coords; null coord = dugout). */
+    private fun toHarnessPlayers(board: Board, perspective: TeamSide): List<HarnessPlayerDto> =
+        board.players.values.map { player ->
+            val coordinate = when (player.status) {
+                PlayerStatus.STANDING, PlayerStatus.PRONE -> board.findSquare(player.id).coordinate
+                PlayerStatus.RESERVES                     -> null
+            }
+            HarnessPlayerDto(
+                playerId = player.id.value,
+                playerIndex = aiPlayerIndex(player.id),
+                teamRel = teamRel(player.team, perspective),
+                coordinate = coordinate,
+                status = player.status,
+            )
+        }
+
+    /**
+     * Absolute pitch square of the single in-play ball (held or loose).
+     * Null when no ball is on a playable square (e.g. removed after a TD).
+     * Harness contract is one ball — fails if multiple on-pitch locations exist.
+     */
+    private fun ballCoordinate(board: Board): Coordinate? {
+        val heldOnPitch = board.players.values.mapNotNull { player ->
+            if (!player.holdsBall()) return@mapNotNull null
+            when (player.status) {
+                PlayerStatus.STANDING, PlayerStatus.PRONE -> board.findSquare(player.id).coordinate
+                PlayerStatus.RESERVES                     -> null
             }
         }
-        for (team in TeamSide.entries) {
-            val ids = board.reserves.getValue(team).playerIds
-            require(ids.size <= AiObsLayout.BENCH_SLOTS) { "${team} dugout size ${ids.size} exceeds AI bench slots" }
-            ids.forEachIndexed { slot, playerId ->
-                val absoluteIndex = when (team) {
-                    TeamSide.HOME -> AiObsLayout.homeBenchIndex(slot)
-                    TeamSide.AWAY -> AiObsLayout.awayBenchIndex(slot)
-                }
-                val obsIndex = AiObsLayout.toPerspectiveIndex(absoluteIndex, perspective)
-                cells[obsIndex] = HarnessRewardCellDto(player = toHarnessRewardPlayer(board.player(playerId), perspective))
-            }
+        val loose = board.allSquares().mapNotNull { square ->
+            square.coordinate.takeIf { square.looseBallId != null }
         }
-        return cells
+        val onPitch = heldOnPitch + loose
+        require(onPitch.size <= 1) { "Harness expects at most one on-pitch ball; found ${onPitch.size} at $onPitch" }
+        return onPitch.singleOrNull()
     }
-
-    private fun toHarnessRewardCell(square: BoardSquare, board: Board, perspective: TeamSide): HarnessRewardCellDto {
-        val occupant = square.playerId?.let { board.player(it) }
-        return HarnessRewardCellDto(
-            hasBall = square.looseBallId != null || occupant?.holdsBall() == true,
-            player = occupant?.let { toHarnessRewardPlayer(it, perspective) },
-        )
-    }
-
-    private fun toHarnessRewardPlayer(player: Player, perspective: TeamSide): HarnessRewardPlayerDto =
-        HarnessRewardPlayerDto(playerIndex = aiPlayerIndex(player.id), teamRel = teamRel(player.team, perspective))
 
     private fun toAiCells(
         board: Board,
@@ -287,12 +325,20 @@ class AiGameStateMapper {
         turnEnded: Set<PlayerId>,
         affordances: Map<Int, AiPlayerAffordance>,
     ): List<AiCellObs> {
+        val ball = ballCoordinate(board)
         val cells = MutableList(AiObsLayout.BOARD_SLOT_COUNT) { AiCellObs.emptyBench() }
         for (y in 1..AiObsLayout.PLAY_HEIGHT) {
             for (x in 1..AiObsLayout.PLAY_WIDTH) {
                 val coord = Coordinate(x, y)
                 val obsIndex = AiObsLayout.toPerspectiveIndex(AiObsLayout.squareIndex(x, y), perspective)
-                cells[obsIndex] = toAiCellObs(board.squareAt(coord), board, perspective, turnEnded, affordances)
+                cells[obsIndex] = toAiCellObs(
+                    board.squareAt(coord),
+                    board,
+                    perspective,
+                    turnEnded,
+                    affordances,
+                    ball,
+                )
             }
         }
         for (team in TeamSide.entries) {
@@ -320,12 +366,17 @@ class AiGameStateMapper {
         perspective: TeamSide,
         turnEnded: Set<PlayerId>,
         affordances: Map<Int, AiPlayerAffordance>,
+        ball: Coordinate?,
     ): AiCellObs {
         val occupant = square.playerId?.let { board.player(it) }
+        val coord = square.coordinate
         return AiCellObs(
             terrain = toAiTerrain(square, perspective),
             hasBall = square.looseBallId != null || occupant?.holdsBall() == true,
             player = occupant?.let { toAiCellPlayerObs(it, perspective, turnEnded, affordances) },
+            pitchX = AiObsLayout.pitchX0(coord, perspective),
+            pitchY = AiObsLayout.pitchY0(coord, perspective),
+            distToBall = AiObsLayout.distToBall(coord, ball),
         )
     }
 
@@ -380,9 +431,4 @@ class AiGameStateMapper {
             ArmourStat.NoArmour     -> AiObsLayout.ARMOUR_NONE
         }
 
-    private fun TeamSide.opposite(): TeamSide =
-        when (this) {
-            TeamSide.HOME -> TeamSide.AWAY
-            TeamSide.AWAY -> TeamSide.HOME
-        }
 }

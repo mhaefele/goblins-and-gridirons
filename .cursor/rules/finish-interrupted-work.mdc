@@ -1,0 +1,25 @@
+---
+description: Always resume and finish interrupted agreed work — do not wait to be told
+alwaysApply: true
+---
+
+# Finish interrupted work
+
+When a turn is cut short (user message mid-task, compaction, tool failure, context
+summary handoff) and agreed work is still incomplete:
+
+1. **Resume and finish** that work on the next turn. Do **not** stop at a status
+   report, ask “want me to continue?”, or wait for “continue” / “finish that.”
+2. **Answer the interruption first** if it is a question or clarification, then
+   **return to the unfinished job in the same turn** when practical. A clarifying
+   question about the *same* work is not a cancel.
+3. **Only drop or reshape** the in-progress work when the interruption **explicitly
+   cancels it**, **replaces the goal**, or **narrows/redirects** the scope (e.g.
+   “stop”, “different approach”, “just do X instead”).
+
+**In every interrupt reply**, say what happened to the prior work: a short summary of
+what you finished, **or** an explicit note that you are still working on it (and then
+keep going). Never leave the earlier job unmentioned.
+
+Unfinished includes staging, checklist items, and “almost done” edits — not only the
+main code path. Compaction / “continue from summary” still counts as an interrupt.

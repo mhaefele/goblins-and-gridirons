@@ -9,11 +9,10 @@ import com.mhaefele.gridiron.model.board.Player
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.shared.TeamSide
-import com.mhaefele.gridiron.shared.ThrowRange
 import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.action.utils.isAssistedBlock
 import com.mhaefele.gridiron.game.action.utils.neighbors
+import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.ChallengePursuit
 import org.springframework.stereotype.Component
@@ -45,10 +44,16 @@ class ScriptedOpponentStrategy : OpponentStrategy {
         ChallengePursuit.pickClaimChallenge(legal)?.let { return it }
         ChallengePursuit.pickReplaceChallenge(legal)?.let { return it }
         ChallengePursuit.pickHeldCheckReroll(state, legal)?.let { return it }
+        legal.filterIsInstance<LegalAction.ChooseBlockFaceOrder>().let { orders ->
+            if (orders.isNotEmpty()) {
+                val preferred = bestEnforcerOrder(orders.first().orderedFaces)
+                return orders.firstOrNull { it.orderedFaces == preferred } ?: orders.first()
+            }
+        }
 
         // Throw Team-mate two-step: prefer landing (not cancel); prefer selecting a teammate with the ball.
         legal.filterIsInstance<LegalAction.ThrowTeammate>().maxByOrNull { action ->
-            val teammateHolds = state.board.players[action.teammateId]?.heldBallId != null
+            val teammateHolds = state.board.players[action.playerId]?.heldBallId != null
             val empty = state.board.squareAt(action.target.destination).playerId == null
             (if (teammateHolds) 100 else 0) + (if (empty) 10 else 0) - action.target.destination.y
         }?.let { return it }
@@ -161,11 +166,10 @@ class ScriptedOpponentStrategy : OpponentStrategy {
         val bestRunProgress = bestRun?.let { forwardProgress(team, it.path.squares.last()) } ?: carrierProgress
 
         val bestThrow = buckets.throws.filter { it.playerId == carrierId }
-            .filter { !it.target.obstructed }
             .filter { isTowardScoringEndZone(team, board.findSquare(carrierId).coordinate, it.target.destination) }
             .maxWithOrNull(
                 compareBy<LegalAction.Throw> { forwardProgress(team, it.target.destination) }
-                    .thenBy { throwRangeRank(it.target.range) },
+                    .thenBy { -it.target.throwCheckNeeded },
             )
 
         if (bestThrow != null) {
@@ -195,11 +199,7 @@ class ScriptedOpponentStrategy : OpponentStrategy {
         val distFromCarrier = distancesFrom(board.findSquare(carrier.id), board)
 
         buckets.blocks.filter { it.destination == carrierAt }
-            .maxByOrNull { action ->
-                val blocker = board.players.getValue(action.playerId)
-                val target = board.players.getValue(carrier.id)
-                if (isAssistedBlock(blocker, target, board)) 1 else 0
-            }
+            .maxByOrNull { it.blockDiceCount }
             ?.let { return it }
 
         buckets.marks.filter { isAdjacent(it.path.squares.last(), carrierAt, distFromCarrier) }
@@ -258,7 +258,7 @@ class ScriptedOpponentStrategy : OpponentStrategy {
     private fun fallback(buckets: Buckets, board: Board): LegalAction {
         // Prefer actions that bank an active challenge over dumping Reserves onto an empty pitch.
         buckets.claimAnnotated()?.let { return it }
-        assistedBlock(buckets.blocks, board)?.let { return it }
+        assistedBlock(buckets.blocks)?.let { return it }
         return buckets.standUps.firstOrNull()
             ?: buckets.marks.firstOrNull()
             ?: buckets.blocks.firstOrNull()
@@ -269,14 +269,12 @@ class ScriptedOpponentStrategy : OpponentStrategy {
             ?: buckets.any
     }
 
-    /** Prefer assisted Blocks when both assisted and solo targets exist (ASSISTED_BLOCK drill). */
-    private fun assistedBlock(blocks: List<LegalAction.Block>, board: Board): LegalAction? =
-        blocks.firstOrNull { block ->
-            val blocker = board.player(block.playerId)
-            val targetId = board.squareAt(block.destination).playerId ?: return@firstOrNull false
-            val target = board.player(targetId)
-            isAssistedBlock(blocker, target, board)
-        }
+    /** Prefer multi-die Blocks when both multi-die and 1-die targets exist (ASSISTED_BLOCK drill). */
+    private fun assistedBlock(blocks: List<LegalAction.Block>): LegalAction? {
+        val multi = blocks.filter { it.blockDiceCount > 1 }
+        if (multi.isEmpty()) return null
+        return if (blocks.any { it.blockDiceCount == 1 }) multi.first() else null
+    }
 
     /** Loose ball square, else carrier square — null when no ball is on the pitch. */
     private fun ballCoordinate(board: Board): Coordinate? {
@@ -328,13 +326,6 @@ class ScriptedOpponentStrategy : OpponentStrategy {
             TeamSide.HOME -> to.y > from.y
             TeamSide.AWAY -> to.y < from.y
         }
-
-    /** Prefer safer/shorter throws when forward progress ties (closer-range / open-receiver drills). */
-    private fun throwRangeRank(range: ThrowRange): Int = when (range) {
-        ThrowRange.HAND_OFF -> 0
-        ThrowRange.SHORT    -> 1
-        ThrowRange.LONG     -> 2
-    }
 
     /** One BFS from [origin]; reused for every candidate landing square in a branch. */
     private fun distancesFrom(origin: BoardSquare, board: Board): Map<Coordinate, Int> {
@@ -399,8 +390,6 @@ class ScriptedOpponentStrategy : OpponentStrategy {
                 is LegalAction.ChooseBlockReroll,
                 is LegalAction.ChooseBlockFaceOrder,
                 is LegalAction.ChooseThrowReroll,
-                is LegalAction.ContinueBlock,
-                is LegalAction.QuickReleaseThrow,
                 is LegalAction.PlayBonusCard, // handled in choose() via ChallengePursuit
                 is LegalAction.AdjustThrowByDoOver,
                 is LegalAction.AdjustBlockByDoOver,

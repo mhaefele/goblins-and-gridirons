@@ -9,9 +9,12 @@ import com.mhaefele.gridiron.game.legalmoves.freeMarkMoves
 import com.mhaefele.gridiron.game.legalmoves.pathMoves
 import com.mhaefele.gridiron.game.legalmoves.playIfPresent
 import com.mhaefele.gridiron.game.legalmoves.runPaths
+import com.mhaefele.gridiron.game.action.utils.standingStatus
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.board.PlayerStatus
 import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.pending.RunContinuation
+import com.mhaefele.gridiron.shared.StandingStatus
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 
@@ -40,13 +43,17 @@ class RunLegalMovesGenerator(
             }
             OngoingRun.RunStage.HANDLE_SPRINT                -> playIfPresent(cards, turn.activeCoach, turn, BonusPlay.Sprint) + LegalAction.DeclineBonus
             OngoingRun.RunStage.HANDLE_CUT_OFF               -> {
+                // Dance-Step shape: Mark rows spend Cut Off on take; DeclineBonus = don’t.
                 val coach = checkNotNull(ongoing.respondingCoach) { "HANDLE_CUT_OFF missing respondingCoach" }
-                playIfPresent(cards, coach, turn, BonusPlay.`Cut Off`) + LegalAction.DeclineBonus
-            }
-            OngoingRun.RunStage.CHOOSE_INTERRUPT_MARK        -> {
-                val playerId = checkNotNull(ongoing.interruptMarkPlayerId) { "CHOOSE_INTERRUPT_MARK missing player" }
                 val runnerAt = board.findSquare(ongoing.playerId).coordinate
-                freeMarkMoves(board.player(playerId), board, runnerAt) + LegalAction.Skip(playerId)
+                val marks = board.players.values
+                    .filter { ally ->
+                        ally.team == coach && ally.status == PlayerStatus.STANDING && standingStatus(ally, board) == StandingStatus.OPEN && freeMarkMoves(ally, board, runnerAt).isNotEmpty()
+                    }
+                    .flatMap { ally -> freeMarkMoves(ally, board, runnerAt) }
+                    .filterIsInstance<LegalAction.Mark>()
+                    .map { it.copy(requiredBonusCard = BonusPlay.`Cut Off`) }
+                marks + LegalAction.DeclineBonus
             }
             OngoingRun.RunStage.DELEGATE_INTERRUPT_MARK      -> {
                 val nested = checkNotNull(ongoing.nestedMark) { "DELEGATE_INTERRUPT_MARK missing nestedMark" }

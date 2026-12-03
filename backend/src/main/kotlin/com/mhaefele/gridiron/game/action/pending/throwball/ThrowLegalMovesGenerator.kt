@@ -69,10 +69,9 @@ class ThrowLegalMovesGenerator(
             board, ongoingThrow.throwerId, ongoingThrow.naturalRoll!!, target.range, target.obstructed, ongoingThrow.hailMary, ongoingThrow.deadEye,
         )
         val needsEp = thrower.hasAbility(PlayerAbility.`Pinpoint Passer`) && mayImprove
-        val epMoves = if (needsEp) {
+        val spendReroll = if (needsEp) {
             listOf(
-                LegalAction.ChooseThrowReroll(ongoingThrow.throwerId, target.destination, ongoingThrow.naturalRoll, target.range, target.obstructed, false),
-                LegalAction.ChooseThrowReroll(ongoingThrow.throwerId, target.destination, ongoingThrow.naturalRoll, target.range, target.obstructed, true),
+                LegalAction.ChooseThrowReroll(ongoingThrow.throwerId, target.destination, ongoingThrow.naturalRoll, target.range, target.obstructed),
             )
         } else {
             emptyList()
@@ -87,9 +86,10 @@ class ThrowLegalMovesGenerator(
             emptyList()
         }
         return when {
-            rtMoves.isNotEmpty() && epMoves.isNotEmpty() -> rtMoves + epMoves + LegalAction.DeclineBonus
-            rtMoves.isNotEmpty()                         -> rtMoves + LegalAction.DeclineBonus
-            else                                         -> epMoves
+            rtMoves.isNotEmpty() && spendReroll.isNotEmpty() -> rtMoves + spendReroll + LegalAction.DeclineBonus
+            rtMoves.isNotEmpty()                             -> rtMoves + LegalAction.DeclineBonus
+            spendReroll.isNotEmpty()                         -> spendReroll + LegalAction.Skip(ongoingThrow.throwerId)
+            else                                             -> emptyList()
         }
     }
 }

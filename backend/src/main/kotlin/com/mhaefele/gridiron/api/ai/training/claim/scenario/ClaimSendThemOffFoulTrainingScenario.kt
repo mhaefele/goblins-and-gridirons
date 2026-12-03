@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
  * would also annotate SEND_THEM_OFF and leak the Foul-only expected type.
  */
 @Component
-class ClaimSendThemOffFoulTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Foul::class) {
+internal class ClaimSendThemOffFoulTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Foul::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_SEND_THEM_OFF_FOUL
     override val focusCondition = SEND_THEM_OFF
     override val succeedsOnAttempt = true

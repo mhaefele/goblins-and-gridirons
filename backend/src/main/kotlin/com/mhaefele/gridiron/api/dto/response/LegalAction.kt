@@ -17,7 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema
  * [BoardTargetedLegalAction] — also has a pitch square the coach may click ([targetCoordinate]).
  * [BasicPlayerAction] — regular turn-budget (or free-grant) player actions: run, mark, block, etc.
  * [FollowUpAction] — mid-resolution or optional-prompt choices: re-rolls, Ball Guard placement,
- * quick-release continue, Skip / DeclineBonus. Pending decisions only filter which of these are offered.
+ * Skip / DeclineBonus (shared [ActionType.DECLINE]). Pending decisions only filter which of these are offered.
  *
  * Coach card choices ([PlayBonusCard], [ClaimChallenge], [ReplaceChallenge], [DeclineBonus]) are
  * follow-ups with no player or board target.
@@ -51,16 +51,10 @@ import io.swagger.v3.oas.annotations.media.Schema
     JsonSubTypes.Type(value = LegalAction.AdjustThrowByDoOver::class, name = "adjustThrowByDoOver"),
     JsonSubTypes.Type(value = LegalAction.AdjustBlockByDoOver::class, name = "adjustBlockByDoOver"),
     JsonSubTypes.Type(value = LegalAction.AdjustArmourByDoOver::class, name = "adjustArmourByDoOver"),
-    JsonSubTypes.Type(value = LegalAction.ContinueBlock::class, name = "continueBlock"),
-    JsonSubTypes.Type(value = LegalAction.QuickReleaseThrow::class, name = "quickReleaseThrow"),
     JsonSubTypes.Type(value = LegalAction.DeclareRun::class, name = "declareRun"),
     JsonSubTypes.Type(value = LegalAction.PlayGangUp::class, name = "playGangUp"),
     JsonSubTypes.Type(value = LegalAction.PlayHoldTheLine::class, name = "playHoldTheLine"),
     JsonSubTypes.Type(value = LegalAction.PlayExtraEffort::class, name = "playExtraEffort"),
-    JsonSubTypes.Type(value = LegalAction.PlayMomentum::class, name = "playMomentum"),
-    JsonSubTypes.Type(value = LegalAction.PlayAllInTackle::class, name = "playAllInTackle"),
-    JsonSubTypes.Type(value = LegalAction.PlaySlipAway::class, name = "playSlipAway"),
-    JsonSubTypes.Type(value = LegalAction.PlayCutOff::class, name = "playCutOff"),
     JsonSubTypes.Type(value = LegalAction.PlayStickClose::class, name = "playStickClose"),
     JsonSubTypes.Type(value = LegalAction.PlayBackOnYourFeet::class, name = "playBackOnYourFeet"),
     JsonSubTypes.Type(value = LegalAction.PlayFreshLegs::class, name = "playFreshLegs"),
@@ -77,16 +71,25 @@ import io.swagger.v3.oas.annotations.media.Schema
 sealed interface LegalAction {
     val actionType: ActionType
     /**
-     * When non-null, this action is illegal without playing [RequiredBonusCard.bonusPlay].
-     * Encoded into [id]; the engine auto-plays the card on submit.
+     * Bonus card this choice spends, if any.
+     *
+     * - **Geometry** (Run/Mark/Throw/…): Sprint/Weave/Press/Ice Cold/Hail Mary tagged onto the
+     *   path/throw; encoded into [id] as `_BONUS_…`;
+     *   [com.mhaefele.gridiron.game.action.pending.regular.RegularPlayerActionResolver] auto-plays
+     *   it for the active coach when beginning the open action.
+     * - **[BonusCardChoice]** (Play* pause / Do-Over adjust): same field as [BonusCardChoice.bonusPlay]
+     *   so callers / AI pack read one place; [id] stays the ActionType token alone (subtype already
+     *   unique). Per-play kinds stay distinct; the pack bonus column carries this card (hand codes).
+     *   Spending coach may not be the active one (Brace, Slip Away, …) — resolvers call
+     *   [com.mhaefele.gridiron.game.turn.MatchMutator.playBonusCard] with the right seat.
      */
-    val requiredBonusCard: RequiredBonusCard?
+    val requiredBonusCard: BonusPlay?
         get() = null
     /**
      * Optional bonus cards the coach may play if they take this action (Back on Your Feet, Dead Eye, …).
-     * Not encoded in [id]; submit stays a bare id, then a Play/Skip window may open.
+     * Not encoded in [id]; submit stays a bare id, then a Play/Decline window may open.
      */
-    val availableBonusCards: List<RequiredBonusCard>
+    val availableBonusCards: List<BonusPlay>
         get() = emptyList()
     /**
      * Active challenges this action could earn if resolved as expected (D1.F.4).
@@ -140,8 +143,8 @@ sealed interface LegalAction {
     data class Run(
         override val playerId: PlayerId,
         override val path: Path,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
         override val ballEncounter: BallEncounter? = null,
     ) : PathMovement {
@@ -156,8 +159,8 @@ sealed interface LegalAction {
     data class DeclareRun(
         override val playerId: PlayerId,
         override val targetCoordinate: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.RUN
@@ -166,8 +169,8 @@ sealed interface LegalAction {
     data class Mark(
         override val playerId: PlayerId,
         override val path: Path,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
         override val ballEncounter: BallEncounter? = null,
     ) : PathMovement {
@@ -177,8 +180,8 @@ sealed interface LegalAction {
     data class Sidestep(
         override val playerId: PlayerId,
         override val path: Path,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
         override val ballEncounter: BallEncounter? = null,
     ) : PathMovement {
@@ -188,8 +191,8 @@ sealed interface LegalAction {
     data class Throw(
         override val playerId: PlayerId,
         val target: ThrowTarget,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.THROW
@@ -204,20 +207,23 @@ sealed interface LegalAction {
         override val playerId: PlayerId,
         val teammateId: PlayerId,
         override val targetCoordinate: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
-        override val actionType: ActionType = ActionType.THROW_TEAMMATE
+        override val actionType: ActionType = ActionType.THROW_TEAMMATE_SELECT
     }
 
-    /** Complete Throw Team-mate: land [teammateId] on [target] (or injure on fumble / occupied). */
+    /**
+     * Throw Team-mate landing — human step 2 after select, or **non-human one-shot** on open RPA.
+     * [playerId] is the **thrown** team-mate (AI source / actor); [throwerId] is who spends the action.
+     */
     data class ThrowTeammate(
         override val playerId: PlayerId,
-        val teammateId: PlayerId,
+        val throwerId: PlayerId,
         val target: ThrowTarget,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.THROW_TEAMMATE
@@ -234,20 +240,25 @@ sealed interface LegalAction {
     data class Block(
         override val playerId: PlayerId,
         val destination: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        /** Dice to roll if this Block is taken now (stat + assist / Gang Up, cap 3). Underdog is optional later. */
+        val blockDiceCount: Int,
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.BLOCK
         override val targetCoordinate: Coordinate get() = destination
+        init {
+            require(blockDiceCount in 1..3) { "blockDiceCount must be 1..3, was $blockDiceCount" }
+        }
     }
 
     /** Open player fouls an adjacent Prone opposition player (digest § Foul). */
     data class Foul(
         override val playerId: PlayerId,
         val destination: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.FOUL
@@ -257,8 +268,8 @@ sealed interface LegalAction {
     data class StandUp(
         override val playerId: PlayerId,
         override val targetCoordinate: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
     ) : BasicPlayerAction {
         override val actionType: ActionType = ActionType.STAND_UP
@@ -267,8 +278,8 @@ sealed interface LegalAction {
     data class Reserves(
         override val playerId: PlayerId,
         val placement: Coordinate,
-        override val requiredBonusCard: RequiredBonusCard? = null,
-        override val availableBonusCards: List<RequiredBonusCard> = emptyList(),
+        override val requiredBonusCard: BonusPlay? = null,
+        override val availableBonusCards: List<BonusPlay> = emptyList(),
         override val potentialChallengeClaims: List<PotentialChallengeClaim> = emptyList(),
         /** Non-null [BallEncounter.BOUNCE] when placement lands on a loose ball. */
         val ballEncounter: BallEncounter? = null,
@@ -277,16 +288,16 @@ sealed interface LegalAction {
         override val targetCoordinate: Coordinate get() = placement
     }
 
-    /** Decline an optional free grant or shove follow-up — no board work. */
+    /** Decline an optional free grant, shove follow-up, QR free throw, or keep a held roll — no board work. */
     data class Skip(
         override val playerId: PlayerId,
     ) : PlayerFollowUpAction {
-        override val actionType: ActionType = ActionType.SKIP
+        override val actionType: ActionType = ActionType.DECLINE
     }
 
-    /** Decline playing a bonus card during a bonus offer pending. */
+    /** Decline playing a bonus card during a bonus offer pending (coach-level; no player scope). */
     data object DeclineBonus : FollowUpAction {
-        override val actionType: ActionType = ActionType.SKIP
+        override val actionType: ActionType = ActionType.DECLINE
     }
 
     /** Ball Guard: move the loose ball on [from] onto [to]. */
@@ -299,13 +310,12 @@ sealed interface LegalAction {
         override val targetCoordinate: Coordinate get() = to
     }
 
-    /** Second Swing: re-roll block dice ([reroll]=true) or keep [faces] ([reroll]=false). */
+    /** Second Swing: spend the re-roll on held block dice. Keep = [Skip] / [DeclineBonus]. */
     data class ChooseBlockReroll(
         override val playerId: PlayerId,
         val destination: Coordinate,
         val faces: List<BlockDieFace>,
         val assisted: Boolean,
-        val reroll: Boolean,
     ) : PlayerFollowUpAction {
         override val actionType: ActionType = ActionType.CHOOSE_BLOCK_REROLL
     }
@@ -319,14 +329,13 @@ sealed interface LegalAction {
         override val actionType: ActionType = ActionType.CHOOSE_BLOCK_FACE_ORDER
     }
 
-    /** Pinpoint Passer: re-roll throw check ([reroll]=true) or keep [naturalRoll] ([reroll]=false). */
+    /** Pinpoint Passer: spend the re-roll on the held throw check. Keep = [Skip] / [DeclineBonus]. */
     data class ChooseThrowReroll(
         override val playerId: PlayerId,
         val destination: Coordinate,
         val naturalRoll: Int,
         val range: ThrowRange,
         val obstructed: Boolean,
-        val reroll: Boolean,
     ) : PlayerFollowUpAction {
         override val actionType: ActionType = ActionType.CHOOSE_THROW_REROLL
     }
@@ -363,38 +372,24 @@ sealed interface LegalAction {
         override val bonusPlay: BonusPlay = BonusPlay.`Do-Over`
     }
 
-    /** Quick Release declined — resume the deferred block without offering quick-release again. */
-    data class ContinueBlock(
-        override val playerId: PlayerId,
-        val destination: Coordinate,
-    ) : BoardTargetedFollowUpAction {
-        override val actionType: ActionType = ActionType.CONTINUE_BLOCK
-        override val targetCoordinate: Coordinate get() = destination
-    }
-
-    /** Quick Release free throw/hand-off (may be marked). */
-    data class QuickReleaseThrow(
-        override val playerId: PlayerId,
-        val target: ThrowTarget,
-    ) : BoardTargetedFollowUpAction {
-        override val actionType: ActionType = ActionType.QUICK_RELEASE_THROW
-        override val targetCoordinate: Coordinate get() = target.destination
-    }
-
     /**
-     * Play a bonus card from the coach's hand during a bonus offer pending
-     * (phase / interrupt / before-throw / mid-block — not Do-Over held-dice).
-     * Each bonus that opens a pause has its own subtype; the server picks a matching hand card.
-     *
-     * [requiredBonusCard] means this action spends a card.
-     * Dead Eye, Slip Away, and Gang Up stay a second ask: the throw, mark, or block is already
-     * listed, and this pause is the choice to spend the card or decline.
+     * Play a bonus card from hand during a bonus-offer pause (phase / interrupt / before-throw /
+     * mid-block — not Do-Over held-dice). Each card that opens a pause has its own subtype; the
+     * server picks a matching hand card. The throw/mark/block (etc.) was already chosen — this is
+     * the second ask to spend or [DeclineBonus]. [requiredBonusCard] / [bonusPlay] name the card;
+     * resolvers still branch on the Play* subtype (or [bonusPlay]) for effect.
      */
     sealed interface PlayBonusCard : BonusCardChoice
 
-    /** Coach spends a bonus card from hand ([PlayBonusCard] or a Do-Over adjust) — carries the card text for the prompt. */
+    /**
+     * Coach spends a bonus card from hand ([PlayBonusCard] or a Do-Over adjust) — [bonusPlay] /
+     * [requiredBonusCard] carry the card for prompts, harness rows, and the AI bonus pack column.
+     */
     sealed interface BonusCardChoice : FollowUpAction {
         val bonusPlay: BonusPlay
+        /** Same card as [bonusPlay] — keep both on the wire / OpenAPI (pack + GUI read one column). */
+        @get:Schema(description = "Same card as bonusPlay — shared LegalAction spend column.")
+        override val requiredBonusCard: BonusPlay get() = bonusPlay
         val description: String get() = bonusPlay.description
     }
 
@@ -411,26 +406,6 @@ sealed interface LegalAction {
     data object PlayExtraEffort : PlayBonusCard {
         override val actionType: ActionType = ActionType.PLAY_EXTRA_EFFORT
         override val bonusPlay: BonusPlay = BonusPlay.`Extra Effort`
-    }
-
-    data object PlayMomentum : PlayBonusCard {
-        override val actionType: ActionType = ActionType.PLAY_MOMENTUM
-        override val bonusPlay: BonusPlay = BonusPlay.Momentum
-    }
-
-    data object PlayAllInTackle : PlayBonusCard {
-        override val actionType: ActionType = ActionType.PLAY_ALL_IN_TACKLE
-        override val bonusPlay: BonusPlay = BonusPlay.`All-In Tackle`
-    }
-
-    data object PlaySlipAway : PlayBonusCard {
-        override val actionType: ActionType = ActionType.PLAY_SLIP_AWAY
-        override val bonusPlay: BonusPlay = BonusPlay.`Slip Away`
-    }
-
-    data object PlayCutOff : PlayBonusCard {
-        override val actionType: ActionType = ActionType.PLAY_CUT_OFF
-        override val bonusPlay: BonusPlay = BonusPlay.`Cut Off`
     }
 
     data object PlayStickClose : PlayBonusCard {
@@ -514,7 +489,7 @@ private fun LegalAction.getLegalActionIdString(): String {
             is LegalAction.PathMovement             -> add(token(action.path))
             is LegalAction.ThrowTeammateSelect      -> add(token(action.teammateId.value))
             is LegalAction.ThrowTeammate            -> {
-                add(token(action.teammateId.value))
+                add(token(action.throwerId.value))
                 add(token(action.target.destination))
             }
             is LegalAction.CancelThrowTeammate      -> add("cancel")
@@ -522,7 +497,6 @@ private fun LegalAction.getLegalActionIdString(): String {
             is LegalAction.DeclineBonus             -> Unit
             is LegalAction.ChooseBlockReroll        -> {
                 add(token(action.destination))
-                add(action.reroll.toString())
             }
             is LegalAction.ChooseBlockFaceOrder     -> {
                 add(token(action.destination))
@@ -530,7 +504,6 @@ private fun LegalAction.getLegalActionIdString(): String {
             }
             is LegalAction.ChooseThrowReroll        -> {
                 add(token(action.destination))
-                add(action.reroll.toString())
             }
             is LegalAction.AdjustThrowByDoOver      -> { add(token(action.destination)) }
             is LegalAction.AdjustBlockByDoOver      -> { add(token(action.destination)) }
@@ -546,8 +519,10 @@ private fun LegalAction.getLegalActionIdString(): String {
         }
     }
     val geometry = parts.joinToString("_")
+    // Geometry twins only — BonusCardChoice ids are already unique by ActionType / subtype.
     val bonus = requiredBonusCard ?: return geometry
-    return geometry + "_BONUS_" + token(bonus.bonusPlay.name)
+    if (this is LegalAction.BonusCardChoice) return geometry
+    return geometry + "_BONUS_" + token(bonus.name)
 }
 
 /** Leading action type from a [LegalAction.id] (`RUN_playerId_…`, `THROW_…_BONUS_Sprint`). */
@@ -567,7 +542,7 @@ fun LegalActionId.getPlayerId(knownPlayers: Collection<PlayerId>): PlayerId? {
     when {
         actionToken.startsWith("PLAY")                                                                                -> return null
         actionToken == "CLAIMCHALLENGE" || actionToken == "REPLACECHALLENGE" || actionToken == "ADJUSTARMOURBYDOOVER" -> return null
-        actionToken == "SKIP" && parts.size == 1                                                                      -> return null // DeclineBonus
+        actionToken == "DECLINE" && parts.size == 1                                                                   -> return null // DeclineBonus
     }
     val playerId = parts.getOrNull(1) ?: return null
     val matches = knownPlayers.filter { it.value == playerId }
@@ -588,10 +563,6 @@ fun playBonusLegalAction(bonus: BonusPlay): LegalAction.PlayBonusCard =
         BonusPlay.`Gang Up`                                                         -> LegalAction.PlayGangUp
         BonusPlay.`Hold the Line`                                                   -> LegalAction.PlayHoldTheLine
         BonusPlay.`Extra Effort`                                                    -> LegalAction.PlayExtraEffort
-        BonusPlay.Momentum                                                          -> LegalAction.PlayMomentum
-        BonusPlay.`All-In Tackle`                                                   -> LegalAction.PlayAllInTackle
-        BonusPlay.`Slip Away`                                                       -> LegalAction.PlaySlipAway
-        BonusPlay.`Cut Off`                                                         -> LegalAction.PlayCutOff
         BonusPlay.`Stick Close`                                                     -> LegalAction.PlayStickClose
         BonusPlay.`Back on Your Feet`                                               -> LegalAction.PlayBackOnYourFeet
         BonusPlay.`Fresh Legs`                                                      -> LegalAction.PlayFreshLegs
@@ -601,12 +572,27 @@ fun playBonusLegalAction(bonus: BonusPlay): LegalAction.PlayBonusCard =
         BonusPlay.`Dead Eye`                                                        -> LegalAction.PlayDeadEye
         BonusPlay.`Hail Mary Pass`                                                  -> LegalAction.PlayHailMary
         BonusPlay.Sprint                                                            -> LegalAction.PlaySprint
-        BonusPlay.Weave, BonusPlay.Press, BonusPlay.`Ice Cold`, BonusPlay.`Do-Over` -> error("$bonus uses attached geometry or Adjust*ByDoOver, not a Play* pause")
+        BonusPlay.Momentum, BonusPlay.`All-In Tackle`, BonusPlay.`Slip Away`, BonusPlay.`Cut Off`,
+        BonusPlay.Weave, BonusPlay.Press, BonusPlay.`Ice Cold`, BonusPlay.`Do-Over`,
+             -> error("$bonus uses Dance-Step / attached geometry or Adjust*ByDoOver, not a Play* pause")
     }
 
-/** Query-only throw geometry . */
+/**
+ * Query-only throw geometry plus effective check target.
+ *
+ * [throwCheckNeeded] — `0` = hand-off; `2..6` = minimum natural (same codes as cell `throwStat`).
+ * Long / obstruction / Hail Mary / Dead Eye are already baked in. P(success) is derived at pack /
+ * rank via [com.mhaefele.gridiron.game.dice.throwSuccessChanceFromNeeded] — not a second wire field.
+ */
 data class ThrowTarget(
     val destination: Coordinate,
     val range: ThrowRange,
     val obstructed: Boolean,
-)
+    val throwCheckNeeded: Int,
+) {
+    init {
+        require(throwCheckNeeded == 0 || throwCheckNeeded in 2..6) {
+            "throwCheckNeeded must be 0 (hand-off) or 2..6, was $throwCheckNeeded"
+        }
+    }
+}

@@ -1,21 +1,13 @@
 package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
-
-/** Curriculum family for phase gates (board drills vs challenge-claim drills). */
-enum class TrainingScenarioFamily {
-    BOARD,
-    CLAIM,
-}
+import com.mhaefele.gridiron.model.TrainingScenarioFamily
 
 /**
  * Wire shape for [GET /api/ai/training/scenarios].
  *
- * [difficultyProxy] — when set, harness stores/reads difficulty under that scenario's name and
- * skips scenario-specific after-eval; [gatesProgress] must be false.
- *
- * [gatesProgress] — when false, drill still trains/evals/climbs d0→d5 but does not block
- * curriculum unlock gates. See [AbstractTrainingScenario.gatesProgress].
+ * Fields come from [TrainingScenarioEnum] static facts (`family`, `difficultyProxy`,
+ * `gatesProgress`) — same source the Python harness consumes via this DTO.
  */
 data class TrainingScenarioCatalogEntry(
     val name: TrainingScenarioEnum,

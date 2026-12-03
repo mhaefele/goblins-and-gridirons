@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component
  * ([TrainingScenarioPlacementRetriesTest]). Ball reach is handled in [com.mhaefele.gridiron.api.ai.training.TrainingScenarios.ensureBallInPlayForClaimEpisode].
  */
 @Component
-class ClaimLockThemDownTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Mark::class) {
+internal class ClaimLockThemDownTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Mark::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_LOCK_THEM_DOWN
     override val focusCondition = LOCK_THEM_DOWN
     override val isolateTrainerScatter = true

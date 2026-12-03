@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.game.opponent.onnx
 
 import com.mhaefele.gridiron.api.MatchGame
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
 import com.mhaefele.gridiron.integration.playthrough.SingleGameArenaRunner
@@ -52,9 +51,6 @@ class OnnxOpponentPlaythroughTest : BaseApiTest() {
     @Autowired
     private lateinit var legalMovesGenerator: LegalMovesGenerator
 
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
-
     @BeforeAll
     fun requireOnnxArtifacts() {
         assumeTrue(onnxPolicy.availableProfiles().isNotEmpty()) { "run ai/export_opponent.sh to populate classpath:ai-opponent/{profile}/" }
@@ -95,18 +91,17 @@ class OnnxOpponentPlaythroughTest : BaseApiTest() {
     @ParameterizedTest(name = "onnx/{0} TD_RUN d1")
     @MethodSource("availableProfiles")
     fun `solves TD_RUN at difficulty 1`(profile: OnnxOpponentProfile) {
-        val script = trainingScenarios.implementation(TrainingScenarioEnum.TD_RUN)
+        val maxBudgeted = TrainingScenarioEnum.TD_RUN.expectedBudgetedActions()
         val state = matchGame.createScenarioMatch(
             scenario = TrainingScenarioEnum.TD_RUN,
             difficulty = 1,
             episodeMode = TrainingEpisodeMode.EVAL,
-            awayControlledBy = CoachControl.TRAINER,
+            awayControlledBy = CoachControl.HARNESS,
         )
         matchId = state.id
         val onnx = onnxFactory.forProfile(profile)
         try {
             var current = state
-            val maxBudgeted = script.expectedBudgetedActions
             var budgeted = 0
             var steps = 0
             while (current.trainingEpisode!!.drillStatus != TrainingDrillStatus.PASS) {

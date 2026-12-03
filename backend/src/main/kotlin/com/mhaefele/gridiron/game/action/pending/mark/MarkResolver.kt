@@ -66,42 +66,17 @@ class MarkResolver(
             OngoingMark.MarkStage.HANDLE_SLIP_AWAY -> {
                 val opposition = checkNotNull(ongoing.respondingCoach) { "HANDLE_SLIP_AWAY missing respondingCoach" }
                 when (action) {
-                    is LegalAction.DeclineBonus  -> {
+                    is LegalAction.DeclineBonus -> {
                         ongoing.respondingCoach = null
                         ongoing.stage = OngoingMark.MarkStage.OFFER_ABILITY_FOLLOW_UPS
                     }
-                    is LegalAction.PlayBonusCard -> {
-                        check(action.bonusPlay == BonusPlay.`Slip Away`) { "HANDLE_SLIP_AWAY expects SLIP_AWAY, was ${action.bonusPlay}" }
-                        // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
-                        val cardId = session.playBonusCard(opposition, action.bonusPlay)
-                        val marker = session.board.getPlayer(ongoing.playerId)
-                        val marked = markedAllyForSlipAway(session, marker, opposition) ?: error("Slip Away Play with no ally Marked by ${ongoing.playerId}")
-                        // Hand off free Sidestep — not a MarkContinuation stage; nest under DELEGATE_INTERRUPT_SIDESTEP.
-                        ongoing.interruptRefundCardId = cardId
-                        ongoing.interruptSidestepPlayerId = marked.id
-                        ongoing.respondingCoach = opposition
-                        ongoing.stage = OngoingMark.MarkStage.CHOOSE_INTERRUPT_SIDESTEP
-                    }
-                    else                         -> error("HANDLE_SLIP_AWAY expects PlayBonusCard or DeclineBonus, was ${action::class.simpleName}")
-                }
-            }
-
-            OngoingMark.MarkStage.CHOOSE_INTERRUPT_SIDESTEP -> {
-                val playerId = checkNotNull(ongoing.interruptSidestepPlayerId) { "CHOOSE_INTERRUPT_SIDESTEP missing player" }
-                when (action) {
-                    is LegalAction.Skip     -> {
-                        ongoing.interruptRefundCardId?.let { session.returnBonusCard(ongoing.respondingCoach!!, it) }
-                        ongoing.interruptRefundCardId = null
-                        ongoing.interruptSidestepPlayerId = null
-                        ongoing.respondingCoach = null
-                        ongoing.stage = OngoingMark.MarkStage.OFFER_ABILITY_FOLLOW_UPS
-                    }
-                    is LegalAction.Sidestep -> {
-                        check(action.playerId == playerId) { "Slip Away Sidestep for $playerId, was ${action.playerId}" }
+                    is LegalAction.Sidestep     -> {
+                        check(action.requiredBonusCard == BonusPlay.`Slip Away`) { "HANDLE_SLIP_AWAY Sidestep expects requiredBonusCard Slip Away, was ${action.requiredBonusCard}" }
+                        session.playBonusCard(opposition, BonusPlay.`Slip Away`)
                         ongoing.nestedSidestep = sidestepResolver.beginNested(session, action)
                         ongoing.stage = OngoingMark.MarkStage.DELEGATE_INTERRUPT_SIDESTEP
                     }
-                    else                    -> error("CHOOSE_INTERRUPT_SIDESTEP expects Sidestep or Skip, was ${action::class.simpleName}")
+                    else                        -> error("HANDLE_SLIP_AWAY expects Sidestep or DeclineBonus, was ${action::class.simpleName}")
                 }
             }
 
@@ -140,36 +115,20 @@ class MarkResolver(
             OngoingMark.MarkStage.HANDLE_MARK_BONUS_CARDS -> {
                 val coach = checkNotNull(ongoing.respondingCoach) { "HANDLE_MARK_BONUS_CARDS missing respondingCoach" }
                 when (action) {
-                    is LegalAction.DeclineBonus                                 -> {
+                    is LegalAction.DeclineBonus -> {
                         ongoing.respondingCoach = null
                         ongoing.stage = OngoingMark.MarkStage.DONE
                     }
-                    is LegalAction.PlayMomentum, is LegalAction.PlayAllInTackle -> {
-                        check(action.bonusPlay == BonusPlay.Momentum || action.bonusPlay == BonusPlay.`All-In Tackle`) { "HANDLE_MARK_BONUS_CARDS expects MOMENTUM or ALL_IN_TACKLE, was ${action.bonusPlay}" }
-                        // TODO: can we make this require a card and follow that path instead of implicitly playing the card based on the action?
-                        session.playBonusCard(coach, action.bonusPlay)
-                        // Close Mark-bonus window and spawn free Block; re-offer via OFFER_MARK_BONUS_CARDS after the grant.
-                        ongoing.markBonusCard = action.bonusPlay
-                        ongoing.respondingCoach = coach
-                        ongoing.stage = OngoingMark.MarkStage.CHOOSE_MARK_BONUS_FREE_BLOCK
-                    }
-                    else                                                        -> error("HANDLE_MARK_BONUS_CARDS expects PlayMomentum, PlayAllInTackle, or DeclineBonus, was ${action::class.simpleName}")
-                }
-            }
-
-            OngoingMark.MarkStage.CHOOSE_MARK_BONUS_FREE_BLOCK -> {
-                when (action) {
-                    is LegalAction.Skip  -> {
-                        ongoing.markBonusCard = null
-                        ongoing.respondingCoach = null
-                        ongoing.stage = OngoingMark.MarkStage.OFFER_MARK_BONUS_CARDS
-                    }
-                    is LegalAction.Block -> {
-                        val diving = ongoing.markBonusCard == BonusPlay.`All-In Tackle`
+                    is LegalAction.Block        -> {
+                        val card = checkNotNull(action.requiredBonusCard) { "HANDLE_MARK_BONUS_CARDS Block missing requiredBonusCard" }
+                        check(card == BonusPlay.Momentum || card == BonusPlay.`All-In Tackle`) { "HANDLE_MARK_BONUS_CARDS expects Momentum or All-In Tackle, was $card" }
+                        session.playBonusCard(coach, card)
+                        ongoing.markBonusCard = card
+                        val diving = card == BonusPlay.`All-In Tackle`
                         ongoing.nestedBlock = blockResolver.beginNested(session, action, allInTackleProneAfterBlock = diving)
                         ongoing.stage = OngoingMark.MarkStage.DELEGATE_MARK_BONUS_FREE_BLOCK
                     }
-                    else                 -> error("CHOOSE_MARK_BONUS_FREE_BLOCK expects Block or Skip, was ${action::class.simpleName}")
+                    else                        -> error("HANDLE_MARK_BONUS_CARDS expects Block or DeclineBonus, was ${action::class.simpleName}")
                 }
             }
 
@@ -200,8 +159,6 @@ class MarkResolver(
                     if (nested.isFinished()) {
                         session.recordTurnAction(nested.ongoingSidestep.playerId, ActionType.SIDESTEP, isFree = true)
                         ongoing.nestedSidestep = null
-                        ongoing.interruptRefundCardId = null
-                        ongoing.interruptSidestepPlayerId = null
                         ongoing.respondingCoach = null
                         ongoing.stage = OngoingMark.MarkStage.OFFER_ABILITY_FOLLOW_UPS
                     }

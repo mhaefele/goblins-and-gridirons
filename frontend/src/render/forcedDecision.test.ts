@@ -24,14 +24,14 @@ const coachBase = {
     id: "a",
 } as const;
 
-function playMomentum(): LegalActionWire {
+function playBrace(): LegalActionWire {
     return {
         ...coachBase,
-        id: "play-momentum",
-        kind: "playMomentum",
-        actionType: "PLAY_MOMENTUM",
-        bonusPlay: "Momentum",
-        description: "Momentum card text from the server.",
+        id: "play-brace",
+        kind: "playBrace",
+        actionType: "PLAY_BRACE",
+        bonusPlay: "Brace",
+        description: "Brace card text from the server.",
     };
 }
 
@@ -72,37 +72,35 @@ function adjustBlock(faces: BlockDieFace[] = ["MISS"]): LegalActionWire {
 }
 
 function declineBonus(): LegalActionWire {
-    return { ...coachBase, id: "decline", kind: "declineBonus", actionType: "SKIP" };
+    return { ...coachBase, id: "decline", kind: "declineBonus", actionType: "DECLINE" };
 }
 
 function skip(): LegalActionWire {
-    return { ...playerOnly, id: "skip", kind: "skip", actionType: "SKIP" };
+    return { ...playerOnly, id: "skip", kind: "skip", actionType: "DECLINE" };
 }
 
-function blockReroll(reroll: boolean, faces: BlockDieFace[] = ["MISS", "SHOVE"]): LegalActionWire {
+function blockReroll(faces: BlockDieFace[] = ["MISS", "SHOVE"]): LegalActionWire {
     return {
         ...playerOnly,
-        id: `block-${reroll}`,
+        id: "block-reroll",
         kind: "chooseBlockReroll",
         actionType: "CHOOSE_BLOCK_REROLL",
         destination: { x: 1, y: 1 },
         faces,
         assisted: false,
-        reroll,
     };
 }
 
-function throwReroll(reroll: boolean, naturalRoll = 2): LegalActionWire {
+function throwReroll(naturalRoll = 2): LegalActionWire {
     return {
         ...playerOnly,
-        id: `throw-${reroll}`,
+        id: "throw-reroll",
         kind: "chooseThrowReroll",
         actionType: "CHOOSE_THROW_REROLL",
         destination: { x: 2, y: 2 },
         naturalRoll,
         range: "SHORT",
         obstructed: true,
-        reroll,
     };
 }
 
@@ -133,7 +131,7 @@ describe("isBonusPlayOrDeclineOnly", () => {
     });
 
     it("rejects ability re-roll mix", () => {
-        expect(isBonusPlayOrDeclineOnly([adjustBlock(), blockReroll(true), blockReroll(false)])).toBe(false);
+        expect(isBonusPlayOrDeclineOnly([adjustBlock(), blockReroll(), skip()])).toBe(false);
     });
 });
 
@@ -142,8 +140,8 @@ describe("isHeldDiceBonusMix", () => {
         expect(
             isHeldDiceBonusMix([
                 adjustBlock(),
-                blockReroll(false),
-                blockReroll(true),
+                skip(),
+                blockReroll(),
                 declineBonus(),
             ]),
         ).toBe(true);
@@ -151,12 +149,12 @@ describe("isHeldDiceBonusMix", () => {
 });
 
 describe("isAbilityUseOrDeclineOnly", () => {
-    it("matches block re-roll pair", () => {
-        expect(isAbilityUseOrDeclineOnly([blockReroll(false), blockReroll(true)])).toBe(true);
+    it("matches block re-roll spend + keep Skip", () => {
+        expect(isAbilityUseOrDeclineOnly([skip(), blockReroll()])).toBe(true);
     });
 
     it("rejects mixed kinds", () => {
-        expect(isAbilityUseOrDeclineOnly([blockReroll(true), skip()])).toBe(false);
+        expect(isAbilityUseOrDeclineOnly([blockReroll(), playBrace()])).toBe(false);
     });
 });
 
@@ -176,19 +174,19 @@ describe("isBlockFaceOrderOnly", () => {
 });
 
 describe("detectForcedDecision", () => {
-    it("builds a Momentum prompt titled from the server bonusPlay name", () => {
-        const decision = detectForcedDecision([playMomentum(), declineBonus()]);
+    it("builds a Brace prompt titled from the server bonusPlay name", () => {
+        const decision = detectForcedDecision([playBrace(), declineBonus()]);
         expect(decision?.kind).toBe("bonus");
         if (decision?.kind !== "bonus") return;
-        expect(decision.title).toBe("Play Momentum?");
-        expect(decision.plays[0]?.description).toBe("Momentum card text from the server.");
+        expect(decision.title).toBe("Play Brace?");
+        expect(decision.plays[0]?.description).toBe("Brace card text from the server.");
     });
 
     it("builds a mixed Do-Over + block re-roll prompt", () => {
         const decision = detectForcedDecision([
             adjustBlock(),
-            blockReroll(false),
-            blockReroll(true),
+            skip(),
+            blockReroll(),
             declineBonus(),
         ]);
         expect(decision?.kind).toBe("bonus");
@@ -224,7 +222,7 @@ describe("detectForcedDecision", () => {
     });
 
     it("builds an Second Swing prompt with faces", () => {
-        const decision = detectForcedDecision([blockReroll(false), blockReroll(true)], {
+        const decision = detectForcedDecision([skip(), blockReroll()], {
             pendingAbility: "Second Swing",
             abilityDescription: "Re-roll the Block Dice once.",
         });
@@ -236,7 +234,7 @@ describe("detectForcedDecision", () => {
     });
 
     it("builds an Pinpoint Passer prompt with throw roll", () => {
-        const decision = detectForcedDecision([throwReroll(false), throwReroll(true)], {
+        const decision = detectForcedDecision([skip(), throwReroll()], {
             pendingAbility: "Pinpoint Passer",
         });
         expect(decision?.kind).toBe("ability");

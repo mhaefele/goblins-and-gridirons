@@ -13,16 +13,16 @@ import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
 /**
- * Three different Players make three different Actions — claim on the third.
- * Soft-mask is progressive freshness (unused player + unused action type), not [claimsFocus].
+ * Three different Players make three different Actions — claim on the third (any action kinds,
+ * same as the card). Soft-mask is progressive freshness (unused player + unused type), not
+ * [claimsFocus]. Opening cast still guarantees a Run + Mark + Block triple so placement is
+ * solvable; Foul / Sidestep / Throw / … remain legal path if they add a new player×type.
  *
  * Lookahead PASS not required — fat LA can burn the turn on a line that never banks the card.
  */
 @Component
-class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_ALL_HANDS
-    override val expectedBudgetedActions = 3
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     override val focusCondition = ALL_HANDS
 
@@ -45,21 +45,41 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         require(actors.size >= 3) { "${scenario.name}: Run/Mark/Block must come from three different players, had $actors" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isFreshTeamAction(action, state, trainerSide, typesDone = emptySet(), playersDone = emptySet())
-
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        val log = state.currentTurnState.actionsThisTurn
-        return isFreshTeamAction(
-            action,
-            state,
-            trainerSide,
-            typesDone = log.map { it.actionType }.toSet(),
-            playersDone = log.map { it.playerId }.toSet(),
-        )
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
+        if (isOpeningMove) return isFreshTeamAction(action, state, trainerSide, typesDone = emptySet(), playersDone = emptySet())
+        else {
+            val log = state.currentTurnState.actionsThisTurn
+            return isFreshTeamAction(
+                action,
+                state,
+                trainerSide,
+                typesDone = log.map { it.actionType }.toSet(),
+                playersDone = log.map { it.playerId }.toSet(),
+            )
+        }
     }
 
-    /** Any unused basic player action from a player who has not acted yet — order does not matter for the claim. */
+    /**
+     * Distinct non-free trainer player×type pairs — same grain as [ClaimEligibility] All Hands
+     * (any action kind), not a Run/Mark/Block-only subset.
+     */
+    override fun lessonBudgetedActionsCompleted(state: MatchState): Int {
+        val trainer = trainerSide(state)
+        val players = linkedSetOf<PlayerId>()
+        val types = linkedSetOf<ActionType>()
+        var completed = 0
+        for (logged in state.currentTurnState.actionsThisTurn) {
+            if (logged.isFree) continue
+            if (state.board.players[logged.playerId]?.team != trainer) continue
+            if (logged.playerId in players || logged.actionType in types) continue
+            players += logged.playerId
+            types += logged.actionType
+            completed++
+        }
+        return completed
+    }
+
+    /** Unused basic action kind from a player who has not acted — order does not matter for the claim. */
     private fun isFreshTeamAction(
         action: LegalAction,
         state: MatchState,
@@ -68,8 +88,8 @@ class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(nul
         playersDone: Set<PlayerId>,
     ): Boolean {
         if (action !is LegalAction.BasicPlayerAction) return false
-        if (state.board.players[action.playerId]?.team != trainerSide) return false
-        if (action.playerId in playersDone) return false
-        return action.actionType !in typesDone
+        else if (state.board.players[action.playerId]?.team != trainerSide) return false
+        else if (action.playerId in playersDone) return false
+        else return action.actionType !in typesDone
     }
 }

@@ -9,7 +9,6 @@ import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.dice.DiceRoller
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.GRAB_IT
@@ -33,11 +32,8 @@ import org.springframework.stereotype.Component
  * overruns the 3-action budget before the trio is clean.
  */
 @Component
-class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_CLEAN_SWEEP
-    override val expectedBudgetedActions = 3
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
     override val isolateTrainerScatter = true
     /** Satisfies the abstract; tableau + soft-mask use [TRIO] instead. */
     override val focusCondition = GRAB_IT
@@ -80,66 +76,73 @@ class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(n
             require(legals.any { action -> action.potentialChallengeClaims.any { it.claimCondition == condition } }) { "${scenario.name}: no opening legal annotated for keepable $condition" }
         }
         require(legals.none { action -> action.potentialChallengeClaims.any { it.claimCondition == bait } }) { "${scenario.name}: bait $bait leaked onto opening legals" }
+        requireNoOpeningTouchdownRun(state, trainerSide, legals)
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
+    override fun isPassingClaimLessonMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        aimedUnheldTrioTitles(action, state).isNotEmpty()
 
-    override fun isSoftMaskFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
+    /** One budgeted action per trio title not yet in the trainer's hand. */
+    override fun budgetedActionsStillNeededForPass(state: MatchState): Int =
+        unheldTrio(state).size
 
-    override fun isPassingOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
-
-    override fun isPassingFollowUpMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        claimsAnyActiveTrioCard(action, state)
-
-    override fun isSoftMaskScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return isSoftMaskReplaceDiscard(action, state)
-        if (activeTrioConditions(state).isEmpty()) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isSoftMaskOpeningMove(action, state, trainerSide)
-        } else {
-            isSoftMaskFollowUpMove(action, state, trainerSide)
-        }
-    }
-
-    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
-        if (state.currentTurnState.currentPlayerAction != null) return false
-        if (isReplacePending(state)) return false
-        if (activeTrioConditions(state).isEmpty()) return false
-        return if (state.currentTurnState.actionsThisTurn.isEmpty()) {
-            isPassingOpeningMove(action, state, trainerSide)
-        } else {
-            isPassingFollowUpMove(action, state, trainerSide)
-        }
-    }
-
-    override fun focusStillActive(state: MatchState): Boolean = activeTrioConditions(state).isNotEmpty()
+    override fun focusStillActive(state: MatchState): Boolean = unheldTrio(state).isNotEmpty()
 
     override fun expectedOpeningTurnPoints(state: MatchState): Int = TRIO.sumOf { it.points }
 
-    override fun drillStatus(before: MatchState, after: MatchState, action: LegalAction): TrainingDrillStatus =
-        if (TRIO.all { trainerHolds(after, it) }) TrainingDrillStatus.PASS else TrainingDrillStatus.STILL_IN_PROGRESS
+    /**
+     * PASS when every trio title is banked, or on the **completing** lesson click when dice
+     * fail to bank the last unheld title(s) ([succeedsOnAttempt]-shaped).
+     *
+     * Remaining work is **unheld** trio titles — not “still on the active tableau.” Replacing
+     * a keep away does not shrink the lesson: that title stays unheld until banked (or the seat
+     * goes Dead/CLOSED if it never returns).
+     */
+    override fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean {
+        if (TRIO.all { trainerHolds(after, it) }) return true
+        else {
+            val needed = unheldTrio(before)
+            val aimed = aimedUnheldTrioTitles(action, before)
+            // Completing attempt: this click covers every still-unheld trio title.
+            return needed.isNotEmpty() && needed.all { it in aimed }
+        }
+    }
 
-    private fun claimsAnyActiveTrioCard(action: LegalAction, state: MatchState): Boolean {
-        val remaining = activeTrioConditions(state)
+    /**
+     * Early path aim that dice fails to bank → draw. Completing-click misses are [isPass] instead.
+     */
+    override fun isLessonPathDistracted(before: MatchState, after: MatchState, action: LegalAction, pathPassing: Boolean): Boolean {
+        if (!pathPassing) return false
+        else {
+            val needed = unheldTrio(before)
+            val aimed = aimedUnheldTrioTitles(action, before)
+            if (aimed.isEmpty() || needed.all { it in aimed }) return false
+            else return aimed.none { trainerHolds(after, it) }
+        }
+    }
+
+    /**
+     * Trio titles this click aims at that are still unheld **and** currently claimable (active).
+     * Unheld-but-off-tableau titles cannot be aimed — path does not light them.
+     */
+    private fun aimedUnheldTrioTitles(action: LegalAction, state: MatchState): Set<ChallengeClaimCondition> {
+        val neededOnBoard = unheldTrio(state).intersect(state.cards.activeChallengeClaims().toSet())
         val claimable = action.potentialChallengeClaims.map { it.claimCondition }.toSet()
-        // Any remaining trio title, any order — clusters stay ≥4 apart so a SHOVE cannot steal
+        // Any unheld active trio title, any order — clusters stay ≥4 apart so a SHOVE cannot steal
         // another cast's last action (see buildClaimBoard).
-        return remaining.any { condition ->
+        return neededOnBoard.filter { condition ->
             condition in claimable && when (condition) {
                 GRAB_IT   -> action is LegalAction.Run && action.ballEncounter == BallEncounter.PICK_UP
                 HUDDLE_UP -> action is LegalAction.Run || action is LegalAction.Mark || action is LegalAction.Sidestep
                 DROP_THEM -> action is LegalAction.Block
                 else      -> false
             }
-        }
+        }.toSet()
     }
 
-    private fun activeTrioConditions(state: MatchState): Set<ChallengeClaimCondition> =
-        state.cards.activeChallengeClaims().filter { it in TRIO }.toSet()
+    /** Trio titles the trainer has not banked yet (hand) — the real Clean Sweep remainder. */
+    private fun unheldTrio(state: MatchState): Set<ChallengeClaimCondition> =
+        TRIO.filter { !trainerHolds(state, it) }.toSet()
 
     companion object {
         val TRIO = listOf(GRAB_IT, DROP_THEM, HUDDLE_UP)

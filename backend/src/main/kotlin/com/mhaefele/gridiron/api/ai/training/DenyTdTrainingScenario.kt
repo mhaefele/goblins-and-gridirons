@@ -13,15 +13,12 @@ import org.springframework.stereotype.Component
  * Same helpers as [StripAndScoreTrainingScenario]; end zone is flipped (`trainerSide` vs opposite).
  */
 @Component
-class DenyTdTrainingScenario : AbstractTrainingScenario() {
+internal class DenyTdTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_TD
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =
-        buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide, difficulty)
+        TrainingScenarioBoardSupport.buildAdjacentCarrierBlockBoard(setup, trainerSide, trainerSide, difficulty)
 
-    override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) =
-        validateAdjacentCarrierBlock(state, trainerSide, legals)
-
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean =
-        isSoftMaskAdjacentCarrierBlock(action, state, trainerSide)
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean =
+        TrainingScenarioBoardSupport.isAdjacentCarrierBlock(action, state, trainerSide)
 }

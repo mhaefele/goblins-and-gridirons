@@ -9,6 +9,8 @@ import {
     chooseThrowRerollActions,
     describeAction,
     describeActionTooltip,
+    isBlockRerollKeepMenu,
+    isThrowRerollKeepMenu,
     eligiblePlayerIds,
     formatPotentialChallengeClaims,
     formatPlayerDecisionType,
@@ -293,8 +295,8 @@ export default function Play({
         const throwAction = actionsAtCoordinate(selectedActions, hoverCoordinate).find(
             (
                 action,
-            ): action is Extract<LegalActionWire, { kind: "throw" | "throwTeammate" | "quickReleaseThrow" }> =>
-                action.kind === "throw" || action.kind === "throwTeammate" || action.kind === "quickReleaseThrow",
+            ): action is Extract<LegalActionWire, { kind: "throw" | "throwTeammate" }> =>
+                action.kind === "throw" || action.kind === "throwTeammate",
         );
         if (throwAction == null) return null;
         const thrower = view.pieces.players.find((piece) => piece.id === selectedPlayerId);
@@ -344,7 +346,9 @@ export default function Play({
                     if (loose.has(key)) parts.push("Loose ball here");
                     if (selectedPlayerId != null) {
                         const at = actionsAtCoordinate(selectedActions, { x, y });
-                        if (at.length > 0) parts.push(`Click: ${at.map(describeAction).join(" · ")}`);
+                        if (at.length > 0) {
+                            parts.push(`Click: ${at.map((action) => describeAction(action, selectedActions)).join(" · ")}`);
+                        }
                     } else if (interactive && eligible.size > 0) {
                         parts.push("Select a green-ringed player first");
                     }
@@ -372,7 +376,9 @@ export default function Play({
                 ];
                 if (selectedPlayerId != null && piece.at != null) {
                     const at = actionsAtCoordinate(selectedActions, piece.at);
-                    if (at.length > 0) bits.push(`Target: ${at.map(describeAction).join(" · ")}`);
+                    if (at.length > 0) {
+                        bits.push(`Target: ${at.map((action) => describeAction(action, selectedActions)).join(" · ")}`);
+                    }
                 }
                 return bits.filter(Boolean).join(" · ");
             }
@@ -721,17 +727,21 @@ export default function Play({
                                 <button
                                     type="button"
                                     className="skip-action"
-                                    title={describeActionTooltip(skipAction)}
+                                    title={describeActionTooltip(skipAction, selectedActions)}
                                     onClick={() => void submitAction(skipAction)}
                                 >
-                                    Skip
+                                    {isBlockRerollKeepMenu(selectedActions)
+                                        ? "Keep block dice"
+                                        : isThrowRerollKeepMenu(selectedActions)
+                                          ? "Keep throw roll"
+                                          : "Skip"}
                                 </button>
                             ) : null}
                             {cancelThrowTeammateAction != null && forcedDecision == null ? (
                                 <button
                                     type="button"
                                     className="skip-action"
-                                    title={describeActionTooltip(cancelThrowTeammateAction)}
+                                    title={describeActionTooltip(cancelThrowTeammateAction, selectedActions)}
                                     onClick={() => void submitAction(cancelThrowTeammateAction)}
                                 >
                                     Cancel throw
@@ -743,10 +753,10 @@ export default function Play({
                                           key={action.id}
                                           type="button"
                                           className="skip-action"
-                                          title={describeActionTooltip(action)}
+                                          title={describeActionTooltip(action, selectedActions)}
                                           onClick={() => void submitAction(action)}
                                       >
-                                          {action.reroll ? "Re-roll block dice" : "Keep block dice"}
+                                          Re-roll block dice
                                       </button>
                                   ))
                                 : null}
@@ -756,10 +766,10 @@ export default function Play({
                                           key={action.id}
                                           type="button"
                                           className="skip-action"
-                                          title={describeActionTooltip(action)}
+                                          title={describeActionTooltip(action, selectedActions)}
                                           onClick={() => void submitAction(action)}
                                       >
-                                          {action.reroll ? "Re-roll throw" : "Keep throw roll"}
+                                          Re-roll throw
                                       </button>
                                   ))
                                 : null}
@@ -806,13 +816,15 @@ export default function Play({
                                     <button
                                         type="button"
                                         className={optionClass}
-                                        title={`Confirm: ${describeAction(action)}`}
+                                        title={`Confirm: ${describeAction(action, pendingChoices)}`}
                                         onClick={() => {
                                             setPendingChoices(null);
                                             requestSubmit(action);
                                         }}
                                     >
-                                        <span className="action-chooser__option-label">{describeAction(action)}</span>
+                                        <span className="action-chooser__option-label">
+                                            {describeAction(action, pendingChoices)}
+                                        </span>
                                         {ballLabel != null ? (
                                             <span
                                                 className={
@@ -850,16 +862,16 @@ export default function Play({
                 <div className="action-chooser" role="dialog" aria-label="Confirm bonus card">
                     <p className="action-chooser__bonus-line">
                         <BonusBadge
-                            bonusPlay={bonusConfirm.requiredBonusCard.bonusPlay}
+                            bonusPlay={bonusConfirm.requiredBonusCard}
                             size="md"
                             className="action-chooser__bonus-badge"
                         />
                         <span>
                             This action uses{" "}
-                            <strong>{bonusConfirm.requiredBonusCard.bonusPlay}</strong>.
+                            <strong>{bonusConfirm.requiredBonusCard}</strong>.
                         </span>
                     </p>
-                    <p className="action-chooser__detail">{describeAction(bonusConfirm)}</p>
+                    <p className="action-chooser__detail">{describeAction(bonusConfirm, legalActions)}</p>
                     <ul>
                         <li>
                             <button
@@ -871,7 +883,7 @@ export default function Play({
                                     void submitAction(action);
                                 }}
                             >
-                                Use {bonusConfirm.requiredBonusCard.bonusPlay}
+                                Use {bonusConfirm.requiredBonusCard}
                             </button>
                         </li>
                     </ul>
@@ -972,7 +984,7 @@ export default function Play({
                                 <button
                                     type="button"
                                     className="ability-scroll__decline ability-scroll__decline--chip"
-                                    title={describeActionTooltip(bannerDecline.action)}
+                                    title={bannerDecline.title}
                                     data-testid="ability-banner-decline"
                                     onClick={() => void submitAction(bannerDecline.action)}
                                 >
@@ -1017,7 +1029,7 @@ export default function Play({
                                     <button
                                         type="button"
                                         className="ability-scroll__decline"
-                                        title={describeActionTooltip(bannerDecline.action)}
+                                        title={bannerDecline.title}
                                         data-testid="ability-banner-decline"
                                         onClick={() => void submitAction(bannerDecline.action)}
                                     >

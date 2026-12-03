@@ -78,7 +78,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         match.play<LegalAction.Block>(slayer)
         match.play<LegalAction.Mark>(slayer)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -98,16 +98,15 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play<LegalAction.Block>(slayer)
 
-        val playBonus = match.singleLegalAction<LegalAction.PlayBonusCard>()
-        assertThat(playBonus.bonusPlay).isEqualTo(BonusPlay.`All-In Tackle`)
-        match.play(playBonus)
-
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play<LegalAction.Block>(slayer)
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == slayer.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` },
+        )
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         assertPiece(match.pieces(), slayer.player.id, PlayerStatus.PRONE, 4, 6)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
         match.legalActions().assertNone(ActionType.BLOCK)
     }
 
@@ -126,8 +125,8 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.SMASH).queueD6(1)
         match.play<LegalAction.Block>(slayer)
 
-        match.legalActions().assertNone(ActionType.PLAY_ALL_IN_TACKLE)
-        match.legalActions().assertNone(ActionType.SKIP)
+        assertThat(match.legalActions<LegalAction.Block>().none { it.requiredBonusCard == BonusPlay.`All-In Tackle` }).isTrue()
+        match.legalActions().assertNone(ActionType.DECLINE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         assertPiece(match.pieces(), slayer.player.id, PlayerStatus.STANDING, 4, 6)
     }
@@ -149,16 +148,15 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         dice.queueBlockDice(BlockDieFace.MISS)
         match.play<LegalAction.Block>(beast)
 
-        val playBonus = match.singleLegalAction<LegalAction.PlayBonusCard>()
-        assertThat(playBonus.bonusPlay).isEqualTo(BonusPlay.`All-In Tackle`)
-        match.play(playBonus)
-
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play<LegalAction.Block>(beast)
+        match.play(
+            match.legalActions<LegalAction.Block>()
+                .single { it.playerId == beast.player.id && it.requiredBonusCard == BonusPlay.`All-In Tackle` },
+        )
 
         assertPiece(match.pieces(), beast.player.id, PlayerStatus.PRONE, 5, 6)
         // Ability grants resolve before after-own DT, so no free-block grant is listed while prone.
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
         match.legalActions().assertNone(ActionType.BLOCK)
     }
 
@@ -180,7 +178,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         match.play(run)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         assertPiece(match.pieces(), blitzer.player.id, x = run.targetCoordinate.x, y = run.targetCoordinate.y)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -196,7 +194,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -241,7 +239,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(1)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -285,7 +283,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         assertThat(player(match.pieces(), thrower.player.id).holdsBall).isTrue()
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -328,7 +326,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -368,7 +366,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
 
         assertThat(player(match.pieces(), adjacent.player.id).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -400,7 +398,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         assertThat(player(match.pieces(), left.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(player(match.pieces(), right.player.id).status).isEqualTo(PlayerStatus.STANDING)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
         match.legalActions().assertNone(ActionType.STAND_UP)
     }
 
@@ -432,7 +430,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         assertThat(player(match.pieces(), firstId).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         // Free grants drained; skipped ally may still Stand Up as a budgeted action.
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -457,7 +455,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         assertThat(player(match.pieces(), left.player.id).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(player(match.pieces(), right.player.id).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -480,7 +478,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         assertThat(match.gameState().actionsRemaining).isEqualTo(2)
         assertPiece(match.pieces(), blitzer.player.id, x = run.targetCoordinate.x, y = run.targetCoordinate.y)
         // Free follow-up drained — no re-query of Strike and Fade after the add-on Run.
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -506,7 +504,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         assertPiece(match.pieces(), dancer.player.id, x = 4, y = 6)
         // Declining Dance Step ends the after-third window → turn hands off.
         assertThat(match.gameState().activeCoach).isEqualTo(TeamSide.AWAY)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -530,7 +528,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
 
         assertThat(player(match.pieces(), skeleton.player.id).status).isEqualTo(PlayerStatus.PRONE)
         assertThat(match.gameState().actionsRemaining).isEqualTo(3)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
     }
 
     @Test
@@ -543,10 +541,10 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
         }
 
         match.play(ActionType.BLOCK)
-        assertThat(match.legalActions<LegalAction.ContinueBlock>()).isNotEmpty()
+        assertThat(match.legalActions<LegalAction.Skip>()).isNotEmpty()
 
         dice.queueBlockDice(BlockDieFace.MISS)
-        match.play(match.legalActions<LegalAction.ContinueBlock>().single())
+        match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(player(match.pieces(), carrier.player.id).holdsBall).isTrue()
         assertThat(player(match.pieces(), carrier.player.id).status).isEqualTo(PlayerStatus.STANDING)
@@ -565,7 +563,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
 
         match.play(ActionType.BLOCK)
 
-        val dump = match.legalActions<LegalAction.QuickReleaseThrow>().first()
+        val dump = match.legalActions<LegalAction.Throw>().first()
         dice.queueD6(6)
         dice.queueBlockDice(BlockDieFace.SMASH)
         dice.queueD6(6)
@@ -610,11 +608,11 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
             match.legalActions<LegalAction.Throw>()
                 .first { it.target.destination == Coordinate(5, 4) },
         )
-        assertThat(match.legalActions<LegalAction.ChooseThrowReroll>().map { it.reroll })
-            .containsExactlyInAnyOrder(true, false)
+        assertThat(match.legalActions<LegalAction.ChooseThrowReroll>()).hasSize(1)
+        assertThat(match.legalActions<LegalAction.Skip>()).hasSize(1)
 
         dice.queueD6(6)
-        match.play(match.legalActions<LegalAction.ChooseThrowReroll>().single { it.reroll })
+        match.play(match.legalActions<LegalAction.ChooseThrowReroll>().single())
         assertThat(player(match.pieces(), receiver.player.id).holdsBall).isTrue()
         match.legalActions().assertNone(ActionType.CHOOSE_THROW_REROLL)
     }
@@ -634,7 +632,7 @@ class FreeAbilityGrantApiTest : BaseApiTest() {
                 .first { it.target.destination == Coordinate(5, 4) },
         )
         dice.queueD8(1)
-        match.play(match.legalActions<LegalAction.ChooseThrowReroll>().single { !it.reroll })
+        match.play(match.legalActions<LegalAction.Skip>().single())
 
         assertThat(player(match.pieces(), thrower.player.id).holdsBall).isFalse()
         match.legalActions().assertNone(ActionType.CHOOSE_THROW_REROLL)

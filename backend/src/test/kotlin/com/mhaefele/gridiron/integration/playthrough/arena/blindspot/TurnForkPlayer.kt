@@ -1,9 +1,8 @@
 package com.mhaefele.gridiron.integration.playthrough.arena.blindspot
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
-import com.mhaefele.gridiron.game.dice.DiceRoller
-import com.mhaefele.gridiron.game.dice.DiceRollerContext
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadSearch
 import com.mhaefele.gridiron.model.MatchState
@@ -18,7 +17,6 @@ import org.springframework.stereotype.Component
 class TurnForkPlayer(
     private val search: LookaheadSearch,
     private val legalMovesGenerator: LegalMovesGenerator,
-    private val diceRollerContext: DiceRollerContext,
 ) {
     /** One applied action with focal-perspective score deltas (0 when the board score was unchanged). */
     data class ScoredStep(
@@ -63,41 +61,39 @@ class TurnForkPlayer(
         focal: TeamSide,
         ownStrategy: OpponentStrategy,
         oppStrategy: OpponentStrategy,
-        dice: DiceRoller,
+        dice: MatchDiceScript,
         maxSteps: Int = 120,
     ): PathResult {
         val startTurn = snapshot.progress.turnNumber
-        return diceRollerContext.withRoller(dice) {
-            val ownSteps = ArrayList<ScoredStep>(16)
-            val oppSteps = ArrayList<ScoredStep>(16)
-            var state = snapshot
-            val first = applyScored(state, firstAction, focal)
-            ownSteps.add(first.scored)
-            state = first.after
-            var steps = 0
+        val ownSteps = ArrayList<ScoredStep>(16)
+        val oppSteps = ArrayList<ScoredStep>(16)
+        var state = snapshot.copy(dice = dice)
+        val first = applyScored(state, firstAction, focal)
+        ownSteps.add(first.scored)
+        state = first.after
+        var steps = 0
 
-            while (state.progress.result == null && state.progress.turnNumber == startTurn && steps < maxSteps) {
-                steps++
-                val step = oneStep(state, focal, ownStrategy, oppStrategy) ?: break
-                ownSteps.add(step.scored)
-                state = step.after
-            }
-            val afterOwn = state
-
-            while (state.progress.result == null && state.progress.turnNumber == startTurn + 1 && steps < maxSteps) {
-                steps++
-                val step = oneStep(state, focal, ownStrategy, oppStrategy) ?: break
-                oppSteps.add(step.scored)
-                state = step.after
-            }
-
-            PathResult(
-                afterOwnTurn = afterOwn,
-                afterOppTurn = state,
-                ownTurnSteps = ownSteps,
-                throughOppSteps = oppSteps,
-            )
+        while (state.progress.result == null && state.progress.turnNumber == startTurn && steps < maxSteps) {
+            steps++
+            val step = oneStep(state, focal, ownStrategy, oppStrategy) ?: break
+            ownSteps.add(step.scored)
+            state = step.after
         }
+        val afterOwn = state
+
+        while (state.progress.result == null && state.progress.turnNumber == startTurn + 1 && steps < maxSteps) {
+            steps++
+            val step = oneStep(state, focal, ownStrategy, oppStrategy) ?: break
+            oppSteps.add(step.scored)
+            state = step.after
+        }
+
+        return PathResult(
+            afterOwnTurn = afterOwn,
+            afterOppTurn = state,
+            ownTurnSteps = ownSteps,
+            throughOppSteps = oppSteps,
+        )
     }
 
     private data class Applied(val scored: ScoredStep, val after: MatchState)
@@ -106,7 +102,7 @@ class TurnForkPlayer(
         val after = search.apply(before, action)
         val notes = possessionNotes(before, after, focal) + scoringNotes(before, after, focal)
         val deltaUs = pointsFor(after.progress, focal) - pointsFor(before.progress, focal)
-        val deltaThem = pointsFor(after.progress, focal.opponent()) - pointsFor(before.progress, focal.opponent())
+        val deltaThem = pointsFor(after.progress, focal.opposite()) - pointsFor(before.progress, focal.opposite())
         return Applied(
             ScoredStep(action = action, deltaUs = deltaUs, deltaThem = deltaThem, notes = notes),
             after,

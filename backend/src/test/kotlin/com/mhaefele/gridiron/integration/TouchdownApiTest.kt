@@ -173,7 +173,7 @@ class TouchdownApiTest : BaseApiTest() {
         match.play(run)
 
         // Mid-path pickup can pause on RunContinuation; finish into / on the EZ then assert.
-        if (match.legalActions().any { it.actionType == ActionType.SKIP }) {
+        if (match.legalActions().any { it.actionType == ActionType.DECLINE }) {
             val cont = match.legalActions<LegalAction.Run>()
                 .firstOrNull { it.path.squares.last() == awayEndZone }
             if (cont != null) {
@@ -187,7 +187,7 @@ class TouchdownApiTest : BaseApiTest() {
 
         assertThat(player(match.pieces(), thrower.player.id).status).isEqualTo(PlayerStatus.RESERVES)
         assertThat(match.gameState().homeScore).isEqualTo(4)
-        match.legalActions().assertNone(ActionType.SKIP)
+        match.legalActions().assertNone(ActionType.DECLINE)
         assertNoOnPitchActionsFor(match, thrower)
         match.legalActions().assertNone(ActionType.THROW)
     }
@@ -232,9 +232,10 @@ class TouchdownApiTest : BaseApiTest() {
 
         match.play(homePlayer, ActionType.MARK, 5,2)
 
-        playBonusCard(match, BonusPlay.`Slip Away`)
-
-        match.play(awayPlayer, ActionType.SIDESTEP, 3,1)
+        match.play(
+            match.legalActions<LegalAction.Sidestep>()
+                .first { it.requiredBonusCard == BonusPlay.`Slip Away` && it.path.squares.last() == Coordinate(3, 1) },
+        )
         assertThat(match.gameState().awayScore).isEqualTo(0) // no touchdown yet
 
         val (_, events) = match.play(homePlayer, RUN, 6, 2)

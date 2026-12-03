@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from gridiron_ai import checkpoints
+from gridiron_ai.train import checkpoints
 
 
 class _FakeModel:
@@ -26,6 +26,102 @@ def test_atomic_model_save_replaces_final(tmp_path: Path) -> None:
 
     checkpoints.atomic_model_save(_FakeModel(b"v2"), stem)
     assert (tmp_path / "maskable_ppo_selfplay_final.zip").read_bytes() == b"v2"
+
+
+def test_atomic_model_save_survives_env_lock_via_schedule_closure(tmp_path: Path) -> None:
+    """Ctrl-C mid-SubprocVecEnv: schedule lambda closing over model must not poison save."""
+    import threading
+
+    import cloudpickle
+    from stable_baselines3.common.utils import FloatSchedule
+
+    class _LockyModel:
+        def __init__(self) -> None:
+            self.env = type("E", (), {"lock": threading.Lock()})()
+            self.learning_rate = 1e-3
+            self.lr_schedule = FloatSchedule(lambda _p: self.learning_rate)
+            self.clip_range = FloatSchedule(lambda _p: 0.2)
+            self.clip_range_vf = None
+            self._vec_normalize_env = self.env
+            self._payload = b"saved"
+
+        def save(self, path: str) -> None:
+            # Mimic SB3: schedules are in the pickled ``data`` blob.
+            cloudpickle.dumps(
+                {
+                    "lr_schedule": self.lr_schedule,
+                    "clip_range": self.clip_range,
+                    "learning_rate": self.learning_rate,
+                }
+            )
+            zip_path = Path(path)
+            if zip_path.suffix != ".zip":
+                zip_path = zip_path.with_suffix(".zip")
+            zip_path.write_bytes(self._payload)
+
+    model = _LockyModel()
+    stem = tmp_path / "maskable_ppo_selfplay_final"
+    checkpoints.atomic_model_save(model, stem)
+    assert (tmp_path / "maskable_ppo_selfplay_final.zip").read_bytes() == b"saved"
+    assert model.env is not None
+    assert callable(model.lr_schedule)
+
+
+def test_atomic_model_save_strips_verbose_train_hook_closure(tmp_path: Path) -> None:
+    """``--verbose`` evidence wraps ``model.train`` over ``model`` → env locks."""
+    import threading
+
+    import cloudpickle
+
+    class _HookyModel:
+        def __init__(self) -> None:
+            self.env = type("E", (), {"lock": threading.Lock()})()
+            self.learning_rate = 1e-3
+            self.lr_schedule = 1e-3
+            self.clip_range = 0.2
+            self.clip_range_vf = None
+            self._payload = b"saved"
+
+            def train_with_evidence() -> None:
+                _ = self.env.lock
+
+            self.train = train_with_evidence
+            self.__dict__["_gridiron_evidence_train_hook"] = True
+            # Surprise attr SB3 would pickle into data= (not in exclude list).
+            self._mystery_lock_holder = {"env": self.env}
+
+        def _excluded_save_params(self) -> list[str]:
+            return [
+                "policy",
+                "device",
+                "env",
+                "replay_buffer",
+                "rollout_buffer",
+                "_vec_normalize_env",
+                "_logger",
+                "_custom_logger",
+            ]
+
+        def _get_torch_save_params(self) -> tuple[list[str], list[str]]:
+            return [], []
+
+        def save(self, path: str) -> None:
+            exclude = set(self._excluded_save_params())
+            for key, value in self.__dict__.items():
+                if key in exclude:
+                    continue
+                cloudpickle.dumps(value)
+            zip_path = Path(path)
+            if zip_path.suffix != ".zip":
+                zip_path = zip_path.with_suffix(".zip")
+            zip_path.write_bytes(self._payload)
+
+    model = _HookyModel()
+    stem = tmp_path / "maskable_ppo_selfplay_final"
+    checkpoints.atomic_model_save(model, stem)
+    assert (tmp_path / "maskable_ppo_selfplay_final.zip").read_bytes() == b"saved"
+    assert "train" in model.__dict__
+    assert model._mystery_lock_holder is not None
 
 
 def test_atomic_model_save_does_not_leave_truncated_final(tmp_path: Path) -> None:

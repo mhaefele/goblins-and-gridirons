@@ -2,7 +2,7 @@
 
 Locked decisions and contract rationale for the trainable model. **Tasks:** [`BACKLOG.md`](BACKLOG.md).
 **Owners:** [`OWNERSHIP.md`](OWNERSHIP.md). **Phases / knobs:** [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md).
-**Action heads:** [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md).
+**Soft-mask:** [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). **Policy detail:** [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
 
 Root [`BACKLOG.md`](../BACKLOG.md) defers AI2 work to the checklist.
 
@@ -17,9 +17,9 @@ Root [`BACKLOG.md`](../BACKLOG.md) defers AI2 work to the checklist.
 | Training loop | HTTP against the Kotlin/Spring server. |
 | Harness | Python under [`ai/`](.) — Stable-Baselines3 (Maskable PPO). |
 | API | Dedicated `/api/ai/...` — obs/actions for learning, not GUI DTOs. |
-| Obs wire | **Kotlin packs** (`AiObsPacker` / `…/step/packed`): `obs` float vector + legal matrix. Python **slices** into the gym Dict. Nested `…/step` for curl/tests only. Binary = [AI2.opt](BACKLOG.md#ai2opt--binary-observation-wire). |
-| Python processing | Thin on facts — no invented eligibility. Gym Dict: slice packed obs; extractor embeds enums + pitch coords; joint actor×kind head; pitch-only boardTarget. `schemaVersion` versions packing + gym + heads together. |
-| Submit | Policy picks among legal rows via typed [`AiFactor`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiFactor.kt)s + `LegalActionId` sidecar. Conditional heads: [AI2.9](BACKLOG.md#ai29--conditional-action-heads-follow-up) / [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). |
+| Obs wire | **Kotlin packs** (`AiObsPacker` / `…/step/packed`): `obs` float vector. Python **slices** into the gym Dict. Typed harness `legalRows` ride beside obs (not a packed legal matrix). Nested `…/step` for curl/tests only. Optional binary bodies = [AI2.30](BACKLOG.md#ai230--binary-http-packed-step--submit). Headless UDS = [won't do 2026-11](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11). |
+| Python processing | Thin on facts — no invented eligibility. Gym Dict: slice packed obs; extractor embeds enums + pitch CNN trunk; policy scores `Discrete(GYM_CATALOG_N)` complete-move catalog. `schemaVersion` versions packing + gym + action together. Detail: [`PPO_STRATEGY.md`](PPO_STRATEGY.md). |
+| Submit | Catalog index → typed `legalRows` → `legalActionId` ([`PPO_STRATEGY.md`](PPO_STRATEGY.md); soft-mask [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). |
 | Reward | Harness: Δ score margin + terminal W/L/D from consecutive game-state / scoring delta. Profile shaping = [AI2.7](BACKLOG.md#ai27--optional-reward-shaping-day-2). Phases: [TRAINING_ROADMAP.md](TRAINING_ROADMAP.md). |
 | Eval | Vs built-in computer (lookahead + heuristic) early in the cycle. |
 | Teams | Single team both seats first; multi-team later ([AI2.5](BACKLOG.md#ai25--multi-team-curriculum)). |
@@ -38,10 +38,10 @@ SB3 needs a **fixed** action shape; the engine’s legal set changes every step.
 
 | Piece | Role |
 |-------|------|
-| Observation | Fixed gym Dict from packed `obs` (Python slices) |
-| Action heads | Schema-versioned MultiDiscrete factors ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)) |
-| Mask | Server-aligned legality; soft preferred bias on `expectedScenarioMove` |
-| Submit | Factor tuple → `legalActionId` sidecar |
+| Observation | Fixed gym Dict from packed `obs` (+ soft-mask / gather keys) |
+| Action | `Discrete(GYM_CATALOG_N)` complete-move catalog ([`AiPolicyHeadAxes`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiPolicyHeadAxes.kt)) |
+| Mask | Server `catalogIndex` legality; soft-mask logit bias on flagged cells |
+| Submit | Catalog index → typed `legalRows` → `legalActionId` |
 
 Design rules that still bind the API: coordinates-first factors; omit unused questions (no sentinel pad); each pending follow-up is its **own** env step; flatten nested domain on the server ([`AiObsDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt) / [`AiObsLayout`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiObsLayout.kt)). Field-level truth is KDoc on those types — not a parallel markdown table.
 
@@ -77,9 +77,11 @@ Computed in the harness from game-state scores / result — no `AiRewardDto`. Ph
 |--------|-----|
 | Terminal W/L/D | Primary terminal reward (`resultKind` / `resultWinnerRel`) |
 | Point differential | Dense Δ`(scoreUs − scoreThem)` |
-| Scenario coach-window | Small ± from `trainingOutcome` when `trainingEpisodeEnded` (not stacked on match W/L) |
+| Scenario curriculum | +0.5 on `trainingOutcome`→US (PASS edge); −0.5 on ended+THEM (not stacked on match W/L) |
 | Profile shaping | `general` / `spread` / `td` / `defense` — train only; eval off |
 | Marked scenario move | Soft-mask only (`preferred_legal`); drill grade also feeds curriculum/winrate |
+
+**Schema 26+:** harness `legalRows` = absolute `LegalAction` + `catalogIndex` + curriculum flags. Harness `rewards.players` + `ballCoordinate` (absolute). Join by `playerId` / coords. Never use packed ints for reward.
 
 ---
 

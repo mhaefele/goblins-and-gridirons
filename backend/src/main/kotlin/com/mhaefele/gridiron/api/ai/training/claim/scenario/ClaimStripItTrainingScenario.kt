@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 
 /** Block the opposition ball carrier. Card needs a strip; drill PASS is the block attempt. Soft-mask is default [claimsFocus]. */
 @Component
-class ClaimStripItTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Block::class) {
+internal class ClaimStripItTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Block::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_STRIP_IT
     override val focusCondition = STRIP_IT
     override val succeedsOnAttempt = true

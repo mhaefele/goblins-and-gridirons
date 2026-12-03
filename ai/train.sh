@@ -5,6 +5,7 @@
 #
 # Cascade when missing (presence only; stale files are not regenerated):
 #   dump (jsonl.gz) → pack (npz) → seed zip
+# Skipped when ``--from-scratch``, pipeline past scenario_a, or scenario_a zip exists.
 # Python then forks scenario_a → scenario_b → shaped profile checkpoints.
 #
 # Usage: ./train.sh --help
@@ -15,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 PROFILE="all"
-train_cli_parse "$@"
+train_cli_parse train "$@"
 PROFILE="$TRAIN_CLI_PROFILE"
 
 echo "train: root=$ROOT profile=$PROFILE"

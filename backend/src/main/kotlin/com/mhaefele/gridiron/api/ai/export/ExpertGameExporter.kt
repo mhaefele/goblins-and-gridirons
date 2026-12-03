@@ -1,8 +1,10 @@
 package com.mhaefele.gridiron.api.ai.export
 
 import com.mhaefele.gridiron.api.MatchGame
+import com.mhaefele.gridiron.api.ai.dto.packed.ExpertStepRecord
+import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
-import com.mhaefele.gridiron.api.ai.training.scenarioCoachTurnWindow
+import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadOpponentStrategy
@@ -10,6 +12,8 @@ import com.mhaefele.gridiron.game.opponent.onnx.OnnxOpponentFactory
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.TrainingEpisodeConfig
+import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.TeamCard
@@ -33,18 +37,23 @@ import java.util.concurrent.atomic.AtomicInteger
  * and write JSONL via an [ExportStepRecorder] (e.g. gzip [ExpertStepRecord] through [ExpertExportStepRecorder]).
  * Uses the Spring [LookaheadOpponentStrategy] / [ScriptedOpponentStrategy] singletons — same beans as
  * the computer coach. Search already allocates a fresh scripted roller per `evaluate()`,
- * so concurrent games do not share dice queues. Both seats are [CoachControl.TRAINER] (external
- * chooser — no in-process agent, Enforcer auto-sorts) so Lookahead never parks on
- * `HANDLE_ENFORCER_ORDER` and uses the 100ms AI-vs-AI think budget.
+ * so concurrent games do not share dice queues. Both seats are [CoachControl.HARNESS] (external
+ * chooser — no in-process agent). Lookahead / scripted settle Enforcer face-order when offered;
+ * think budget for LOOKAHEAD seats is [LookaheadOpponentStrategy.EXPERT_EXPORT_THINK_NANOS] (150ms).
  *
  * Expert schedule repeats in blocks: [SCENARIO_PASSES_PER_BLOCK] passes of every [TrainingScenarioEnum]
- * at each difficulty 0–5, then [REGULAR_GAMES_PER_BLOCK] regular kickoff games. Each scenario type
+ * at each difficulty 0–5, then [REGULAR_GAMES_PER_BLOCK] regular kickoff games (scenario drill counts
+ * stay fixed when regulars change; ~6–7 steps/drill, ~150–200 steps/full game). Each scenario type
  * gets the same drill count per block. Scale `--games` with [exportGamesPreservingLegacyBoardCoverage]
  * when the enum grows so board-drill totals match a pre-claim dump.
- * Scenario games truncate after [scenarioCoachTurnWindow] coach turns (same window as PPO training).
- * Scenario slots retry until Lookahead grades [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS]
- * play attempts per scheduled game); non-PASS lines are never written. Export fails at the end if any
- * slot exhausts retries (strict). Chosen actions are always real Lookahead picks — expert advice.
+ * Scenario games stop when [MatchState.isTrainingEpisodeEnded] (sticky drill final);
+ * match may still have live legals — HTTP empties them. [TrainingEpisodeConfig.coachTurnWindow]
+ * is only a defensive truncate ceiling for long soft-mask / experience loops.
+ * Slots with [TrainingScenarioEnum.lookaheadSolveEval] true retry until Lookahead grades
+ * [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS] attempts); exhausting retries fails the export.
+ * Exposure-only slots (`lookaheadSolveEval=false`) write one Lookahead play regardless of drill grade
+ * — same contract as [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest].
+ * Chosen actions are always real Lookahead picks — expert advice.
  * When Lookahead disagrees with a scenario's expected move, fix the scenario (usually wrong), not the label.
  */
 @Component
@@ -57,6 +66,7 @@ class ExpertGameExporter(
     private val lookahead: LookaheadOpponentStrategy,
     private val onnxFactory: OnnxOpponentFactory,
     private val legalMovesGenerator: LegalMovesGenerator,
+    private val legalChoices: AiLegalChoiceMapper,
     private val jsonMapper: JsonMapper,
 ) {
     data class Result(val gamesOk: Int, val gamesSkipped: Int, val gamesFailed: Int, val steps: Int)
@@ -74,6 +84,7 @@ class ExpertGameExporter(
         val failures = ConcurrentLinkedQueue<Pair<Int, String>>()
         val writeLock = Any()
         val pool = Executors.newFixedThreadPool(request.threads.coerceAtMost(request.games))
+        val startedNanos = System.nanoTime()
         log.info("expert-export games={} threads={} home={} away={} block={}×({}scenario×{}diff)+{} regular out={}", request.games, request.threads, request.homeKind, request.awayKind, SCENARIO_PASSES_PER_BLOCK, TrainingScenarioEnum.entries.size, DIFFICULTY_LEVELS, REGULAR_GAMES_PER_BLOCK, request.out.toAbsolutePath())
         recorder.openWriter(request).use { out ->
             try {
@@ -85,14 +96,14 @@ class ExpertGameExporter(
                             when (val outcome = playGame(index, homeTeam, awayTeam, request.homeKind, request.awayKind, request.maxActions, slot, recorder)) {
                                 PlayGameOutcome.Skipped -> {
                                     skipped.incrementAndGet()
-                                    val scenarioTag = slot?.let { " scenario=${it.scenario.name} difficulty=${it.difficulty}" } ?: ""
+                                    val completed = done.get() + skipped.get() + failed.get()
                                     log.info(
-                                        "expert-export game {}/{} skipped {} vs {}{} (trainer roster unsupported)",
-                                        done.get() + skipped.get() + failed.get(),
+                                        "expert-export {}/{} skipped {} {} (roster) {}",
+                                        completed,
                                         request.games,
-                                        homeTeam.id,
-                                        awayTeam.id,
-                                        scenarioTag,
+                                        matchupTag(homeTeam, awayTeam),
+                                        slotTag(slot),
+                                        paceTag(startedNanos, completed, request.games),
                                     )
                                     0
                                 }
@@ -108,16 +119,16 @@ class ExpertGameExporter(
                                     }
                                     done.incrementAndGet()
                                     val nSteps = steps.addAndGet(records.size)
-                                    val scenarioTag = slot?.let { " scenario=${it.scenario.name} difficulty=${it.difficulty}" } ?: " regular"
+                                    val completed = done.get() + skipped.get() + failed.get()
                                     log.info(
-                                        "expert-export game {}/{} ok {} vs {}{} steps={} totalSteps={}",
-                                        done.get() + skipped.get() + failed.get(),
+                                        "expert-export {}/{} ok {} {} steps={}/{} {}",
+                                        completed,
                                         request.games,
-                                        homeTeam.id,
-                                        awayTeam.id,
-                                        scenarioTag,
+                                        matchupTag(homeTeam, awayTeam),
+                                        slotTag(slot),
                                         records.size,
                                         nSteps,
+                                        paceTag(startedNanos, completed, request.games),
                                     )
                                     records.size
                                 }
@@ -141,12 +152,14 @@ class ExpertGameExporter(
             }
         }
         val result = Result(gamesOk = done.get(), gamesSkipped = skipped.get(), gamesFailed = failed.get(), steps = steps.get())
+        val finished = done.get() + skipped.get() + failed.get()
         log.info(
-            "expert-export done ok={} skipped={} failed={} steps={} out={}",
+            "expert-export done ok={} skipped={} failed={} steps={} {} out={}",
             result.gamesOk,
             result.gamesSkipped,
             result.gamesFailed,
             result.steps,
+            paceTag(startedNanos, finished, request.games),
             request.out.toAbsolutePath(),
         )
         if (failures.isNotEmpty()) {
@@ -191,8 +204,8 @@ class ExpertGameExporter(
         var state = matchGame.createMatch(
             homeTeamId = homeTeam.id,
             awayTeamId = awayTeam.id,
-            homeControlledBy = CoachControl.TRAINER,
-            awayControlledBy = CoachControl.TRAINER,
+            homeControlledBy = CoachControl.HARNESS,
+            awayControlledBy = CoachControl.HARNESS,
         )
         try {
             state = matchGame.startMatch(state.id).newState
@@ -225,22 +238,23 @@ class ExpertGameExporter(
         slot: ScenarioSlot,
         recorder: ExportStepRecorder<T>,
     ): PlayGameOutcome<T> {
-        val filter = trainingScenarios.implementation(slot.scenario).trainerTeamFilter
-        if (!filter(homeTeam)) return PlayGameOutcome.Skipped
-        var lastDrillStatus = TrainingDrillStatus.STILL_IN_PROGRESS
-        repeat(MAX_SCENARIO_PLAY_ATTEMPTS) { attempt ->
+        if (!trainingScenarios.acceptsTrainerTeam(slot.scenario, homeTeam)) return PlayGameOutcome.Skipped
+        val requirePass = slot.scenario.lookaheadSolveEval()
+        val maxAttempts = if (requirePass) MAX_SCENARIO_PLAY_ATTEMPTS else 1
+        var lastDrillStatus = TrainingDrillStatus.ON_PATH
+        repeat(maxAttempts) { attempt ->
             val state = matchGame.createScenarioMatch(
                 homeTeamId = homeTeam.id,
                 awayTeamId = awayTeam.id,
-                homeControlledBy = CoachControl.TRAINER,
-                awayControlledBy = CoachControl.TRAINER,
+                homeControlledBy = CoachControl.HARNESS,
+                awayControlledBy = CoachControl.HARNESS,
                 trainerSide = TeamSide.HOME,
                 scenario = slot.scenario,
                 difficulty = slot.difficulty,
                 episodeMode = TrainingEpisodeMode.EVAL,
             )
             try {
-                val truncateAfterTurn = state.progress.turnNumber + scenarioCoachTurnWindow(slot.difficulty)
+                val truncateAfterTurn = state.progress.turnNumber + TrainingEpisodeConfig.coachTurnWindow(slot.difficulty)
                 val played = playUntilDone(
                     state = state,
                     homeStrategy = strategy(homeKind),
@@ -253,18 +267,16 @@ class ExpertGameExporter(
                     recorder = recorder,
                 )
                 lastDrillStatus = played.finalState.trainingEpisode!!.drillStatus
-                if (lastDrillStatus == TrainingDrillStatus.PASS) {
+                if (lastDrillStatus == TrainingDrillStatus.PASS || !requirePass) {
                     return PlayGameOutcome.Ok(played.records)
                 }
                 log.info(
-                    "expert-export game {} scenario={} difficulty={} {} vs {} play attempt {}/{} ended drillStatus={} — retry",
+                    "expert-export {} {} {} attempt {}/{} {} — retry",
                     gameIndex + 1,
-                    slot.scenario.name,
-                    slot.difficulty,
-                    homeTeam.id.value,
-                    awayTeam.id.value,
+                    matchupTag(homeTeam, awayTeam),
+                    slotTag(slot),
                     attempt + 1,
-                    MAX_SCENARIO_PLAY_ATTEMPTS,
+                    maxAttempts,
                     lastDrillStatus,
                 )
             } finally {
@@ -277,7 +289,7 @@ class ExpertGameExporter(
             slot = slot,
             homeTeam = homeTeam,
             awayTeam = awayTeam,
-            attempts = MAX_SCENARIO_PLAY_ATTEMPTS,
+            attempts = maxAttempts,
             lastDrillStatus = lastDrillStatus,
         )
     }
@@ -295,41 +307,98 @@ class ExpertGameExporter(
         slot: ScenarioSlot?,
         recorder: ExportStepRecorder<T>,
     ): PlayUntilDoneResult<T> {
+        val family = if (slot != null) ExpertStepRecord.EPISODE_FAMILY_SCENARIO else ExpertStepRecord.EPISODE_FAMILY_REGULAR
+        recorder.beginEpisode(family)
+        try {
+            return playUntilDoneTagged(
+                state = state,
+                homeStrategy = homeStrategy,
+                awayStrategy = awayStrategy,
+                maxActions = maxActions,
+                truncateAfterTurn = truncateAfterTurn,
+                homeTeam = homeTeam,
+                awayTeam = awayTeam,
+                slot = slot,
+                recorder = recorder,
+            )
+        } finally {
+            recorder.endEpisode()
+        }
+    }
+
+    private fun <T> playUntilDoneTagged(
+        state: MatchState,
+        homeStrategy: OpponentStrategy,
+        awayStrategy: OpponentStrategy,
+        maxActions: Int,
+        truncateAfterTurn: Int?,
+        homeTeam: TeamCard,
+        awayTeam: TeamCard,
+        slot: ScenarioSlot?,
+        recorder: ExportStepRecorder<T>,
+    ): PlayUntilDoneResult<T> {
         var current = state
         val records = ArrayList<T>(64)
         var actions = 0
         while (!current.isGameEnded() && actions < maxActions) {
+            // Same terminal set as AiMatchController.harnessEpisodeOver — do not pack a live menu
+            // after the coach window (PASS can leave RUN_CONTINUE legals; checkLiveAiLegals would fire).
+            if (slot != null && current.isTrainingEpisodeEnded()) break
             // TODO(pending): export loop assumes pending always non-null between submits — same settle
             // contract as LookaheadSearch; should share one "must have coach-facing pending" helper.
             check(current.currentTurnState.pendingDecision != null) { "expected a pending decision after the last submit matchId=${current.id.value}" }
             val pending = checkNotNull(current.currentTurnState.pendingDecision)
             val acting = pending.respondingCoach ?: current.currentTurnState.activeCoach
-            val legal = legalMovesGenerator.forActingCoach(current)
+            // AI pick-one drops twin cells (same actor/dest) before the bot chooses — same menu
+            // the policy sees. Prefer this over remapping a GUI twin after the fact for BC labels.
+            val legalBefore = aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
+            // TODO(training-episode-on-read): may persist episode before choose — same write-on-observe smell as GET step.
+            val beforeInvariants = current
+            current = matchGame.afterLegalMenu(current, legalBefore)
+            val legal = if (current.trainingEpisode !== beforeInvariants.trainingEpisode) {
+                aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
+            } else {
+                legalBefore
+            }
             val strategyForSeat = if (acting == TeamSide.HOME) homeStrategy else awayStrategy
             val chosen = strategyForSeat.chooseAction(current, legal)
             val outcome = matchGame.submitActionOutcome(current.id, chosen)
             records.add(recorder.recordStep(current, legal, chosen, acting, outcome.events))
             current = outcome.newState
             actions++
-            if (slot != null && current.trainingEpisode?.drillStatus == TrainingDrillStatus.DISTRACTED) break
+            if (slot != null && current.trainingEpisode?.drillStatus?.result == TrainingDrillResult.DRAW) break
+            if (slot != null && current.isTrainingEpisodeEnded()) break
             if (truncateAfterTurn != null && current.progress.turnNumber >= truncateAfterTurn) break
         }
-        if (!current.isGameEnded() && (truncateAfterTurn == null || current.progress.turnNumber < truncateAfterTurn)) {
+        val episodeOver = slot != null && current.isTrainingEpisodeEnded()
+        if (
+            !current.isGameEnded() &&
+            !episodeOver &&
+            (truncateAfterTurn == null || current.progress.turnNumber < truncateAfterTurn)
+        ) {
             log.warn(
-                "expert-export truncated after {} actions {} vs {}{}",
+                "expert-export truncated after {} actions {} {}",
                 maxActions,
-                homeTeam.id,
-                awayTeam.id,
-                slot?.let { " scenario=${it.scenario.name} difficulty=${it.difficulty}" }.orEmpty(),
+                matchupTag(homeTeam, awayTeam),
+                slotTag(slot),
             )
         }
         return PlayUntilDoneResult(records, current)
     }
 
+    private fun aiMenuActions(
+        engineLegal: List<LegalAction>,
+        state: MatchState,
+        perspectiveSeat: TeamSide,
+    ): List<LegalAction> =
+        legalChoices.toLegalMenu(engineLegal, perspectiveSeat, state).rows.map { it.action }
+
     private fun strategy(kind: ComputerOpponentKind): OpponentStrategy =
         when (kind) {
             ComputerOpponentKind.HEURISTIC -> heuristic
-            ComputerOpponentKind.LOOKAHEAD -> lookahead
+            ComputerOpponentKind.LOOKAHEAD -> OpponentStrategy { state, legal ->
+                lookahead.chooseAction(state, legal, LookaheadOpponentStrategy.EXPERT_EXPORT_THINK_NANOS).action
+            }
             ComputerOpponentKind.ONNX      -> onnxFactory.forProfile(OnnxPolicySession.DEFAULT_PROFILE)
         }
 
@@ -352,6 +421,30 @@ class ExpertGameExporter(
         return pairs
     }
 
+    private fun matchupTag(home: TeamCard, away: TeamCard): String =
+        "${home.id.value}-${away.id.value}"
+
+    private fun slotTag(slot: ScenarioSlot?): String =
+        slot?.let { "${it.scenario.name}@${it.difficulty}" } ?: "regular"
+
+    /** Wall-clock pace from [startedNanos]: elapsed, ms/game (parallelism included), ETA for remaining. */
+    private fun paceTag(startedNanos: Long, completed: Int, total: Int): String {
+        val elapsedMs = ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(0L)
+        if (completed <= 0) return formatDuration(elapsedMs)
+        val msPerGame = elapsedMs / completed
+        val etaMs = msPerGame * (total - completed).coerceAtLeast(0)
+        return "${formatDuration(elapsedMs)} ${msPerGame}ms/g eta=${formatDuration(etaMs)}"
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val s = (ms / 1000L).coerceAtLeast(0L)
+        if (s < 60L) return "${s}s"
+        val m = s / 60L
+        if (m < 60L) return "${m}m${s % 60L}s"
+        val h = m / 60L
+        return "${h}h${m % 60L}m"
+    }
+
     companion object {
         private val log = LoggerFactory.getLogger(ExpertGameExporter::class.java)
 
@@ -364,8 +457,17 @@ class ExpertGameExporter(
         /** How many times each block repeats the full scenario×difficulty set before regulars. */
         const val SCENARIO_PASSES_PER_BLOCK = 10
 
-        /** Full-game samples after [SCENARIO_PASSES_PER_BLOCK] passes of every scenario×difficulty. */
-        const val REGULAR_GAMES_PER_BLOCK = 10
+        /**
+         * Full-game samples after [SCENARIO_PASSES_PER_BLOCK] passes of every scenario×difficulty.
+         * Scenario slots/block stay fixed when this rises — only regular density grows.
+         */
+        const val REGULAR_GAMES_PER_BLOCK = 160
+
+        /**
+         * Regulars per block when the pre-claim 31k dump was sized — freeze so raising
+         * [REGULAR_GAMES_PER_BLOCK] does not shrink drill scale in [exportGamesPreservingLegacyBoardCoverage].
+         */
+        const val LEGACY_REGULAR_GAMES_PER_BLOCK = 10
 
         /** Lookahead play attempts per scheduled scenario slot before strict failure. */
         const val MAX_SCENARIO_PLAY_ATTEMPTS = 16
@@ -377,7 +479,7 @@ class ExpertGameExporter(
             get() = scenarioPassSize * SCENARIO_PASSES_PER_BLOCK
 
         val legacyBlockSize: Int
-            get() = LEGACY_BOARD_SCENARIO_COUNT * DIFFICULTY_LEVELS * SCENARIO_PASSES_PER_BLOCK + REGULAR_GAMES_PER_BLOCK
+            get() = LEGACY_BOARD_SCENARIO_COUNT * DIFFICULTY_LEVELS * SCENARIO_PASSES_PER_BLOCK + LEGACY_REGULAR_GAMES_PER_BLOCK
 
         val blockSize: Int
             get() = scenarioSlotsPerBlock + REGULAR_GAMES_PER_BLOCK

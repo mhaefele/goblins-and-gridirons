@@ -2,7 +2,11 @@
 
 Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) defers here.
 
-**Status:** Open — AI2.0–AI2.4 + AI2.7 done; [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) **obs landed** (schema 11; scenarios still open); [AI2.13](#ai213--scenario-catalog-metadata-api) catalog metadata done; [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) blind-spot taxonomy open. Then [AI2.5](#ai25--multi-team-curriculum). Sampling follow-ups: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) ([AI2.11](#ai211--action-sampling--factor-space-inventory)). Harness hygiene: [AI2.14](#ai214--split-train_self_play), [AI2.15](#ai215--coachcontrol-seat-semantics). Ship AI1 done; see [archive/BACKLOG-done.md](../archive/BACKLOG-done.md).
+**Status:** Open. Live contract is **schema 27** ([`constants.py`](gridiron_ai/model/constants.py)). Train/eval still HTTP packed JSON against `./dev.sh` `:18080`. AI1 shipped — [archive](../archive/BACKLOG-done.md).
+
+**Near-term (product):** [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) scenarios · [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) · [AI2.6](#ai26--onnx-export--kotlin-compute-opponent) regen · [AI2.5](#ai25--multi-team-curriculum).
+
+**Hygiene:** [AI2.14](#ai214--split-train_self_play) · [AI2.23](#ai223--flat-cell-table-drop-pitch-chw) parked (CNN trunk) · optional [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) · [AI2.30](#ai230--binary-http-packed-step--submit).
 
 **Design:** [`DESIGN.md`](DESIGN.md) · **Owners:** [`OWNERSHIP.md`](OWNERSHIP.md) · **Architecture:** [Backend § Long-term product goals](../backend/ARCHITECTURE.md#long-term-product-goals).
 
@@ -12,32 +16,55 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 - [x] **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Held dice in obs** (schema 11). Scenarios still open.
 - [ ] **Summary:** replace pre-split `scenario_b` fallback in `_scenario_b_summary_row` with first-class export-freeze + `evals/scenario_b` (and fill `export` / `scenario_a` the same way).
+- [x] **Verbose multi-step strip — important decision only:** [`format_decision_step_bits`](gridiron_ai/debug/eval_opening_diag.py) now prints the first non-replace lesson step (+ one follow-up), not the full `s0…sN` chain.
 
 ---
 
-## Phase checklist
+## Checklist
+
+### Done
 
 - [x] [AI2.0](#ai20--learning-contract-kotlin-dtos) — Learning contract as Kotlin DTOs
 - [x] [AI2.sse](#ai2sse--disable-sse-on-match-create-wont-do) — Disable SSE on match create *(won't do)*
-- [x] [AI2.1](#ai21--dedicated-ai-http-api) — Dedicated AI HTTP API (obs / mask / step)
+- [x] [AI2.1](#ai21--dedicated-ai-http-api) — Dedicated AI HTTP API
 - [x] [AI2.2](#ai22--python-gym--sb3-self-play) — Python gym + SB3 self-play
 - [x] [AI2.3](#ai23--eval-vs-computer) — Eval vs computer
 - [x] [AI2.4](#ai24--unattended-traineval-cycles) — Unattended train–eval cycles
+- [x] [AI2.7](#ai27--optional-reward-shaping-day-2) — Reward shaping profiles
+- [x] [AI2.9](#ai29--conditional-action-heads-follow-up) — Superseded by legal-row join scores
+- [x] [AI2.13](#ai213--scenario-catalog-metadata-api) — Scenario catalog metadata API
+- [x] [AI2.15](#ai215--coachcontrol-seat-semantics) — CoachControl seat semantics
+- [x] [AI2.16](#ai216--remove-ai-choose--in-process-scenario-lookahead-test) — Remove `/choose`
+- [x] [AI2.21](#ai221--harness-legalrows-wrap-legalaction) — `legalRows` wrap `LegalAction` *(schema 21)*
+- [x] [AI2.20](#ai220--remove-local-sb3-pickle-aliases) — Drop pickle-alias shim
+- [x] [AI2.25](#headless-binary-harness-transport-wont-do) — Measure harness submit timing *(no-go 2026-11)*
+- [x] Headless binary harness AI2.26 / opt / 27 / 28 — *(won't do; see archive)*
+- [x] [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) — Re-tune PPO after factor heads → join-score
+
+### Open — product / curriculum
+
 - [ ] [AI2.5](#ai25--multi-team-curriculum) — Multi-team curriculum
-- [ ] [AI2.6](#ai26--onnx-export--kotlin-compute-opponent) — ONNX + Kotlin opponent
-- [x] [AI2.7](#ai27--optional-reward-shaping-day-2) — Optional reward shaping (day 2)
-- [ ] [AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) — Evaluate obs enrichment vs truncated legals
-- [ ] [AI2.9](#ai29--conditional-action-heads-follow-up) — Conditional action heads (follow-up)
-- [ ] [AI2.10](#ai210--legal-move-inputs--obs-dict-shape) — Legal move inputs & obs dict shape
-- [ ] [AI2.11](#ai211--action-sampling--factor-space-inventory) — Action sampling & factor-space inventory
-- [ ] [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Held dice / mid-check obs + scenarios **(prime)**
-- [x] [AI2.13](#ai213--scenario-catalog-metadata-api) — Scenario catalog metadata API (drop Python board/claim mirror)
-- [ ] [AI2.14](#ai214--split-train_self_play) — Split `train_self_play.py` orchestration
-- [ ] [AI2.15](#ai215--coachcontrol-seat-semantics) — CoachControl: human vs harness vs in-process computer
-- [x] [AI2.16](#ai216--remove-ai-choose--in-process-scenario-lookahead-test) — Remove `/choose`; in-process scenario lookahead test
-- [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation (from arena diagnostics)
-- [ ] [AI2.opt](#ai2opt--binary-observation-wire) — Binary observation wire (optimization)
-- [ ] [AI2.18](#ai218--one-bonus-play-action-kind-retrain) — One bonus-play action kind *(retrain; bundle with the next layout change)*
+- [ ] [AI2.6](#ai26--onnx-export--kotlin-compute-opponent) — ONNX + Kotlin opponent *(partial; regen for current schema)*
+- [ ] [AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) — Obs enrichment vs truncated legals
+- [ ] [AI2.10](#ai210--legal-move-inputs--obs-dict-shape) — Legal-row inputs beyond mask *(dict-shape half landed)*
+- [ ] [AI2.11](#ai211--action-sampling--factor-space-inventory) — Action sampling inventory → [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)
+- [ ] [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) — Mid-check scenarios **(prime; obs landed)**
+- [ ] [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) — Blind-spot remediation · [AI2.17f](#ai217f--scenario-distracted-draws-anti-ptts--ball-in-play) draws
+- [ ] [AI2.18](#ai218--one-bonus-play-action-kind-retrain) — One bonus-play action kind *(bundle with next layout bump)*
+- [ ] [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) — Shared wire kind on `LegalAction` *(investigate)*
+- [x] [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) — Grant bonus offers → action/skip *(menus done; explicit GUI cue still open)*
+- [x] [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) — ActionType structure: decline unify + reroll no boolean *(cancel TT still gated on undo)*
+- [x] [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) — TT ActionTypes + consumer menus
+- [x] [AI2.31](#ai231--legal-action-success-chance-in-packed-rows) — Throw check needed on packed legal rows *(throws done; block/foul follow)*
+
+### Open — hygiene
+
+- [ ] [AI2.14](#ai214--split-train_self_play) — Split `train_self_play.py`
+- [x] [AI2.22](#ai222--python-typeddicts-for-harness-wire) — TypedDicts for harness wire
+- [ ] [AI2.23](#ai223--flat-cell-table-drop-pitch-chw) — Flat cell table; drop pitch `(C,H,W)` *(parked — CNN trunk)*
+- [ ] [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) — Packed `Box` obs
+- [ ] [AI2.30](#ai230--binary-http-packed-step--submit) — Binary body on HTTP `/…/packed` (not UDS)
+- [ ] [AI2.32](#ai232--reinvestigate-kotlinpython-legal-row-pack) — Reinvestigate Kotlin→Python legal-row pack
 
 ---
 
@@ -49,7 +76,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Goal** | **Ship Kotlin DTOs** that *are* the learning contract — flat obs, action factors / catalog rows (+ optional `LegalActionId` sidecar), step envelope, `schemaVersion`, and harness metadata (`actingSeat`). Reward is **not** a DTO — harness derives it from obs scores/result. No parallel markdown/OpenAPI field table: the DTO source is what you read. Packer stubs or TODOs on the types are fine; HTTP wiring can wait for AI2.1. |
 | **Depends on** | AI1 done (legal-action graph exists). |
 | **Files** | [`api/ai/dto/`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/) — contract types + KDoc. [`api/ai/mapping/`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/) — `MatchState` / `LegalAction` → those DTOs (`toAiStepDto`, etc.). |
-| **Acceptance** | Compiling Kotlin DTOs for step obs, legal-row **`kind` + typed [AiFactor](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiFactor.kt) list** + id sidecar, acting seat; nested GUI snapshot types are not reused; KDoc states schema / sentinel / factor conventions (omit unused factors — no NONE pad). Harness-only fields on [`AiGameStateDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt); packable body nested [`AiObsDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt); envelope [`AiStepDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiStepDto.kt). Domain→DTO mapping in place. Flat float packer + HTTP = [AI2.1](#ai21--dedicated-ai-http-api) / [AI2.opt](#ai2opt--binary-observation-wire). Flat single-Discrete catalog is **out**. |
+| **Acceptance** | Compiling Kotlin DTOs for step obs, legal-row **`kind` + typed [AiFactor](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiFactor.kt) list** + id sidecar, acting seat; nested GUI snapshot types are not reused; KDoc states schema / sentinel / factor conventions (omit unused factors — no NONE pad). Harness-only fields on [`AiGameStateDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt); packable body nested [`AiObsDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt); envelope [`AiStepDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiStepDto.kt). Domain→DTO mapping in place. Flat float packer + HTTP JSON = [AI2.1](#ai21--dedicated-ai-http-api); optional binary HTTP bodies = [AI2.30](#ai230--binary-http-packed-step--submit) (headless UDS stack still won't-do — [archive](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11)). Flat single-Discrete catalog is **out**. |
 | **Rulebook** | n/a (engine fidelity stays on existing resolvers). |
 
 **Do not:** write `ai/docs/contract.md` (or similar) that duplicates DTO fields. If prose is needed, put it in KDoc on the DTO. Rationale lives in [`DESIGN.md`](DESIGN.md).
@@ -99,7 +126,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Status** | **Done.** |
 | **Goal** | After (or interleaved with) training, play M games as one seat vs built-in `COMPUTER` (lookahead primary; also heuristic baseline). **Submit with `forSeat`** (no `/events`) so the server waits until `actingSeat` is the eval policy’s seat (computer moves in-process). Record winrate, draws, mean score differential, TD / challenge point breakdown, and policy entropy. Snapshot the model with the eval summary. |
 | **Depends on** | AI2.2 |
-| **Files** | [`gridiron_ai/env.py`](gridiron_ai/env.py) (self vs computer; `forSeat` wait); [`scripts/train_self_play.py`](scripts/train_self_play.py) (`--eval-lookahead` / `--eval-heuristic`); create-match `computerOpponent` ([`ComputerOpponentKind`](../backend/src/main/kotlin/com/mhaefele/gridiron/shared/ComputerOpponentKind.kt)). Shared `info["bb_episode"]` + [`aggregate_episodes`](gridiron_ai/metrics.py). |
+| **Files** | [`gridiron_ai/train/api/env.py`](gridiron_ai/train/api/env.py) (self vs computer; `forSeat` wait); [`scripts/train_self_play.py`](scripts/train_self_play.py) (`--eval-lookahead` / `--eval-heuristic`); create-match `computerOpponent` ([`ComputerOpponentKind`](../backend/src/main/kotlin/com/mhaefele/gridiron/shared/ComputerOpponentKind.kt)). Shared `info["bb_episode"]` + [`aggregate_episodes`](gridiron_ai/train/metrics.py). |
 | **Acceptance** | Automated eval run produces a comparable metrics artifact; vs-lookahead and vs-heuristic both runnable **without SSE**; harness only acts when acting-seat says so; results are enough to tell “better than last checkpoint” on winrate and score margin. |
 | **Rulebook** | n/a |
 
@@ -136,9 +163,10 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | Freeze obs + action schema version; export trained policy to ONNX; add Kotlin libraries to load it; implement `OpponentStrategy` that builds the same obs/mask, runs the model, submits the chosen legal action. Expose as a compute-opponent option alongside heuristic/lookahead. |
+| **Status** | **Done (schema 27 catalog).** `export_onnx.py` + `OnnxPolicySession` / `OnnxOpponentFactory`; classpath `baseline`/`general`/`spread`/`defense`; schema-15 fork deleted. |
+| **Goal** | Freeze obs + action schema version; export trained policy to ONNX; Kotlin `OpponentStrategy` builds the same obs/mask, runs the model, submits the chosen legal action. Expose alongside heuristic/lookahead. |
 | **Depends on** | AI2.3+ with a schema worth freezing; preferably AI2.4 so quality is measured. |
-| **Files** | Export script under `ai/`; ONNX artifact convention; `backend/.../opponent/` model-backed strategy; match create / coach control wiring. |
+| **Files** | [`export_onnx.py`](gridiron_ai/model/export_onnx.py); `backend/.../opponent/onnx/`; `ai/export_opponent.sh`. |
 | **Acceptance** | A match can seat the ONNX opponent; it only ever submits currently legal actions; smoke playthrough completes; version mismatch fails loudly. |
 | **Rulebook** | n/a |
 
@@ -151,11 +179,11 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Status** | **Done (profiles).** |
 | **Goal** | Experiments only if v1 learning stalls: light terms (e.g. possession, end-zone proximity) — **not** a copy of `LookaheadScorer`. Keep win/loss + point diff dominant. |
 | **Depends on** | Evidence from AI2.3/AI2.4 that sparse reward is insufficient. |
-| **Files** | [`reward.py`](gridiron_ai/reward.py) presets `general` / `spread` / `td` / `defense`; [`train_self_play.py`](scripts/train_self_play.py) `--profile` rotation + per-profile checkpoints. Obs career TD/cards + submit `scoring` + legal `potentialChallengeClaims`. |
+| **Files** | [`reward.py`](gridiron_ai/model/reward.py) presets `general` / `spread` / `td` / `defense`; [`train_self_play.py`](scripts/train_self_play.py) `--profile` rotation + per-profile checkpoints. Obs career TD/cards + submit `scoring` + legal `potentialChallengeClaims`. |
 | **Acceptance** | Shaping is flaggable/off-by-default on eval; train uses named profiles; ablations compare vs pure v1 on the same eval suite. |
 | **Rulebook** | n/a |
 
-**Presets:** shared idle / light ball / uncertain-challenge tease; **td** adds +3/TD + Δproximity possession; **defense** uses opponent-ball deltas + dugout gains + softer block bonuses. Terminal ±1 unchanged (specialists may optimize the proxy).
+**Presets:** shared idle / light ball / uncertain-challenge tease; **td** adds +3/TD + Δproximity possession; **defense** pays outcome deltas only (prone / dugout / free-ball) — no initiate-block bonuses. Terminal ±1 unchanged (specialists may optimize the proxy).
 
 ---
 
@@ -163,18 +191,14 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | **Evaluate (not presuppose)** whether the truncated AI legal-move representation loses planning signal that the GUI legal set used to carry — and whether extra **obs** features should compensate. Candidates: per-player / per-cell highlights (e.g. “this occupant could claim an active challenge after a plausible action”), challenge/bonus/ability **family tags** (run-related, block-related, …), other affordance hints derived from engine eligibility. Compare against letting ordinals + board + rewards teach associations in training. |
-| **Depends on** | Working train/eval loop ([AI2.3](#ai23--eval-vs-computer)+) with a baseline policy on the lean DTO; enough games to see failure modes (ignores challenges, never claims, etc.). |
-| **Files** | Write-up / decision in this backlog (or KDoc on rejected/accepted DTO fields); only then bump `schemaVersion` and extend [`AiGameStateDto`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiGameStateDto.kt) / cell player fields if we opt in. |
-| **Acceptance** | Explicit go/no-go: either document “training discovers X; no enrichment” with eval evidence, or land a versioned obs addition with an ablation vs the lean baseline. Do not add speculative highlight channels before that. |
+| **Status** | Open — candidates folded into [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). Cell menu-summaries **rejected** (schema 25). Prefer catalog-aligned **move sidecar** + optional roster peel over per-cell claim highlights. |
+| **Goal** | Land (or reject with overnight evidence) obs additions that help claim/TD planning without exploding Discrete width. |
+| **Depends on** | Schema-26 catalog baseline overnight; [AI2.3](#ai23--eval-vs-computer)+. |
+| **Files** | Decision + sizes in [`PPO_STRATEGY.md`](PPO_STRATEGY.md); then `schemaVersion` + packer if we opt in. |
+| **Acceptance** | Schema bump + overnight bar in PPO § Overnight measurement, or written no-go. |
 | **Rulebook** | n/a |
 
-**Notes for the evaluation**
-
-- Truncated actions (kind × from × to) drop path/annotation richness the human UI has; obs highlights are one way to put *consequences* back without exploding the action space.
-- Hand-authored “this card is run-related” tags can help sample efficiency early, but they can also bake in wrong taxonomies and fight what the net would learn from claim outcomes + scores. Prefer measuring failure modes first.
-- Reuse engine claim/eligibility helpers where possible if we do add highlights — don’t invent a second rules brain in the packer.
-- **Held dice / mid-check rolls** moved to **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios)** (prime) — not an optional enrichment experiment.
+**Held dice / mid-check** → **[AI2.12](#ai212--held-dice--mid-check-obs--scenarios)** (not this item).
 
 ---
 
@@ -182,16 +206,10 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Partial.** Sequential **masking** landed (`ConditionalActorCriticPolicy`, actor→kind→target… via `CONDITIONAL_SAMPLE_ORDER`). Preference conditioning and factor-space cleanups → [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) ([AI2.11](#ai211--action-sampling--factor-space-inventory)). |
-| **Goal** | After **basic factored** training works ([AI2.2](#ai22--python-gym--sb3-self-play)), optionally sample heads from the typed [`AiFactor`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiFactor.kt) list after `kind` (Actor / BoardTarget / ChallengeSlot / …) instead of a fixed MultiDiscrete pad. Same DTO rows and id sidecar. Clear `# DEVIATION` from the v1 always-on flattened factors. |
-| **Depends on** | Measurable 4-factor baseline from AI2.2+. |
-| **Files** | `ai/` conditional policy / masking; Kotlin DTO unchanged if factors already correct. |
-| **Acceptance** | Conditional-head policy can play full games; ablation vs basic 4-factor on AI2.3 eval; 4-factor remains default until conditional wins clearly. |
+| **Status** | **Done / superseded.** Factor MultiDiscrete failed → join-score (16–25) → **schema 26 complete-move catalog** `Discrete(1870)`. Soft-mask = catalog logit bias ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). |
 | **Rulebook** | n/a |
 
-**Intent:** learning experience + possible sample-efficiency win — not a blocker for first training loops.
-
-**Landed vs not:** one forward → seven logits + remask after each pick (legality). Not sequential **conditioning** (next-head logits recomputed given prior picks). See [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md).
+Do **not** revive independent factor heads or join-score. Live contract: [`PPO_STRATEGY.md`](PPO_STRATEGY.md).
 
 ---
 
@@ -199,32 +217,23 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | **Evaluate (not presuppose)** how much legal-move information the policy and value nets should see beyond conditional masking alone — and whether the Dict observation should split the monolithic game-state vector into logical sections now that `legal_moves` / `legal_move_count` already ride as separate keys. Decide *what* to add (cheap scalars, per-kind summaries, encoded legal rows, something else) and *where* it lives (concat to features, separate encoder branch, etc.). Keep the wire/DTO contract stable unless a split forces a version bump. |
-| **Depends on** | [AI2.9](#ai29--conditional-action-heads-follow-up) baseline (board-only features + conditional sampling); [AI2.3](#ai23--eval-vs-computer)+ to compare ablations. |
-| **Files** | `ai/gridiron_ai/obs.py`, `env.py`, `conditional_policy.py` (features extractor); optional Kotlin packer / `schemaVersion` only if dict keys or flat layout change. |
-| **Acceptance** | Written decision + eval evidence: either “board-only + masking is enough” or a landed approach with ablation vs the baseline on the AI2.3 suite. If splitting game state, document the new Dict keys and whether the flat 2067 vector remains for ONNX/wire compat. |
+| **Status** | **Partial.** Dict-shape half landed (schema 7+). Join-era padded `legal_moves` obs **deleted** (schema 26). Remaining = catalog-aligned move sidecar / roster peel — [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). |
+| **Goal** | Feed choice-level facts to the net **without** anonymous legal-row pads or exploding Discrete. |
+| **Depends on** | Schema-26 catalog baseline; [AI2.8](#ai28--evaluate-obs-enrichment-vs-encoding-legals) for board vs sidecar split. |
+| **Files** | `obs.py` / `features.py` / `multi_head_policy.py`; Kotlin packer on schema bump. |
+| **Acceptance** | Land sidecar (or written reject) with overnight bar in PPO. Do **not** reintroduce padded legal matrices. |
 | **Rulebook** | n/a |
 
-**Notes**
-
-- Distinct from [AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals): that item is extra *game-state* affordance hints on the DTO; this one is feeding the *legal menu* to the net and reshaping the Python obs Dict.
-- **Dict-shape half (landed, schema 7):** gym keys `scalars` / `challenges` / `deck` / `hand` / `pitch` `(C,15,11)` / `benches` `(2,10,C)` + enum embeddings + pitch `(x,y,dist-to-ball)`; MLP concat, no CNN. Kotlin `AiObsDto.cells[185]` is unchanged; `schemaVersion` bumped because the gym/model packing changed. **Schema 8:** pitch-only `boardTarget` head; play-bonus `HandSlot` removed (identity in kind). **Schema 9:** free factors + `sugarFactors`; `declineOffer` / `reroll` / `adjustByDoOver`; drop reroll MultiDiscrete head; omit `cancelThrowTeammate` from AI legals. Prior schema checkpoints/npz are incompatible.
-- Remaining: whether the policy/value nets should see legal-row content beyond masking; CNN vs this MLP concat (ablate later). Raw padded legal matrix into an MLP is still a candidate to reject early.
-- Renaming `board` → something like `game_state` (or splitting into scalars / grid / cards / hand) is in scope for the dict-shape half of this item.
-
----
+**Landed:** gym Dict `scalars` / `challenges` / `deck` / `hand` / `pitch` / `benches`; pitch CNN + gather policy; soft-mask / gather pads are train glue, not a legal menu.
 
 ## AI2.11 — Action sampling & factor-space inventory
 
 | Field | Detail |
 |-------|--------|
-| **Goal** | Next steps to improve **action representation & sampling** (factor heads + how we pick them). Checklist lives in [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#inventory). |
-| **Depends on** | [AI2.9](#ai29--conditional-action-heads-follow-up) masking baseline in use. |
-| **Files** | Checklist + factor maps + uniqueness notes: **[`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)**. Implementation touches `ai/gridiron_ai/actions.py`, `constants.py`, `conditional_policy.py`; Kotlin `AiFactor` / `AiLegalKind` / mapping as needed; `schemaVersion`. |
-| **Acceptance** | Inventory in `ACTION_SAMPLING.md` triaged (done / won’t do / deferred with reason); any Yes-do item either shipped or explicitly deferred; eval notes for conditioning/joint-head experiments. |
+| **Status** | **Mostly done / scrub.** Live sampling = catalog Discrete + soft-mask ([`ACTION_SAMPLING.md`](ACTION_SAMPLING.md)). Upgrade candidates → [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). Open catalog todos → [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md). |
+| **Goal** | Keep soft-mask contract accurate; no second inventory of join-era factor packs. |
+| **Acceptance** | Soft-mask doc matches code; join-score packing archaeology gone. |
 | **Rulebook** | n/a |
-
-**Do not** duplicate the Yes-do / Measure / Maybe lists here — edit [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md#inventory).
 
 ---
 
@@ -248,7 +257,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | Second Swing keep vs reroll | `HANDLE_POST_POOL` with OS; known bad/good faces via scripted dice |
 | Pinpoint Passer keep vs reroll | throw check hold; known natural roll |
 | Do-Over (throw / block) | RT card in hand + improvable hold; vs `declineOffer` / ability reroll when both offered |
-| Enforcer face order | **Dropped** — TRAINER/COMPUTER auto `bestEnforcerOrder`; HUMAN keeps GUI prompt when ≥2 distinct perms |
+| Enforcer face order | **Dropped** — HARNESS/COMPUTER auto `bestEnforcerOrder`; HUMAN keeps GUI prompt when ≥2 distinct perms |
 | (Nice) armour Do-Over | armour hold + RT |
 
 ---
@@ -287,14 +296,14 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 | Field | Detail |
 |-------|--------|
-| **Status** | **Open.** |
-| **Goal** | Make seat control mean three distinct things — not “HUMAN means external submitter.” [`CoachControl`](../backend/src/main/kotlin/com/mhaefele/gridiron/shared/CoachControl.kt) is `HUMAN` / `COMPUTER` / `TRAINER`. Expert dump and PPO already use **TRAINER** (Enforcer auto-sorts; no FO park). Rename / reshape so the wire answers: (1) **browser human**, (2) **external chooser** (PPO / expert / harness HTTP — no in-process agent), (3) **server-started computer opponent** (`ComputerCoachAgent`). |
-| **Depends on** | None. Naming polish; behavior for dump/train is already TRAINER. |
+| **Status** | **Done.** Renamed `TRAINER` → `HARNESS` on the wire. |
+| **Goal** | Make seat control mean three distinct things — not “HUMAN means external submitter.” [`CoachControl`](../backend/src/main/kotlin/com/mhaefele/gridiron/shared/CoachControl.kt) is `HUMAN` / `COMPUTER` / `HARNESS`. Expert dump and PPO use **HARNESS** (Enforcer auto-sorts; no FO park). Wire answers: (1) **browser human**, (2) **external chooser** (PPO / expert / harness HTTP — no in-process agent), (3) **server-started computer opponent** (`ComputerCoachAgent`). |
+| **Depends on** | None. |
 | **Files** | `CoachControl.kt` + create-match / scenario create DTOs; `ComputerCoachRegistry`; `MatchGame` TTL (`hasHuman`); AI create docs in [`DESIGN.md`](DESIGN.md) / [`OWNERSHIP.md`](OWNERSHIP.md). |
-| **Acceptance** | Names/KDoc make the three roles obvious (rename `TRAINER` if needed — e.g. `HARNESS` / `EXTERNAL`); `COMPUTER` remains the only value that spawns an in-process agent; browser GUI still gets meaningful mid-check prompts. No silent “HUMAN means bot via choose().” |
+| **Acceptance** | Names/KDoc make the three roles obvious; `COMPUTER` remains the only value that spawns an in-process agent; browser GUI still gets meaningful mid-check prompts. No silent “HUMAN means bot.” |
 | **Rulebook** | n/a (control plane, not dice). |
 
-**Context:** Enforcer order is hardcoded best-first for non-browser seats; `HELD_ENFORCER_ORDER` scenario removed. **Schema 15 landed:** `chooseBlockFaceOrder` omitted from AI kinds; faceOrder MultiDiscrete head deleted; Lookahead `HANDLE_ENFORCER_ORDER` → `error(...)`. Expert dump seats are TRAINER (no FO park). Remaining work is seat **naming**.
+**Context:** Enforcer order is hardcoded best-first for non-browser seats; `HELD_ENFORCER_ORDER` scenario removed. **Schema 15 landed:** `chooseBlockFaceOrder` omitted from AI kinds; faceOrder MultiDiscrete head deleted; Lookahead `HANDLE_ENFORCER_ORDER` → `error(...)`. Expert dump seats are HARNESS (no FO park).
 
 ---
 
@@ -305,7 +314,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Status** | **Done.** |
 | **Goal** | Drop `POST /api/ai/matches/{id}/choose` (and `/choose/packed`). Train/eval never use it — opponent moves via in-process `ComputerCoachAgent` on `COMPUTER` seats. `/choose` duplicates that strategy pick in HTTP with odd constraints (acting seat must be non-`COMPUTER` so the agent does not race). Move scenario solvability checks off the AI HTTP surface. |
 | **Depends on** | None (hygiene). Pairs with [AI2.15](#ai215--coachcontrol-seat-semantics) — no “HUMAN + `/choose`” back door. |
-| **Files** | [`AiMatchController`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/AiMatchController.kt) (`choose`, `choosePacked`, `applyChooseSubmit`, `createChooseSubmitResult`); [`GridironApiClient`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/support/GridironApiClient.kt) `aiChoose`; [`client.py`](gridiron_ai/client.py) `ai_choose`; [`AiSubmitApiTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/AiSubmitApiTest.kt) choose smoke tests; [`TrainingScenarioLookaheadTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/TrainingScenarioLookaheadTest.kt); [`DESIGN.md`](DESIGN.md) / DTO KDoc mentioning choose. |
+| **Files** | [`AiMatchController`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/AiMatchController.kt) (`choose`, `choosePacked`, `applyChooseSubmit`, `createChooseSubmitResult`); [`GridironApiClient`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/support/GridironApiClient.kt) `aiChoose`; [`client.py`](gridiron_ai/train/api/client.py) `ai_choose`; [`AiSubmitApiTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/AiSubmitApiTest.kt) choose smoke tests; [`TrainingScenarioLookaheadTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/TrainingScenarioLookaheadTest.kt); [`DESIGN.md`](DESIGN.md) / DTO KDoc mentioning choose. |
 | **Acceptance** | No `/choose` routes or client helpers. [`TrainingScenarioLookaheadTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/TrainingScenarioLookaheadTest.kt) drives drills via `MatchGame` + injected [`LookaheadOpponentStrategy`](../backend/src/main/kotlin/com/mhaefele/gridiron/game/opponent/lookahead/LookaheadOpponentStrategy.kt) (same pattern as [`ExpertGameExporter`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/export/ExpertGameExporter.kt)) — asserts `TrainingDrillStatus.PASS` without `aiStep` / `aiChoose`. Remaining integration tests cover submit + `forSeat` wait only. |
 | **Rulebook** | n/a |
 
@@ -358,8 +367,33 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Fix type** | Scenario/curriculum (by claim title) → expert / soft-mask |
 | **Difficulty** | **M** (many titles; weeks of board coverage + retrain) |
 | **Goal** | Model more often satisfies active claim facts (including **auto-claims** on the completing action). |
-| **Suggested fixes** | Claim-family scenario coverage for high-frequency misses (`Star Turn!`, `Fan Out!`, `Keep Running!`, `Push Forward!`, … — refresh list from BlindSpotArena aggregates); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
+| **Suggested fixes** | Claim-family scenario coverage for high-frequency misses — refresh from BlindSpotArena **Missed-claim titles** table in [`BLINDSPOTS.md`](BLINDSPOTS.md) (2026-12-01 top: `All Hands!`, `Keep Running!`, `Star Turn!`, `Huddle Up!`, `Lock Them Down!`, `Send Them Off!`, …); ensure potential-claim legal annotations stay in the train signal ([AI2.8](#ai28--evaluate-obs-enrichment-vs-truncated-legals) if board-only is blind); weight expert claim steps. |
 | **Acceptance** | Higher claim points / game in eval; fewer `missed-claim` tags on fixed blind-spot runs. |
+
+- [x] **PASS credit anywhere in the turn (one-shot claim throws)** — one-shot claim follow-up PASS/soft-mask now uses live `claimsFocus` (not frozen opening ids). See [`AbstractChallengeClaimTrainingScenario`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/claim/AbstractChallengeClaimTrainingScenario.kt).
+
+#### AI2.17f — Scenario DISTRACTED draws (anti-PTTS / ball-in-play)
+
+| Field | Detail |
+|-------|--------|
+| **Symptom** | Eval `draws` = harness `DISTRACTED` (wrong-lesson score on opening turn). Nov 2026 after-evals: **Grab It ~63%**, Clean Sweep ~51%, Play to the Stands ~37% (mostly wrong replace), Push Forward ~21%, Huddle Up / Keep Running / Fan Out also elevated. |
+| **Fix type** | Scenario geometry + open-menu invariants (not soft-mask / not reward) |
+| **Difficulty** | **S–M** |
+| **Root causes (catalog)** | |
+| | **A. `ensureBallInPlayForClaimEpisode` reachable fallback** — no-ball lessons (Keep Running, Huddle Up, Fan Out, …) place a mid-game loose ball; when the pitch is crowded `unreachable.ifEmpty { playable }` leaves the ball inside MA → pickup→TD → `DISTRACTED`. |
+| | **B. Post-pickup / handoff TD** — Grab It / Push Forward protect the lesson piece with `beyondMoveOf`, but scatter + throw still opens a second-carrier TD. |
+| | **C. Play to the Stands draws** — wrong bait replace then naked TD (policy); placement OK. |
+| | **D. Clean Sweep** — mid-path dice `DISTRACTED` is intentional (`DRAW_OK_ON_PATH_WALK`). |
+| **Suggested fixes** | (1) Ball-in-play: never place a trainer-pickupable loose ball; fail placement or park the ball on opposition. (2) Non-PTTS claim `validateClaimBoard`: reject opening scoring Runs. (3) Integration asserts on [`ChallengeClaimTrainingScenarioTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/ChallengeClaimTrainingScenarioTest.kt). (4) Follow-up: Grab It throw→score isolation. |
+| **Acceptance** | Non-PTTS claim opens at d0–d5 have no trainer-pickupable loose ball and no opening scoring Run; eval draw rate on Keep Running / Huddle Up / Fan Out collapses; Grab It draw rate drops after (4). |
+| **Tests gap (pre-fix)** | Passing-path / open-menu tests prove lesson PASS, not “wrong lesson absent.” LookaheadSolveEval is off for Keep Running / Clean Sweep. |
+
+- [x] **Ball-in-play + opening anti-TD invariants** — `ensureBallInPlayForClaimEpisode` always parks on an opposition holder (never a trainer-pickupable loose ball; d0 deploys one far opp) + claim `validateClaimBoard` / Clean Sweep + [`ChallengeClaimTrainingScenarioTest`](../backend/src/test/kotlin/com/mhaefele/gridiron/integration/ChallengeClaimTrainingScenarioTest.kt) asserts.
+- [x] **Grab It throw→score isolation (scatter)** — `placeRunnerBesideLooseBall` registers ball-square throw scatter so Hold-ball difficulty extras stay off the pickup ruler (same guard as Push Forward carriers). Residual: post-pickup **Run continue** then throw from a new square can still invent a receiver; reopen if draws stay high.
+- [x] **All Hands budget matches card** — `lessonBudgetedActionsCompleted` counts any distinct non-free player×type (Foul / Sidestep / … count); was Run·Mark·Block-only while soft-mask lit every fresh kind.
+- [x] **Grab It ClaimChallenge steal (Push Forward / PTTS)** — lesson `ClaimChallenge` path is keep-set titles only (not any eligible card); `NEVER_BAIT` adds Push Forward + Play to the Stands so continue-run / throw cannot light a bait claim menu. Draw-log tags `off_lesson_claims=`.
+- [ ] **Fan Out / Keep Running fat dest (eval THEM)** — still ~40–55% THEM at d4: policy picks non-annotated Runs / Mark·Block instead of the three-Run / separating Run. Reopen if gate stalls after claim-steal / Star Turn chain-mix settles.
+- [ ] **Star Turn Reserves prior** — after scripted Sidestep, eval often opens Reserves (CERTAIN not in flat obs). Chain mix (Sidestep→Run→Mark + Run→Mark→Block) + waived/8× follow-up slap shipped; still watch THEM.
 
 ### Reward / shaping first
 
@@ -373,6 +407,8 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 | **Goal** | Prefer turn plans that bank a third claim when available (+2 Clean Sweep). |
 | **Suggested fixes** | Light shaping on `claimsThisTurn` / sweep; one scenario that grades a three-claim turn; track sweeps in eval metrics. |
 | **Acceptance** | Non-zero Clean Sweep rate improvement vs prior checkpoint on eval + fewer `missed-clean-sweep` tags. |
+
+- [x] **Suffix curriculum by difficulty (last claim step first)** — `AbstractTrainingScenario.scriptedPrefixLength` + live ``passingLegal`` play-out in [`TrainingScenarios`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/training/TrainingScenarios.kt) (same mutator as held-check; dead path fails placement). Applies to multi-step claims (incl. Clean Sweep) and board multi-step (e.g. Marked Run).
 
 #### AI2.17d — Defense leaks (TD + claims)
 
@@ -389,21 +425,7 @@ Source of truth for trainable-AI **tasks**. Root [`BACKLOG.md`](../BACKLOG.md) d
 
 **Bonus/interrupt** (`bonus-choice`) — fix type mid-check/obs + scenarios; difficulty **M**, blocked on [AI2.12](#ai212--held-dice--mid-check-obs--scenarios). See remediation table in [`BLINDSPOTS.md`](BLINDSPOTS.md).
 
-Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then **17c → 17d** (shaping), then bonus after AI2.12.
-
----
-
-## AI2.opt — Binary observation wire
-
-| Field | Detail |
-|-------|--------|
-| **Goal** | Cut remaining wire cost after the **JSON-array packed path** (done): lean `…/step\|submit/packed` already sends `obs: float[3922]` + legal matrix (Python live client is packed-only; nested JSON stays for curl / functional tests). Optional next step: raw **binary** `Content-Type` (or gRPC) for the same concat — no schema bump. |
-| **Depends on** | Packed JSON-array path in use (AiObsPacker / harness `obs_flat_to_dict`). |
-| **Files** | Kotlin binary writer; Python client path; shared `schemaVersion` / concat order (`OBSERVATION_VECTOR_LENGTH`). |
-| **Acceptance** | Binary and packed-JSON-array paths produce identical tensors; binary is opt-in; nested JSON remains for debug/curl. |
-| **Rulebook** | n/a |
-
-**Landed (JSON-array packed):** `GET/POST …/packed`; learning `obs` concat = scalars(17) + challenges + deck + hand + heldCheck + cells[0..184]×21. Harness reward/metrics use explicit `reward` + `legalRowMeta` sidecars (not reverse-unpacked from `obs`).
+Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then **17c → 17d** (shaping), **17f** when eval draws spike, then bonus after AI2.12.
 
 ---
 
@@ -414,33 +436,250 @@ Work order within AI2.17: **17a → 17e → 17b** (scenarios, easy→hard), then
 | **Problem** | Each bonus card has its own `ActionType` (`PLAY_UNDERDOG`, …), wire kind, and `AiLegalKind`; Do-Over has three `ADJUST_*_BY_DO_OVER`. Card names leak into the action vocabulary, so a card rename touches engine, wire, AI, and Python. (Moved from public-release PR.TD8.) |
 | **Goal** | `PLAY_BONUS` + `bonusPlay` factor (and one Do-Over adjust). The GUI wire already carries `bonusPlay` + `description` on every bonus choice (`BonusCardChoice`), so the frontend needs little change. |
 | **Cost** | Changes `AiLegalKind` layout / `LEGAL_ACTION_KIND_COUNT` → **retrain every ONNX profile**. Existing profiles must keep working until then: do **not** land alone — bundle with the next planned layout/schema bump. |
-| **Depends on** | Root [Quick TODO](../BACKLOG.md#quick-todo) on folding AI action vocabulary (same family: one Do-Over adjust kind). |
+| **Depends on** | [AI2.19](#ai219--fold-ai-action-vocabulary-investigate) write-up (same family: one Do-Over adjust kind). |
 | **Acceptance** | One kind for bonus plays; card identity is a factor; card rename needs no `AiLegalKind` edit. |
 | **Rulebook** | n/a |
+
+---
+
+## AI2.19 — Shared wire kind on LegalAction DTOs (investigate)
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Open — optimize / investigate, not a next step.** Moved from root Quick TODO. Pointer on [`AiLegalKind`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiLegalKind.kt). |
+| **Problem** | [`AiLegalKind`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/dto/AiLegalKind.kt) is still an **AI-only** catalog mapped from [`LegalAction`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) ([`AiLegalChoiceMapper`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/ai/mapping/AiLegalChoiceMapper.kt)). GUI wire uses Jackson subtype names / [`ActionType`](../backend/src/main/kotlin/com/mhaefele/gridiron/shared/ActionType.kt) collapses separately. Schema 16 unmerged most AI coarsenings. Loud leftover: [`ChooseBlockReroll`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) / `ChooseThrowReroll` pack **two choices in one subtype** via `reroll: Boolean` — the only mapper arms that branch on a field (`reroll` vs `keepOffer`). Inventory: [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md). |
+| **Goal** | Promote the catalog to a **non-`Ai*` wire kind** on `LegalAction` DTOs (GUI + AI same enum / ordinals). Prefer **splitting** keep vs reroll into distinct subtypes (or drop the boolean) so kind mapping stays 1:1. Also decide vs `ActionType` collapses / Do-Over / bonus-play identity ([AI2.18](#ai218--one-bonus-play-action-kind-retrain)). Then delete the AI-only mirror + mapper arms. **Keep AI-only unless product wants:** MultiDiscrete pads, `sugarFactors`, soft-mask filters. |
+| **Acceptance** | Decision (or `ACTION_SAMPLING.md` section) + schema-bump plan before unify; no drive-by rename-only. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.20 — Remove local SB3 pickle aliases
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Done (2026-11).** Resume zips re-saved under current `gridiron_ai` module paths; shim deleted. |
+| **Goal** | Drop the optional gitignored remap once every resume zip on disk pickles under current `gridiron_ai` module paths. |
+| **Files** | Removed `install_legacy_pickle_aliases`, `PICKLE_ALIASES_PATH`, `.gitignore` entry, alias tests, local `local.pickle_aliases.properties`. |
+| **Acceptance** | Resume works with no aliases file; no pickle-alias install path left in the package. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.21 — Harness `legalRows` wrap `LegalAction`
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Done (schema 21).** Follow-on: schema 22 raw pitch ints on the cell wire. |
+| **Problem** | Harness rows were a factor / kind / pitch mirror of [`LegalAction`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt). Join-score only needs packed `legalMoves`; typed harness work should reuse the engine action. Reward board facts were jammed onto rows / HxW cells. |
+| **Goal** | `legalRows` ≈ `{ action: LegalAction, softMaskLegal, passingLegal }`. Absolute engine coords on `action`; packer (+ obs) own perspective / 0-based. Harness `rewards.players` + single `ballCoordinate` (null if none on pitch; Kotlin fails if >1). Join by `playerId` / absolute coords — no pitch-index remap, no `hasBall` on every player. |
+| **Depends on** | Schema-19 dest xy committed. Pairs with [AI2.19](#ai219--fold-ai-action-vocabulary-investigate). |
+| **Files** | `AiLegalChoiceDto` / `HarnessRewardSnapshotDto` / `AiGameStateMapper`; Python `reward.py` / `eval_debug.py` / `env.py` / `client.py` / `harness_wire.py`; schema 21. |
+| **Acceptance** | Nested step `legalRows` = LegalAction + AI flags only; rewards = players + ballCoordinate; reward/eval/metrics join absolute coords; pack parity tests green. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.22 — Python TypedDicts for harness wire
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Done (2026-11).** Named `TypedDict`s + closed `StrEnum`s in `api/harness_wire.py`; harness call sites + persistence JSON stores annotated. `ScenarioName` is a catalog-backed alias (not a mirrored enum). |
+| **Problem** | Harness JSON is threaded as bare `dict[str, Any]` — readers cannot tell rewards snapshot vs LegalAction vs legal row vs step envelope. Scenario and similar closed values are also bare `str`. |
+| **Goal** | Named `TypedDict` (or equivalent) aliases matching Kotlin harness DTOs (`HarnessRewardSnapshotDto`, `HarnessPlayerDto`, `AiLegalChoiceDto` / `LegalAction`, packed step/submit). Prefer enums / catalog-backed types for scenario (etc.) without mirroring Kotlin catalog membership. Runtime can stay dict; the **name** is the point. Prefer one module (`harness_wire.py`) over scattering. |
+| **Depends on** | [AI2.21](#ai221--harness-legalrows-wrap-legalaction) (done). |
+| **Files** | `gridiron_ai/train/api/harness_wire.py`; call sites in `reward.py` / `api/env.py` / `api/client.py` / `eval_debug.py` / `actions.py`; `persistence/*` store aliases. |
+| **Acceptance** | Public helpers annotate harness payloads with named types; `dict[str, Any]` not used as the primary name for those shapes; mypy/pyright optional but types importable. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.23 — Flat cell table; drop pitch `(C,H,W)`
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Parked** — conflicts with pitch Conv2d trunk ([`PPO_STRATEGY.md`](PPO_STRATEGY.md)). Reopen only if we drop convolution. |
+| **Problem** | Gym Dict keeps `pitch` as `(C,H,W)`. Was hygiene toward stock SB3 when the extractor flattened cells; now the spatial layout is intentional for Conv2d. |
+| **Goal** | Observe all board slots as one table `(BOARD_SLOT_COUNT, C)` (or pitch `(165,C)` + benches `(2,10,C)` without H×W). Drop transpose / `(C,H,W)` in `obs.py` / `export_onnx.py` / `features.py`. |
+| **Depends on** | Decision to abandon CNN trunk. Bundle with a retrain / schema bump if gym Dict shapes change. |
+| **Files** | `obs.py`, `features.py`, `export_onnx.py`, `constants.py`; tests that hard-code pitch shape. |
+| **Acceptance** | No `(C,H,W)` pitch in the gym Dict; extractor encodes a flat cell table; ONNX slice matches; train/eval green after retrain. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.24 — Packed `Box` obs instead of gym Dict slice
+
+| Field | Detail |
+|-------|--------|
+| **Status** | Open — optional; closer to ONNX / stock Box envs. |
+| **Problem** | Kotlin packs one float vector; Python slices into a multi-key Dict for readability. ONNX already consumes the packed vector. Dict slicing + key plumbing is overhead once cells are a flat table and there is no CNN. |
+| **Goal** | Primary game-state obs = `Box(OBSERVATION_VECTOR_LENGTH)` (+ soft-mask / gather pads as today). Feature extractor indexes by `AiObsLayout` offsets instead of Dict keys. Optionally keep a debug Dict view for humans, not for the policy. |
+| **Depends on** | [AI2.23](#ai223--flat-cell-table-drop-pitch-chw) (or do both together). Retrain / schema bump. |
+| **Files** | `obs.py`, `features.py`, `env.py`, `export_onnx.py`, clone/expert paths. |
+| **Acceptance** | Policy train/predict/ONNX share one packed obs tensor layout; Dict slice not on the hot path; MaskablePPO still works with catalog Discrete + masks. |
+| **Rulebook** | n/a |
+
+**Keep (not todos):** `nn.Embedding` for enum channels and catalog `MultiHeadActorCriticPolicy` — product architecture, not leftover glue.
+
+---
+
+## AI2.30 — Binary HTTP packed step / submit
+
+| Field | Detail |
+|-------|--------|
+| **Status** | Open — hygiene; **not** the parked headless/UDS train host. |
+| **Problem** | `/step/packed` and `/submit/packed` already ship Kotlin-owned tensors (`obs` float vector + typed `legalRows` JSON), but as JSON arrays. Python only needs the numbers; JSON parse/copy is pure tax. |
+| **Goal** | Same HTTP routes / `./dev.sh` host: length-prefixed (or equivalent) **binary** bodies for the packed obs (+ small header: `schemaVersion`, gather pads, …). Nested JSON step stays for curl/tests. Packing ownership stays Kotlin (`AiObsPacker`). |
+| **Out of scope** | Headless Boot, Unix-domain socket, `HarnessEpisode` facade, second train-host lifecycle — still [won't do](#headless-binary-harness-transport-wont-do). |
+| **Depends on** | None hard; pairs nicely with [AI2.24](#ai224--packed-box-obs-instead-of-gym-dict-slice) (consume bytes → one Box) but can land alone. |
+| **Files** | Kotlin packed mapper / controller content-type; `gridiron_ai/train/api/client.py` (+ env); expert dump parity if dumps stay JSONL of the same tensors; [`DESIGN.md`](DESIGN.md) obs-wire row. |
+| **Acceptance** | Train/eval hot path reads binary packed step/submit over HTTP; `schemaVersion` still gates; nested JSON path unchanged; no UDS / no second JVM required. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.31 — Legal-action success chance in packed rows
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Partial** — throws + block dice count done (schema 24 fold); foul / block face odds still open (root Quick TODO). |
+| **Problem** | Throw difficulty lived only as `range` / `obstructed`; block pool lived only as board recompute; packed rows omitted both. |
+| **Goal** | Wire **roll needed** (`throwCheckNeeded`) on throw-shaped [`ThrowTarget`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt) and **dice pool** (`blockDiceCount`) on [`LegalAction.Block`](../backend/src/main/kotlin/com/mhaefele/gridiron/api/dto/response/LegalAction.kt). Pack / Lookahead use wire; Python only scale (`/100`, `/3`). Foul / face-odds follow later. |
+| **Depends on** | — |
+| **Files** | `ThrowTarget` / `throwCheckNeeded` / `LegalAction.Block.blockDiceCount` / `throwSuccessChanceFromNeeded` / `AiLegalPacker` / `AiObsLayout` / `constants.py` / `features.py` / GUI / Lookahead. |
+| **Acceptance** | DTO has needed / dice count; pack columns from wire; features scale only; no Python face/modifier / assist recompute for those columns. |
+| **Rulebook** | digest § Throw / Block (Foul still open). |
+
+---
+
+## AI2.33 — Grant bonus offers as action/skip (basic game)
+
+| Field | Detail |
+|-------|--------|
+| **Status** | Mostly done — Dance-Step menus shipped; explicit GUI offer cue still open. |
+| **Problem** | Several cards use a **two-beat** wire: “play card?” / `DeclineBonus`, then a separate geometry + `skip` menu. Dance Step already uses one beat: geometry + `skip` (card spend on take). |
+| **Goal** | Basic game: one legal list = geometry rows (`requiredBonusCard` / spend-on-take) **+** `skip`. No AI-only routes. |
+| **GUI** | Keep “play this card?” yes/no **facade**: **No** → `skip`; **Yes** → show geometry from the same list. |
+| **Preference** | Normal match API only. |
+| **Depends on** | Pairs with H1e / [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) / [AI2.19](#ai219--fold-ai-action-vocabulary-investigate). |
+| **Acceptance** | Per-case checkboxes below green; explicit offer cue for GUI; tests spend-on-take + skip. |
+| **Rulebook** | Card effects unchanged — only when/how the coach chooses. |
+
+**TODO — don’t make the GUI infer the offer / menu:** Explicit cue (populate `playerActionRequired.bonusPlay` / multi-card for Momentum+All-In, or a later menu-level field). Not “sniff the legal list.” Not wrapping `GET …/legal-actions` for now.
+
+With that indicator in place, also **retire GUI reverse-engineering that branches on Jackson `kind`:** prefer **`ActionType`** (or `AtomicAction`) for copy / chooser / banner menus — or drive menuing **entirely from the cue** so the client doesn’t case on subtype or reconstruct QR / Keep / grant context from who else is on the list. Today’s smell: `describeAction*` + `isQuickReleaseDumpOffMenu` / keep-menu sniffers in [`actionVisuals.ts`](../frontend/src/render/actionVisuals.ts).
+
+**Per-case TODOs** (each = Dance-Step-shaped menu + GUI facade):
+
+- [x] **Cut Off** → `mark` + `DeclineBonus` (spend Cut Off on take)
+- [x] **Slip Away** → `sidestep` + `DeclineBonus`
+- [x] **Momentum** alone → `block` + `DeclineBonus`
+- [x] **All-In Tackle** alone → `block` + `DeclineBonus`
+- [x] **Momentum and All-In both offered** — tagged twin Block sets + `DeclineBonus`
+
+**Exemplar (done):** Dance Step (C4) — already `sidestep` + `skip`.
+
+**Out / shelved:** Extra Effort (Accept → full open RPA; awkward to tag whole menu with required Extra Effort — keep Play/Decline → H1 for now); Stick Close (Play/Decline, auto-move); Back on Your Feet / Fresh Legs (convert slot); modifier cards (Sprint, Dead Eye, …); Do-Over.
+
+---
+
+## AI2.34 — ActionType structure: decline, reroll, cancel TT
+
+| Field | Detail |
+|-------|--------|
+| **Status** | Mostly done — `DECLINE` + reroll spend rows shipped; cancel-TT still gated on undo. |
+| **Preference** | Change the normal match wire — not AI-only paths. |
+| **Rulebook** | n/a (choice representation). |
+
+**TODOs:**
+
+- [x] **Reroll — no boolean.** Spend = `Choose*Reroll`; keep = shared `DECLINE` (`Skip` / `DeclineBonus`).
+- [x] **One ActionType for all don’ts.** `SKIP` / continue-block / decline-bonus → `ActionType.DECLINE` (`Skip` + `DeclineBonus` wire kinds).
+- [ ] **Remove `cancelThrowTeammate` once undo exists.** Gated on undo landing elsewhere — this track does **not** build undo. Until then humans may keep cancel (or equivalent). After undo: delete ActionType / LegalAction / generators / resolvers / GUI; landing mind-change = undo, not a TT-specific decline.
+
+**Caveats (don’t skip when designing):**
+
+1. **Keep + Do-Over co-occur** (H2+H3, I4+I5): today keep-reroll and `DeclineBonus` (Do-Over) can appear in one list. If both become the same Decline ActionType/row shape, resolve **must** still tell “keep the dice” from “don’t spend Do-Over” — pending-only branching, two decline subtypes, or don’t emit two synonym declines (keep∥DeclineBonus already same effect when both offered).
+2. **`ContinueBlock` → Decline.** QR chooser is the **block target** declining a free throw. Drop CONTINUE_BLOCK; pending = HANDLE_QUICK_RELEASE.
+3. After (1)+(2), `AtomicAction` maps simplify: spend-reroll → Reroll; all don’ts → Decline 1:1 with the unified ActionType.
+
+---
+
+## AI2.35 — Throw-teammate ActionTypes + consumer menus
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Done** — ActionTypes split + consumer menus. |
+| **Target ActionTypes** | **`THROW_TEAMMATE_SELECT`**, **`THROW_TEAMMATE`** (landing / one-shot), plus shared **Decline** — not a TT-specific cancel kind long-term ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
+| **Today** | Human: select → land (+ cancel). Non-human (`COMPUTER` / `HARNESS`): one-shot `THROW_TEAMMATE` on open RPA. Cancel type remains until undo ([AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt)). |
+
+**TODOs:**
+
+- [x] **Split ActionTypes:** `ThrowTeammateSelect` → `THROW_TEAMMATE_SELECT`; `ThrowTeammate` → `THROW_TEAMMATE`. Separate `AtomicAction`s; availability / generators / GUI by intent.
+- [x] **Consumer-specific menus:**
+  - **Human:** select-then-landing (cancel until undo lands per AI2.34).
+  - **Non-human** (AI / computer / integration bots): **no select step** — one-shot `THROW_TEAMMATE` rows on the **open regular player-action menu** (thrower + teammate + landing dest).
+
+`(actor, dest)` collisions with one-shot TT on open RPA: Kotlin `AiCatalogPickOne` / [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) S4b — not this checklist.
+
+| **Acceptance** | Distinct ActionTypes; non-human open menu includes one-shot TT without J1 select; humans unchanged until cancel→undo; tests for both consumers. |
+
+---
+
+## AI2.32 — Reinvestigate Kotlin→Python legal-row pack
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Superseded in part.** Schema 26 deleted packed `legalMoves` / `encode_legal_rows`. Remaining: how a **catalog-aligned move sidecar** (and ONNX feature encoding) should pack — [`PPO_STRATEGY.md` § Next model upgrades](PPO_STRATEGY.md#next-model-upgrades). |
+| **Still open** | (1) Typed harness fields → last-mile dense tensor at policy boundary. (2) ONNX: keep feature encoding outside the graph when possible. (3) Floats for throw% / certainty without int-matrix theater. |
+| **Goal** | Land sidecar pack story with schema bump; document in [`PPO_STRATEGY.md`](PPO_STRATEGY.md) / [`DESIGN.md`](DESIGN.md). |
+| **Depends on** | Pairs with [AI2.8](#ai28--evaluate-obs-enrichment-vs-encoding-legals) / [AI2.10](#ai210--legal-move-inputs--obs-dict-shape) / [AI2.6](#ai26--onnx-export--kotlin-compute-opponent). |
+| **Acceptance** | Written decision + overnight bar, or explicit defer in action-heads BACKLOG. |
+| **Rulebook** | n/a |
+
+---
+
+## AI2.29 — Re-tune PPO after factor heads → join-score
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Done (2026-11)** — restored stock SB3 `lr`/`n_epochs`/`clip_range`/`target_kl`; wiped profile `ent_coef`/`vf_coef` overrides; documented in [`TRAINING_ROADMAP.md` § PPO vs SB3 stock](TRAINING_ROADMAP.md#ppo-vs-sb3-stock). Optional follow-up: pinned-drill A/B if `approx_kl` still STUCK! after resume. |
+| **Problem** | ~~Factor-era dial-down under-updated join-score.~~ |
+| **Goal** | ~~Re-baseline…~~ Shipped stock-er knobs + standing deviation doc. |
+| **Files** | [`train_self_play.py`](scripts/train_self_play.py); [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md). |
+| **Rulebook** | n/a |
+
+---
+
+## Headless binary harness (transport) *(won't do)*
+
+| Field | Detail |
+|-------|--------|
+| **Status** | **Won't do (2026-11).** AI2.25 measured; AI2.26 / AI2.opt / AI2.27 / AI2.28 parked. |
+| **Summary** | Eval timings show **lookahead / turnWait** dominate full-game submits (~70–80% of server `total_ms`; Python `submit_ms` ~36 vs-lookahead, ~19 vs-heuristic). Server **pack is sub-ms**; short scenario steps are ~3.5–6 ms and already engine/legals-bound. **Headless + UDS** would save ~1–2 ms absolute — not worth a second train-host launch. |
+| **Lever instead** | Opponent mix / search budget — not sockets. |
+| **Still open (smaller)** | Binary bodies on existing HTTP `/…/packed` — [AI2.30](#ai230--binary-http-packed-step--submit) (API-only; no UDS). |
+| **Full write-up** | [`archive/BACKLOG-done.md` § AI2 headless binary harness](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11) (intent, speed guesses, timing tables, revisit criteria). |
 
 ---
 
 ## Suggested order of work
 
 ```text
-AI2.0 Kotlin DTOs (contract = source)
-  → AI2.1 /api/ai step HTTP (wire the DTOs; reuse create; harness never opens /events)
-  → AI2.2 Python self-play (basic 4-factor actions + masks)
-  → AI2.3 eval vs computer   ← keep early
-  → AI2.4 unattended cycles
-  → AI2.12 held dice / mid-check obs + scenarios  ← prime (reroll blind without this)
-  → AI2.13 scenario catalog metadata (optional hygiene; kills Python board/claim mirror)
-  → AI2.14 split train_self_play (optional hygiene; orchestration only)
+Product / curriculum (current)
+  → AI2.12 mid-check scenarios (obs landed; prime)
+  → AI2.17 blind-spot remediation (17a → 17e → 17b → 17c → 17d)
+  → AI2.6 ONNX regen to schema 23 + smoke
   → AI2.5 multi-team
-  → AI2.6 ONNX + Kotlin opponent (same DTO/packer layout)
-  → AI2.7 shaping only if needed
-  → AI2.8 evaluate other obs enrichment vs truncated legals (only if baseline struggles)
-  → AI2.9 conditional action heads (optional)
-  → AI2.10 legal move inputs & obs dict shape (after conditional baseline)
-  → AI2.11 action sampling → [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) (inventory lives there)
-  → AI2.16 remove /choose + scenario lookahead test
-  → AI2.17 blind-spot remediation (from BlindSpotArena / BLINDSPOTS.md)
-  → AI2.opt binary wire when packed JSON-array is still hot (JSON float[] path landed)
+  → AI2.8 / AI2.10 / AI2.32 via PPO § Next model upgrades (sidecar + roster bits)
+  → AI2.18 + AI2.19 with next layout/schema bump
+
+Hygiene (anytime, low priority)
+  → AI2.29 / hypers re-baseline after catalog overnight (R9)
+  → AI2.14 split train_self_play
+  → AI2.23 → AI2.24 stock-layout (optional; needs retrain)
+  → AI2.30 binary HTTP packed bodies (optional; not UDS)
 ```
 
 ---
@@ -452,12 +691,18 @@ AI2.0 Kotlin DTOs (contract = source)
 | Ownership map | [`OWNERSHIP.md`](OWNERSHIP.md) |
 | Trainer design | [`DESIGN.md`](DESIGN.md) |
 | Training phases / knobs | [`TRAINING_ROADMAP.md`](TRAINING_ROADMAP.md) |
-| Action sampling inventory | [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) |
+| Soft-mask | [`ACTION_SAMPLING.md`](ACTION_SAMPLING.md) |
+| Policy / next model upgrades | [`PPO_STRATEGY.md`](PPO_STRATEGY.md) |
+| Catalog open todos | [`action-heads/BACKLOG.md`](action-heads/BACKLOG.md) |
 | Blind spots vs lookahead | [`BLINDSPOTS.md`](BLINDSPOTS.md) / [AI2.17](#ai217--blind-spot-remediation-from-arena-diagnostics) |
 | Held dice / mid-check (prime) | [AI2.12](#ai212--held-dice--mid-check-obs--scenarios) |
-| Scenario catalog metadata | [AI2.13](#ai213--scenario-catalog-metadata-api) |
+| Headless binary harness *(won't do)* | [short](#headless-binary-harness-transport-wont-do) · [archive](../archive/BACKLOG-done.md#ai2--headless-binary-harness-transport-wont-do-2026-11) |
+| Binary HTTP `/…/packed` bodies | [AI2.30](#ai230--binary-http-packed-step--submit) |
+| Grant bonus → action/skip (basic game) | [AI2.33](#ai233--grant-bonus-offers-as-actionskip-basic-game) |
+| ActionType structure (decline / reroll / cancel TT) | [AI2.34](#ai234--actiontype-structure-decline-reroll-cancel-tt) |
+| Throw-teammate ActionTypes + non-human one-shot menu | [AI2.35](#ai235--throw-teammate-actiontypes--consumer-menus) |
 | Split train entrypoint | [AI2.14](#ai214--split-train_self_play) |
-| Remove `/choose` + scenario lookahead test | [AI2.16](#ai216--remove-ai-choose--in-process-scenario-lookahead-test) |
+| Re-tune PPO after join-score | [AI2.29](#ai229--retune-ppo-after-factor-heads--join-score) |
 | Root backlog pointer | [`BACKLOG.md` AI2](../BACKLOG.md#deferred--phase-ai2-trainable-model) |
 | Heuristic / lookahead bots | [BACKLOG-done.md AI1](../archive/BACKLOG-done.md#ai1--basic-computer-opponent) |
 | Legal actions (GUI) | `GET /api/matches/{id}/legal-actions` — **not** the AI contract |

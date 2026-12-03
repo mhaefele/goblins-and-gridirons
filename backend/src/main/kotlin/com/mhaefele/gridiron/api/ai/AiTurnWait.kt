@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.api.ai
 
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -11,7 +10,7 @@ import org.springframework.web.server.ResponseStatusException
 import java.time.Duration
 
 /**
- * Block until [forSeat] must act, or the gym episode is over (match result or training window).
+ * Block until [forSeat] must act, or the gym episode is over (match result or sticky lesson final).
  *
  * Waits on [MatchStateWaitHub] signals from [com.mhaefele.gridiron.api.stream.MatchEventHub.publish]
  * — no poll sleep. The computer coach still commits via [com.mhaefele.gridiron.api.MatchGame].
@@ -40,7 +39,7 @@ class AiTurnWait(
     }
 
     private fun ready(state: MatchState, forSeat: TeamSide): Boolean =
-        state.isGameEnded() || TrainingEpisodeEnd.isCoachWindowExceeded(state) || state.actingSeat() == forSeat
+        state.isMatchOrTrainingDone() || state.actingSeat() == forSeat
 
     private companion object {
         val TIMEOUT: Duration = Duration.ofHours(1)

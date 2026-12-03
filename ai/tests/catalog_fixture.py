@@ -6,7 +6,7 @@ plus two claims — enough for curriculum / phase gate tests.
 
 from __future__ import annotations
 
-from gridiron_ai.scenarios import ScenarioCatalog, ScenarioInfo, set_catalog
+from gridiron_ai.train.api.scenarios import ScenarioCatalog, ScenarioInfo, set_catalog
 
 _FIXTURE = ScenarioCatalog.from_entries(
     [
@@ -16,7 +16,9 @@ _FIXTURE = ScenarioCatalog.from_entries(
         ScenarioInfo("THROW_CLOSER_RANGE", "BOARD"),
         ScenarioInfo("THROW_OPEN_RECEIVER", "BOARD"),
         ScenarioInfo("LOOSE_BALL_RUN", "BOARD"),
-        ScenarioInfo("LOOSE_BALL_BOUNCE", "BOARD", difficulty_proxy="LOOSE_BALL_RUN"),
+        ScenarioInfo(
+            "LOOSE_BALL_BOUNCE", "BOARD", difficulty_proxy="LOOSE_BALL_RUN", gates_progress=False
+        ),
         ScenarioInfo("STRIP_AND_SCORE", "BOARD"),
         ScenarioInfo("CLAIM_GRAB_IT", "CLAIM"),
         ScenarioInfo("CLAIM_HUDDLE_UP", "CLAIM"),

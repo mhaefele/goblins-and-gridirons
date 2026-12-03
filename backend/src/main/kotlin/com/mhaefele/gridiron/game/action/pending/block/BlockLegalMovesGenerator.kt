@@ -46,7 +46,8 @@ class BlockLegalMovesGenerator(
         return when (ongoing.stage) {
             OngoingBlock.BlockStage.HANDLE_QUICK_RELEASE -> {
                 val target = board.player(ongoing.targetId)
-                freeShortThrowMovesForQuickRelease(target, board) + LegalAction.ContinueBlock(ongoing.blockerId, ongoing.destination)
+                // Target declines QR free throw ([Skip]); take = short [Throw] rows.
+                freeShortThrowMovesForQuickRelease(target, board) + LegalAction.Skip(ongoing.targetId)
             }
             OngoingBlock.BlockStage.HANDLE_BRACE,
             OngoingBlock.BlockStage.HANDLE_UNDERDOG,
@@ -107,11 +108,8 @@ class BlockLegalMovesGenerator(
         val hasOs = blocker.hasAbility(PlayerAbility.`Second Swing`) && !ongoing.secondSwingUsed
         val faces = ongoing.faces!!
         val assisted = ongoing.assisted
-        val osMoves = if (hasOs) {
-            listOf(
-                LegalAction.ChooseBlockReroll(ongoing.blockerId, ongoing.destination, faces, assisted, false),
-                LegalAction.ChooseBlockReroll(ongoing.blockerId, ongoing.destination, faces, assisted, true),
-            )
+        val spendReroll = if (hasOs) {
+            listOf(LegalAction.ChooseBlockReroll(ongoing.blockerId, ongoing.destination, faces, assisted))
         } else {
             emptyList()
         }
@@ -120,10 +118,12 @@ class BlockLegalMovesGenerator(
         } else {
             emptyList()
         }
+        // Keep held faces = Decline (Skip). When Do-Over also offered, one DeclineBonus covers both don’ts.
         return when {
-            rt.isNotEmpty() && osMoves.isNotEmpty() -> rt + osMoves + LegalAction.DeclineBonus
-            rt.isNotEmpty()                         -> rt + LegalAction.DeclineBonus
-            else                                    -> osMoves
+            rt.isNotEmpty() && spendReroll.isNotEmpty() -> rt + spendReroll + LegalAction.DeclineBonus
+            rt.isNotEmpty()                             -> rt + LegalAction.DeclineBonus
+            spendReroll.isNotEmpty()                    -> spendReroll + LegalAction.Skip(ongoing.blockerId)
+            else                                        -> emptyList()
         }
     }
 

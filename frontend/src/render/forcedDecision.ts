@@ -107,7 +107,7 @@ export function isHeldDiceBonusMix(actions: LegalActionWire[]): boolean {
             hasAdjust = true;
             continue;
         }
-        if (action.kind === "declineBonus") continue;
+        if (action.kind === "declineBonus" || action.kind === "skip") continue;
         if (action.kind === "chooseBlockReroll" || action.kind === "chooseThrowReroll") {
             hasReroll = true;
             continue;
@@ -117,13 +117,23 @@ export function isHeldDiceBonusMix(actions: LegalActionWire[]): boolean {
     return hasAdjust && hasReroll;
 }
 
-/** True when every legal action is an ability re-roll use/keep pair. */
+/** True when every legal action is an ability re-roll spend + keep (Skip / DeclineBonus). */
 export function isAbilityUseOrDeclineOnly(actions: LegalActionWire[]): boolean {
     if (actions.length === 0) return false;
-    const kinds = new Set(actions.map((a) => a.kind));
-    if (kinds.size !== 1) return false;
-    const kind = kinds.values().next().value;
-    return kind === "chooseBlockReroll" || kind === "chooseThrowReroll";
+    let hasSpend = false;
+    let hasKeep = false;
+    for (const action of actions) {
+        if (action.kind === "chooseBlockReroll" || action.kind === "chooseThrowReroll") {
+            hasSpend = true;
+            continue;
+        }
+        if (action.kind === "skip" || action.kind === "declineBonus") {
+            hasKeep = true;
+            continue;
+        }
+        return false;
+    }
+    return hasSpend && hasKeep;
 }
 
 /** True when every legal action is a claim-challenge pick. */
@@ -232,22 +242,24 @@ export function detectForcedDecision(
             actions.find(
                 (a): a is Extract<LegalActionWire, { kind: "declineBonus" }> => a.kind === "declineBonus",
             ) ?? null;
-        const blockUse = actions.find((a) => a.kind === "chooseBlockReroll" && a.reroll) ?? null;
-        const blockKeep = actions.find((a) => a.kind === "chooseBlockReroll" && !a.reroll) ?? null;
-        const throwUse = actions.find((a) => a.kind === "chooseThrowReroll" && a.reroll) ?? null;
-        const throwKeep = actions.find((a) => a.kind === "chooseThrowReroll" && !a.reroll) ?? null;
+        const blockUse = actions.find((a) => a.kind === "chooseBlockReroll") ?? null;
+        const throwUse = actions.find((a) => a.kind === "chooseThrowReroll") ?? null;
+        const keepDecline =
+            actions.find((a) => a.kind === "skip") ??
+            actions.find((a) => a.kind === "declineBonus") ??
+            null;
         const abilityReroll =
-            blockUse != null && blockKeep != null
+            blockUse != null && keepDecline != null
                 ? {
                       use: blockUse,
-                      keep: blockKeep,
+                      keep: keepDecline,
                       useLabel: "Re-roll block dice",
                       keepLabel: "Keep block dice",
                   }
-                : throwUse != null && throwKeep != null
+                : throwUse != null && keepDecline != null
                   ? {
                         use: throwUse,
-                        keep: throwKeep,
+                        keep: keepDecline,
                         useLabel: "Re-roll throw",
                         keepLabel: "Keep throw roll",
                     }
@@ -279,34 +291,42 @@ export function detectForcedDecision(
 
     if (isAbilityUseOrDeclineOnly(actions)) {
         const sample = actions[0]!;
-        if (sample.kind === "chooseBlockReroll") {
-            const use = actions.find((a) => a.kind === "chooseBlockReroll" && a.reroll) ?? null;
-            const decline = actions.find((a) => a.kind === "chooseBlockReroll" && !a.reroll) ?? null;
+        if (sample.kind === "chooseBlockReroll" || actions.some((a) => a.kind === "chooseBlockReroll")) {
+            const use = actions.find((a) => a.kind === "chooseBlockReroll") ?? null;
+            const decline =
+                actions.find((a) => a.kind === "skip") ??
+                actions.find((a) => a.kind === "declineBonus") ??
+                null;
             if (use == null || decline == null) return null;
             const ability = options.pendingAbility ?? null;
+            const sampleBlock = use.kind === "chooseBlockReroll" ? use : sample;
             return {
                 kind: "ability",
                 title: ability != null ? `${playerAbilityLabel(ability)}?` : "Re-roll block dice?",
                 ability,
                 description: options.abilityDescription ?? null,
-                impact: blockRerollImpact(sample),
+                impact: sampleBlock.kind === "chooseBlockReroll" ? blockRerollImpact(sampleBlock) : null,
                 use,
                 decline,
                 useLabel: "Re-roll block dice",
                 declineLabel: "Keep block dice",
             };
         }
-        if (sample.kind === "chooseThrowReroll") {
-            const use = actions.find((a) => a.kind === "chooseThrowReroll" && a.reroll) ?? null;
-            const decline = actions.find((a) => a.kind === "chooseThrowReroll" && !a.reroll) ?? null;
+        if (sample.kind === "chooseThrowReroll" || actions.some((a) => a.kind === "chooseThrowReroll")) {
+            const use = actions.find((a) => a.kind === "chooseThrowReroll") ?? null;
+            const decline =
+                actions.find((a) => a.kind === "skip") ??
+                actions.find((a) => a.kind === "declineBonus") ??
+                null;
             if (use == null || decline == null) return null;
             const ability = options.pendingAbility ?? null;
+            const sampleThrow = use.kind === "chooseThrowReroll" ? use : sample;
             return {
                 kind: "ability",
                 title: ability != null ? `${playerAbilityLabel(ability)}?` : "Re-roll throw?",
                 ability,
                 description: options.abilityDescription ?? null,
-                impact: throwRerollImpact(sample),
+                impact: sampleThrow.kind === "chooseThrowReroll" ? throwRerollImpact(sampleThrow) : null,
                 use,
                 decline,
                 useLabel: "Re-roll throw",

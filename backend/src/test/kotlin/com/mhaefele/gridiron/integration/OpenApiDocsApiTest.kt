@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.integration
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
-import com.mhaefele.gridiron.api.ai.dto.AiFactor
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.integration.support.BaseApiTest
@@ -86,7 +85,25 @@ class OpenApiDocsApiTest : BaseApiTest() {
 
         assertDiscriminatedSealedSchema(schemas, "DomainEvent", DomainEvent::class.java)
         assertDiscriminatedSealedSchema(schemas, "LegalAction", LegalAction::class.java)
-        assertDiscriminatedSealedSchema(schemas, "AiFactor", AiFactor::class.java)
+    }
+
+    @Test
+    fun `Play and Do-Over leaves document requiredBonusCard like BonusCardChoice wire`() {
+        val response = restTemplate.exchange(
+            "/v3/api-docs",
+            HttpMethod.GET,
+            null,
+            object : ParameterizedTypeReference<Map<String, Any>>() {},
+        )
+        assertThat(response.statusCode).isEqualTo(HttpStatus.OK)
+        @Suppress("UNCHECKED_CAST")
+        val schemas = (response.body!!["components"] as Map<String, Any>)["schemas"] as Map<String, Any>
+
+        for (name in listOf("PlayHoldTheLine", "PlayBrace", "AdjustBlockByDoOver", "Mark")) {
+            @Suppress("UNCHECKED_CAST")
+            val props = (schemas[name] as Map<String, Any>)["properties"] as Map<String, Any>
+            assertThat(props).describedAs(name).containsKey("requiredBonusCard")
+        }
     }
 
     @Test

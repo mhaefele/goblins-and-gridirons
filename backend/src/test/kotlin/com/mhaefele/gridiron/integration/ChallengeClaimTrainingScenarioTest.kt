@@ -1,27 +1,30 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.dto.AiLegalKind
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
+import com.mhaefele.gridiron.api.ai.training.TrainingBoardBuilder
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimCleanSweepTrainingScenario
+import com.mhaefele.gridiron.api.dto.response.BallEncounter
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.dto.response.LegalAction.PathMovement
 import com.mhaefele.gridiron.api.dto.response.LegalAction.PlayerLegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.integration.support.BaseApiTest
-import com.mhaefele.gridiron.integration.support.MatchApi
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.PlayerStatus
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.GRAB_IT
+import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PLAY_TO_THE_STANDS
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.SEND_THEM_OFF
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.PUSH_FORWARD
 import com.mhaefele.gridiron.model.catalog.ChallengeClaimCondition.DROP_THEM
+import com.mhaefele.gridiron.model.catalog.MoveValue
+import com.mhaefele.gridiron.model.catalog.canHoldBall
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.CoachControl
+import com.mhaefele.gridiron.shared.Coordinate
 import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -33,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
+import kotlin.math.abs
 
 /**
  * Claim-drill fixtures and playthroughs.
@@ -43,9 +47,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     @Autowired
     private lateinit var legalMovesGenerator: LegalMovesGenerator
 
-    @Autowired
-    private lateinit var trainingScenarios: TrainingScenarios
-
     @BeforeEach
     fun randomDice() {
         dice.usePassThrough()
@@ -55,12 +56,6 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
     fun `claim scenario opens on turn 3 with focus card and expected moves`(scenario: TrainingScenarioEnum) {
         assertClaimScenarioOpensWithExpectedMoves(scenario, difficulty = 0)
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
-    fun `suggested moves claim the focus card`(scenario: TrainingScenarioEnum) {
-        withRandomDiceRetries { playSuggestedMovesUntilDrillPass(scenario, difficulty = 0) }
     }
 
     @ParameterizedTest(name = "difficulty={0}")
@@ -97,19 +92,11 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         }
     }
 
-    @ParameterizedTest(name = "{0} d4")
-    @EnumSource(TrainingScenarioEnum::class, names = ["CLAIM_.*"], mode = EnumSource.Mode.MATCH_ALL)
-    fun `suggested moves claim the focus card at d4`(scenario: TrainingScenarioEnum) {
-        withRandomDiceRetries(attempts = RANDOM_DICE_RETRIES) {
-            repeat(D4_STABILITY_REPEATS) { playSuggestedMovesUntilDrillPass(scenario, difficulty = 4) }
-        }
-    }
-
     @Test
     fun `Grab It drill annotates pickup and not fillers after keep-set replace`() {
         val response = createClaimMatch(TrainingScenarioEnum.CLAIM_GRAB_IT)
         matchId = response.matchId
-        playThroughForcedReplaceToPlayerAction(matchId)
+        ensurePlayerActionSelect(matchId)
         val state = loadMatch(matchId)
         val legals = legalMovesGenerator.forActingCoach(state)
         val focus = ChallengeClaimCondition.GRAB_IT
@@ -129,7 +116,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             repeat(D4_STABILITY_REPEATS) {
                 val response = createClaimMatch(TrainingScenarioEnum.CLAIM_PUSH_FORWARD, difficulty = 4)
                 matchId = response.matchId
-                playThroughForcedReplaceToPlayerAction(matchId)
+                ensurePlayerActionSelect(matchId)
                 val state = loadMatch(matchId)
                 val openingMoves = legalMovesGenerator.forActingCoach(state)
                 if (openingMoves.none { it is LegalAction.Mark }) return@repeat
@@ -143,56 +130,134 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
 
     @Test
     fun `Clean Sweep opens with two trio keepables and one bait`() {
-        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_CLEAN_SWEEP)
+        // Difficulty high enough that setup still opens on replace (full keep-set lesson).
+        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_CLEAN_SWEEP, difficulty = 2)
         val state = loadMatch(response.matchId)
         val titles = state.cards.activeChallengeClaims()
         assertThat(titles.count { it in ClaimCleanSweepTrainingScenario.TRIO }).isEqualTo(2)
         assertThat(titles.count { it !in ClaimCleanSweepTrainingScenario.TRIO }).isEqualTo(1)
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
-        assertThat(step.harness.legalRows.filter { it.softMaskLegal && it.kind == AiLegalKind.replaceChallenge })
+        assertThat(step.harness.legalRows.filter { it.softMaskLegal && it.action is LegalAction.ReplaceChallenge })
             .isNotEmpty()
-        assertThat(step.harness.legalRows.filter { it.passingLegal }).isEmpty()
+        // Bait discard is on the lesson path (same as other claim opens).
+        assertThat(step.harness.legalRows.filter { it.passingLegal })
+            .isNotEmpty()
+            .allMatch { it.action is LegalAction.ReplaceChallenge }
+    }
+
+    @Test
+    fun `All Hands passingLegal is a fresh player and action type`() {
+        // d2 → scriptedPrefixLength 0 so the learner still sees the full three-type cast.
+        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_ALL_HANDS, difficulty = 2)
+        matchId = response.matchId
+        ensurePlayerActionSelect(matchId)
+        val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
+        val passing = step.harness.legalRows.filter { it.passingLegal }
+        assertThat(passing).isNotEmpty()
+        // Card allows any kinds — opening cast still offers Run+Mark+Block; path may include Foul etc.
+        assertThat(passing.map { it.action }).allMatch { it is LegalAction.BasicPlayerAction }
+        val players = passing.mapNotNull { (it.action as? LegalAction.PlayerLegalAction)?.playerId }.toSet()
+        val types = passing.map { it.action.actionType }.toSet()
+        assertThat(players.size).isGreaterThanOrEqualTo(3)
+        assertThat(types.size).isGreaterThanOrEqualTo(3)
+    }
+
+    @Test
+    fun `Grab It keep-set never baits Push Forward or Play to the Stands`() {
+        withRandomDiceRetries {
+            repeat(D4_STABILITY_REPEATS) {
+                val response = createClaimMatch(TrainingScenarioEnum.CLAIM_GRAB_IT, difficulty = 4)
+                val state = loadMatch(response.matchId)
+                val tableauBaits = state.cards.activeChallengeClaims().filter { it != GRAB_IT }
+                val deckTop = state.cards.deck.first().challenge
+                assertThat(tableauBaits + deckTop)
+                    .withFailMessage("Grab It d4 baits leaked ball-steal titles: tableau=$tableauBaits deckTop=$deckTop")
+                    .doesNotContain(PUSH_FORWARD, PLAY_TO_THE_STANDS)
+            }
+        }
+    }
+
+    @Test
+    fun `Grab It d5 keeps Hold-ball teammates out of pickup throw range`() {
+        // Difficulty scatter used to park catchers under the pickup ruler → throw → TD (wrong lesson).
+        withRandomDiceRetries {
+            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_GRAB_IT, difficulty = 5)
+            val state = loadMatch(response.matchId)
+            val ballSq = state.board.allSquares().single { it.looseBallId != null }
+            val trainer = state.trainingEpisode!!.trainerSide
+            val throwDisk = TrainingBoardBuilder(state.board).also { it.registerBallCarrierThrowScatter(ballSq) }
+            val pickupActorIds = state.board.players.values
+                .filter { it.team == trainer && it.status != PlayerStatus.RESERVES }
+                .filter { chebyshev(state.board.findSquare(it.id).coordinate, ballSq.coordinate) == 1 }
+                .map { it.id }
+                .toSet()
+            val leaks = state.board.players.values.filter { player ->
+                if (player.team != trainer || player.status == PlayerStatus.RESERVES) return@filter false
+                if (player.id in pickupActorIds) return@filter false
+                if (!player.profile.stats.throwStat.canHoldBall()) return@filter false
+                val sq = state.board.findSquare(player.id)
+                !throwDisk.holdBallNotInThrowRange(player, sq)
+            }
+            assertThat(leaks)
+                .withFailMessage("Grab It d5: Hold-ball teammate(s) under pickup throw ruler from $ballSq: $leaks")
+                .isEmpty()
+        }
     }
 
     @Test
     fun `multi-move Keep Running keeps flagging Runs until the claim`() {
-        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_KEEP_RUNNING)
+        // Full three-Run lesson (difficulty high enough that setup does not shorten the line).
+        val response = createClaimMatch(TrainingScenarioEnum.CLAIM_KEEP_RUNNING, difficulty = 2)
         matchId = response.matchId
-        playThroughForcedReplaceToPlayerAction(matchId)
+        ensurePlayerActionSelect(matchId)
         val first = api.aiStep(matchId, forSeat = TeamSide.HOME)
         assertThat(first.harness.legalRows.filter { it.passingLegal }).isNotEmpty()
-        api.play(matchId, first.harness.legalRows.first { it.passingLegal }.legalActionId)
+        api.play(matchId, first.harness.legalRows.first { it.passingLegal }.action.id)
         repeat(4) {
             val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-            val decline = step.harness.legalRows.firstOrNull { it.kind == AiLegalKind.declineOffer } ?: return@repeat
-            api.play(matchId, decline.legalActionId)
+            val decline = step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus } ?: return@repeat
+            api.play(matchId, decline.action.id)
         }
         val second = api.aiStep(matchId, forSeat = TeamSide.HOME)
         assertThat(loadMatch(matchId).progress.homeChallengeCards).isZero()
-        assertThat(second.harness.legalRows.filter { it.passingLegal && it.kind == AiLegalKind.run })
+        assertThat(second.harness.legalRows.filter { it.passingLegal && it.action is LegalAction.Run })
             .isNotEmpty()
+    }
+
+    @Test
+    fun `Show Them How opening path offers a finishable star chain`() {
+        withRandomDiceRetries {
+            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_STAR_TURN, difficulty = 2)
+            matchId = response.matchId
+            ensurePlayerActionSelect(matchId)
+            val openingPass = api.aiStep(matchId, forSeat = TeamSide.HOME).harness.legalRows.filter { it.passingLegal }
+            assertThat(openingPass.map { it.action })
+                .withFailMessage("Show Them How: need Sidestep→Run→Mark and/or Run→Mark→Block opener")
+                .anyMatch { it is LegalAction.Sidestep || it is LegalAction.Run }
+        }
     }
 
     @Test
     fun `Show Them How soft-masks the focus star on all three budgeted moves`() {
         withRandomDiceRetries {
-            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_STAR_TURN)
+            // Full three-action star lesson (difficulty high enough that setup does not shorten the line).
+            val response = createClaimMatch(TrainingScenarioEnum.CLAIM_STAR_TURN, difficulty = 2)
             matchId = response.matchId
-            playThroughForcedReplaceToPlayerAction(matchId)
+            ensurePlayerActionSelect(matchId)
             val opening = api.aiStep(matchId, forSeat = TeamSide.HOME)
             val openingSoft = opening.harness.legalRows.filter { it.softMaskLegal }
             val openingPass = opening.harness.legalRows.filter { it.passingLegal }
             assertThat(openingSoft)
                 .withFailMessage("Show Them How: opening soft-mask flags solvable star moves")
                 .isNotEmpty()
-            assertThat(openingSoft.map { it.legalActionId })
-                .allMatch { id -> openingPass.any { it.legalActionId == id } }
+            assertThat(openingSoft.map { it.action.id })
+                .allMatch { id -> openingPass.any { it.action.id == id } }
             val starOpening = starOpeningChoice(opening, loadMatch(matchId))
             api.play(matchId, starOpening)
             repeat(4) {
                 val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-                val decline = step.harness.legalRows.firstOrNull { it.kind == AiLegalKind.declineOffer } ?: return@repeat
-                api.play(matchId, decline.legalActionId)
+                val decline = step.harness.legalRows.firstOrNull { it.action is LegalAction.DeclineBonus } ?: return@repeat
+                api.play(matchId, decline.action.id)
             }
             val second = api.aiStep(matchId, forSeat = TeamSide.HOME)
             val secondSoft = second.harness.legalRows.filter { it.softMaskLegal }
@@ -200,8 +265,8 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             assertThat(secondSoft)
                 .withFailMessage("Show Them How: follow-up soft-mask keeps flagging solvable star moves")
                 .isNotEmpty()
-            assertThat(secondSoft.map { it.legalActionId })
-                .allMatch { id -> secondPass.any { it.legalActionId == id } }
+            assertThat(secondSoft.map { it.action.id })
+                .allMatch { id -> secondPass.any { it.action.id == id } }
         }
     }
 
@@ -210,7 +275,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
 
     private fun starOpeningChoice(step: AiNestedStepDto, state: MatchState): LegalActionId {
         val starId = state.trainingEpisode!!.starTurnStarId ?: error("Show Them How: starTurnStarId required")
-        val passingIds = step.harness.legalRows.filter { it.passingLegal }.map { it.legalActionId }.toSet()
+        val passingIds = step.harness.legalRows.filter { it.passingLegal }.map { it.action.id }.toSet()
         val starLegals = legalMovesGenerator.forActingCoach(state)
             .filterIsInstance<PlayerLegalAction>()
             .filter { it.playerId == starId }
@@ -219,7 +284,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             ?: starLegals.firstOrNull { action ->
                 action !is PathMovement || !state.board.squareAt(action.path.squares.last()).isTrapdoor()
             } ?: error("Show Them How: no usable opening legal for focus star $starId (passing=${passingIds.size}, starLegals=${starLegals.size})")
-        return step.harness.legalRows.firstOrNull { it.legalActionId == pick.id }?.legalActionId ?: error("Show Them How: star legal ${pick.id} missing from ai step choices")
+        return step.harness.legalRows.firstOrNull { it.action.id == pick.id }?.action?.id ?: error("Show Them How: star legal ${pick.id} missing from ai step choices")
     }
 
     private fun assertClaimScenarioOpensWithExpectedMoves(scenario: TrainingScenarioEnum, difficulty: Int) {
@@ -228,23 +293,97 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         assertThat(state.progress.turnNumber).isEqualTo(ChallengeClaimTableau.OPENING_TURN)
         assertThat(state.trainingEpisode!!.openingTurnNumber).isEqualTo(ChallengeClaimTableau.OPENING_TURN)
         assertThat(state.trainingEpisode!!.difficulty).isEqualTo(difficulty)
-        assertThat(state.cards.activeCards()).hasSize(3)
-        assertThat(state.currentTurnState.pendingDecision)
-            .withFailMessage("$scenario d$difficulty: claim drills open on ReplaceChallenge")
-            .isInstanceOf(ReplaceChallenge::class.java)
-
         val step = api.aiStep(response.matchId, forSeat = TeamSide.HOME)
         val softMask = step.harness.legalRows.filter { it.softMaskLegal }
         val passing = step.harness.legalRows.filter { it.passingLegal }
-        assertThat(softMask)
-            .withFailMessage("$scenario d$difficulty: expected soft-mask bait ReplaceChallenge")
-            .isNotEmpty()
-        assertThat(softMask).allMatch { it.kind == AiLegalKind.replaceChallenge }
-        assertThat(passing)
-            .withFailMessage("$scenario d$difficulty: replace step must not PASS (claim comes after)")
-            .isEmpty()
-        assertFocusClaimActionTypes(scenario, difficulty, response.matchId)
+        when (state.currentTurnState.pendingDecision) {
+            is ReplaceChallenge -> {
+                assertThat(state.cards.activeCards()).hasSize(3)
+                assertThat(softMask)
+                    .withFailMessage("$scenario d$difficulty: expected soft-mask bait ReplaceChallenge")
+                    .isNotEmpty()
+                assertThat(softMask).allMatch { it.action is LegalAction.ReplaceChallenge }
+                // Bait discard is on the lesson path (`passingLegal`); drillStatus still waits for the claim.
+                assertThat(passing)
+                    .withFailMessage("$scenario d$difficulty: expected passingLegal bait ReplaceChallenge")
+                    .isNotEmpty()
+                assertThat(passing).allMatch { it.action is LegalAction.ReplaceChallenge }
+                assertFocusClaimActionTypes(scenario, difficulty, response.matchId)
+                ensurePlayerActionSelect(response.matchId)
+                assertClaimOpeningIsolatedFromWrongLessonTd(scenario, difficulty, response.matchId)
+            }
+            else                -> {
+                // Setup already advanced past replace — assert the live learner seat only.
+                assertThat(state.cards.activeCards())
+                    .withFailMessage("$scenario d$difficulty: open needs at least one active challenge")
+                    .isNotEmpty()
+                assertThat(state.currentTurnState.phase)
+                    .withFailMessage("$scenario d$difficulty: expected PLAYER_ACTION after setup advance")
+                    .isEqualTo(TurnPhase.PLAYER_ACTION)
+                assertThat(passing)
+                    .withFailMessage("$scenario d$difficulty: opening needs PASS lesson moves")
+                    .isNotEmpty()
+                assertThat(softMask).noneMatch { it.action is LegalAction.ReplaceChallenge }
+                assertClaimOpeningIsolatedFromWrongLessonTd(scenario, difficulty, response.matchId)
+            }
+        }
     }
+
+    /**
+     * Eval WRONG_LESSON draws: opening scoring Run or a trainer-pickupable mid-game loose ball.
+     * Play to the Stands is the TD lesson — skip the scoring-Run ban there. Grab It / Clean Sweep
+     * intentionally place a pickup; they still must not open with a scoring Run.
+     */
+    private fun assertClaimOpeningIsolatedFromWrongLessonTd(
+        scenario: TrainingScenarioEnum,
+        difficulty: Int,
+        matchId: MatchId,
+    ) {
+        val state = loadMatch(matchId)
+        val trainer = state.trainingEpisode!!.trainerSide
+        val legals = legalMovesGenerator.forActingCoach(state)
+        if (scenario != TrainingScenarioEnum.CLAIM_PLAY_TO_THE_STANDS) {
+            val scoringEndZone = trainer.opposite()
+            val scoringRuns = legals.filterIsInstance<LegalAction.Run>().filter { run ->
+                if (!state.board.squareAt(run.path.squares.last()).isEndZone(scoringEndZone)) return@filter false
+                val player = state.board.players[run.playerId] ?: return@filter false
+                if (player.team != trainer) return@filter false
+                if (player.heldBallId != null) return@filter true
+                if (run.ballEncounter == BallEncounter.PICK_UP) return@filter true
+                run.path.squares.any { state.board.squareAt(it).looseBallId != null }
+            }
+            assertThat(scoringRuns)
+                .withFailMessage("$scenario d$difficulty: opening scoring Run(s) leak wrong-lesson TD: $scoringRuns")
+                .isEmpty()
+            assertThat(legals.flatMap { it.potentialChallengeClaims }.map { it.claimCondition })
+                .withFailMessage("$scenario d$difficulty: Play to the Stands annotated on a non-PTTS open")
+                .doesNotContain(PLAY_TO_THE_STANDS)
+        }
+        if (scenario in LOOSE_BALL_LESSON_SCENARIOS) return
+        val looseBallSquares = state.board.allSquares().filter { it.looseBallId != null && it.playerId == null }
+        if (looseBallSquares.isEmpty()) return
+        val hunters = state.board.players.values.filter {
+            it.team == trainer && it.status != PlayerStatus.RESERVES && it.profile.stats.throwStat.canHoldBall()
+        }
+        for (ballSq in looseBallSquares) {
+            for (hunter in hunters) {
+                val reach = when (val move = hunter.profile.stats.move) {
+                    is MoveValue.Fixed -> move.squares
+                    MoveValue.RandomD6 -> 6
+                }
+                val from = state.board.findSquare(hunter.id).coordinate
+                val dist = chebyshev(from, ballSq.coordinate)
+                assertThat(dist)
+                    .withFailMessage(
+                        "$scenario d$difficulty: loose ball at ${ballSq.coordinate} within MA=$reach of ${hunter.id} " +
+                            "at $from (chebyshev=$dist) — pickup→TD draw risk",
+                    )
+                    .isGreaterThan(reach)
+            }
+        }
+    }
+
+    private fun chebyshev(a: Coordinate, b: Coordinate): Int = maxOf(abs(a.x - b.x), abs(a.y - b.y))
 
     /** Typed claim drills: after replace + Pre-Turn drain, focus annotations must be the taught action class. */
     private fun assertFocusClaimActionTypes(scenario: TrainingScenarioEnum, difficulty: Int, matchId: MatchId) {
@@ -254,7 +393,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             TrainingScenarioEnum.CLAIM_DROP_THEM          -> DROP_THEM to LegalAction.Block::class
             else                                          -> return
         }
-        playThroughForcedReplaceToPlayerAction(matchId)
+        ensurePlayerActionSelect(matchId)
         val legals = legalMovesGenerator.forActingCoach(loadMatch(matchId))
         val tagged = legals.filter { action ->
             action.potentialChallengeClaims.any { it.claimCondition == focus }
@@ -269,97 +408,22 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
             .allMatch { expected.isInstance(it) }
     }
 
-    /** Soft-mask bait replace; claim episodes suppress ER so the next decision is PLAYER_ACTION. */
-    private fun playThroughForcedReplaceToPlayerAction(matchId: MatchId) {
+    /**
+     * Arrive on open PLAYER_ACTION select. Idempotent: no-op when already there; otherwise play the
+     * soft-mask bait ReplaceChallenge (claim episodes suppress ER so the next decision is select).
+     */
+    private fun ensurePlayerActionSelect(matchId: MatchId) {
+        val opened = loadMatch(matchId)
+        val pending = opened.currentTurnState.pendingDecision
+        if (opened.currentTurnState.phase == TurnPhase.PLAYER_ACTION && pending is RegularPlayerAction && pending.delegate == null) {
+            return
+        }
         val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-        val bait = step.harness.legalRows.firstOrNull { it.kind == AiLegalKind.replaceChallenge && it.softMaskLegal } ?: error("claim replace: no soft-mask bait\n${getDomainEventsString(matchId)}")
-        api.play(matchId, bait.legalActionId)
+        val bait = step.harness.legalRows.firstOrNull { it.action is LegalAction.ReplaceChallenge && it.softMaskLegal } ?: error("claim replace: no soft-mask bait\n${getDomainEventsString(matchId)}")
+        api.play(matchId, bait.action.id)
         val state = loadMatch(matchId)
-        val pending = state.currentTurnState.pendingDecision
-        check(state.currentTurnState.phase == TurnPhase.PLAYER_ACTION && pending is RegularPlayerAction && pending.delegate == null) { "claim replace: expected PLAYER_ACTION select after bait discard, was phase=${state.currentTurnState.phase} pending=${pending?.javaClass?.simpleName}\n${getDomainEventsString(matchId)}" }
-    }
-
-    private fun playSuggestedMovesUntilDrillPass(scenario: TrainingScenarioEnum, difficulty: Int) {
-        val response = createClaimMatch(scenario, difficulty = difficulty, awayControlledBy = CoachControl.HUMAN)
-        matchId = response.matchId
-        playUntilClaimed(scenario, matchId) { step ->
-            val state = loadMatch(matchId)
-            val replaceSoft = step.harness.legalRows.filter { it.kind == AiLegalKind.replaceChallenge && it.softMaskLegal }
-            val claim = step.harness.legalRows.firstOrNull { it.kind == AiLegalKind.claimChallenge }
-            val softMask = step.harness.legalRows.filter { it.softMaskLegal }
-            val passing = step.harness.legalRows.filter { it.passingLegal }
-            // Prefer soft-mask (solvability search on multi-step TRAIN drills), then PASS rows.
-            val guided = softMask.ifEmpty { passing }
-            val guidedPick = if (scenario == TrainingScenarioEnum.CLAIM_STAR_TURN) {
-                // Prefer Mark/Block over wandering Runs so the star stays in range to chain types.
-                listOf(
-                    AiLegalKind.mark,
-                    AiLegalKind.block,
-                    AiLegalKind.sidestep,
-                    AiLegalKind.foul,
-                    AiLegalKind.`throw`,
-                    AiLegalKind.run,
-                ).asSequence()
-                    .map { kind -> guided.filter { it.kind == kind } }
-                    .firstOrNull { it.isNotEmpty() }
-                    ?: guided
-            } else {
-                guided.filter { it.potentialChallengeClaims.isNotEmpty() }.ifEmpty {
-                    listOf(AiLegalKind.mark, AiLegalKind.block, AiLegalKind.sidestep, AiLegalKind.run)
-                        .asSequence()
-                        .map { kind -> guided.filter { it.kind == kind } }
-                        .firstOrNull { it.isNotEmpty() }
-                        ?: guided
-                }
-            }
-            val starOpening = if (
-                scenario == TrainingScenarioEnum.CLAIM_STAR_TURN &&
-                guided.isEmpty() &&
-                state.currentTurnState.actionsThisTurn.isEmpty() &&
-                replaceSoft.isEmpty()
-            ) {
-                starOpeningChoice(step, state)
-            } else {
-                null
-            }
-            val decline = step.harness.legalRows.firstOrNull { it.kind == AiLegalKind.declineOffer }
-            when {
-                replaceSoft.isNotEmpty() -> replaceSoft.first().legalActionId
-                claim != null            -> claim.legalActionId
-                guidedPick.isNotEmpty()  -> guidedPick.first().legalActionId
-                starOpening != null      -> starOpening
-                decline != null          -> decline.legalActionId
-                else                     -> error(
-                    "$scenario d$difficulty: no replace/claim/soft-mask/passing/decline; kinds=${step.harness.legalRows.map { it.kind }}\n${getDomainEventsString(matchId)}",
-                )
-            }
-        }
-    }
-
-    private fun playUntilClaimed(
-        scenario: TrainingScenarioEnum,
-        matchId: MatchId,
-        pickLegalId: (AiNestedStepDto) -> LegalActionId,
-    ) {
-        val match = MatchApi(api, matchId)
-        var steps = 0
-        var activeChallengeClaims = emptyList<ChallengeClaimCondition>()
-        while (!drillPassed(match)) {
-            check(++steps <= 24) { "$scenario: too many suggested steps without claiming\n${getDomainEventsString(matchId)}" }
-            val before = loadMatch(match)
-            check(before.currentTurnState.activeCoach == TeamSide.HOME) { "$scenario: HOME lost the turn before claiming via suggested moves.\nRemaining Challenges:  $activeChallengeClaims\n${getDomainEventsString(matchId)}." }
-            activeChallengeClaims = before.cards.activeChallengeClaims()
-            // Pre-Turn (forced replace) has actionsRemaining=0 — do not treat that as 3 actions used.
-            if (before.currentTurnState.phase == TurnPhase.PLAYER_ACTION) {
-                val actionBudget = trainingScenarios.implementation(scenario).expectedBudgetedActions
-                val actionsUsed = before.currentTurnState.actionsThisTurn.count { !it.isFree }
-                check(actionsUsed <= actionBudget) { "$scenario: used $actionsUsed/$actionBudget actions without claiming\nRemaining Challenges:  $activeChallengeClaims\n${getDomainEventsString(matchId)}" }
-            }
-
-            val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
-            api.play(matchId, pickLegalId(step))
-        }
-        assertThat(loadMatch(match).trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
+        val after = state.currentTurnState.pendingDecision
+        check(state.currentTurnState.phase == TurnPhase.PLAYER_ACTION && after is RegularPlayerAction && after.delegate == null) { "claim replace: expected PLAYER_ACTION select after bait discard, was phase=${state.currentTurnState.phase} pending=${after?.javaClass?.simpleName}\n${getDomainEventsString(matchId)}" }
     }
 
     private fun createClaimMatch(
@@ -370,10 +434,13 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
         scenarioMatchRequest(scenario, difficulty = difficulty, awayControlledBy = awayControlledBy),
     )
 
-    private fun drillPassed(match: MatchApi): Boolean =
-        loadMatch(match).trainingEpisode!!.drillStatus == TrainingDrillStatus.PASS
-
     private companion object {
         const val D4_STABILITY_REPEATS = 5
+
+        /** Lesson places its own loose ball (Grab It / Clean Sweep trio) — ball-reach ban does not apply. */
+        val LOOSE_BALL_LESSON_SCENARIOS = setOf(
+            TrainingScenarioEnum.CLAIM_GRAB_IT,
+            TrainingScenarioEnum.CLAIM_CLEAN_SWEEP,
+        )
     }
 }

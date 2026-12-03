@@ -35,7 +35,6 @@ class RulebookFidelityApiTest : BaseApiTest() {
 
     @Test
     fun `kickoff places setup ball on trapdoor without bounce and coach A skips first pre-turn`() {
-        dice.queueD6(4) // AWAY wins toss → HOME is Coach A (loser)
         val match = api.createAndStartMatch(api.defaultCreateMatchRequest())
         placeAllInitialPieces(match)
 
@@ -71,16 +70,13 @@ class RulebookFidelityApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `coin toss loser is Coach A`() {
-        dice.queueD6(2) // HOME wins 1–3 → AWAY is Coach A
-        val awayIsA = api.createAndStartMatch(api.defaultCreateMatchRequest())
+    fun `explicit coachA is Coach A without scripting a toss`() {
+        val awayIsA = api.createAndStartMatch(api.defaultCreateMatchRequest(coachA = TeamSide.AWAY))
         placeAllInitialPieces(awayIsA)
         assertThat(api.gameState(awayIsA).activeCoach).isEqualTo(TeamSide.AWAY)
         assertThat(loadMatch(awayIsA).config.coachA).isEqualTo(TeamSide.AWAY)
 
-        dice.reset()
-        dice.queueD6(5) // AWAY wins 4–6 → HOME is Coach A
-        val homeIsA = api.createAndStartMatch(api.defaultCreateMatchRequest())
+        val homeIsA = api.createAndStartMatch(api.defaultCreateMatchRequest(coachA = TeamSide.HOME))
         placeAllInitialPieces(homeIsA)
         assertThat(api.gameState(homeIsA).activeCoach).isEqualTo(TeamSide.HOME)
         assertThat(loadMatch(homeIsA).config.coachA).isEqualTo(TeamSide.HOME)

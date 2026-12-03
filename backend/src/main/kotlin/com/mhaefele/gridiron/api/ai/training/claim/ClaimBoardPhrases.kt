@@ -30,6 +30,8 @@ internal object ClaimBoardPhrases {
     /**
      * "Place a runner next to a loose ball, too far from the scoring End Zone to score after pickup."
      * Beyond-move + avoid around the ball keep Grab It from leaking Play to the Stands after pickup.
+     * [TrainingBoardBuilder.registerBallCarrierThrowScatter] on the ball square blocks Hold-ball
+     * difficulty scatter under the pickup throw ruler (pickup → throw → teammate TD).
      */
     fun placeRunnerBesideLooseBall(setup: TrainingBoardBuilder, trainerSide: TeamSide) {
         val scoringEndZone = trainerSide.opposite()
@@ -46,6 +48,7 @@ internal object ClaimBoardPhrases {
         setup.markScatterAvoid(runner)
         val ballSquare = setup.emptyAdjacentSquares(runner.square) { setup.beyondMoveOf(scoringEndZone)(runner.player)(it) }.random()
         setup.markScatterAvoid(setup.placeLooseBallAt(ballSquare))
+        setup.registerBallCarrierThrowScatter(ballSquare)
         setup.emptyAdjacentSquares(ballSquare).filter { it != runner.square }.forEach { setup.markScatterAvoid(it) }
         setup.markOppositionScatterAvoid(ballSquare, *setup.emptyAdjacentSquares(ballSquare).toTypedArray())
     }
@@ -416,17 +419,17 @@ internal object ClaimBoardPhrases {
     }
 
     /**
-     * Show Them How: one focus star and one opposition player. Picks a variant generator
-     * (adjacent, in run range, star prone, foul, throw) — each self-contained, shared helpers below.
+     * Show Them How: one focus star and one opposition player.
+     * Live drill picks ADJACENT / IN_RUN_RANGE only; other enum arms remain for bank expanders.
      */
     fun placeStarTurnCast(setup: TrainingBoardBuilder, trainerSide: TeamSide) =
-        placeStarTurnCast(setup, trainerSide, StarTurnVariant.entries.random())
+        placeStarTurnCast(setup, trainerSide, listOf(StarTurnVariant.ADJACENT, StarTurnVariant.IN_RUN_RANGE).random())
 
     internal fun placeStarTurnCast(setup: TrainingBoardBuilder, trainerSide: TeamSide, variant: StarTurnVariant, starHoldsBall: Boolean = false) {
         placeStarTurn(setup, trainerSide, variant, starHoldsBall)
     }
 
-    /** Opening geometry — one variant picked at random by [placeStarTurnCast]. */
+    /** Opening geometry — live lesson uses [ADJACENT] / [IN_RUN_RANGE]; others for bank / probes. */
     internal enum class StarTurnVariant(
         val opponentStanding: Boolean,
         val starProne: Boolean,

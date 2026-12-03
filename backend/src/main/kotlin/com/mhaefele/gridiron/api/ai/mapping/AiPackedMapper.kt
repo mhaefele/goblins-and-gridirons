@@ -20,7 +20,6 @@ class AiPackedMapper(
             schemaVersion = step.schemaVersion,
             policy = AiStepPolicyDto(
                 obs = AiPackedObsDto(obsPacker.pack(step.policy.obs).toList()),
-                legalMoves = step.policy.legalMoves,
             ),
             harness = step.harness,
         )

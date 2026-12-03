@@ -26,6 +26,8 @@ Log lines include `tags=…`. **Family tags** separate *we failed to score* from
 
 Structural tags (`tableau-replace`, `bonus-choice`) are orthogonal — not “scoring type,” but decision-class at the split.
 
+Stdout also prints **per-challenge title aggregates** (advisor-us excess on `missed-claim`, model-them excess on `left-claim-open`, plus titles on the active tableau at those splits). Paste those tables under the sample run when refreshing.
+
 **Reading heuristic results:** high interesting/disagreement rate ⇒ the model often loses shared-dice turn forks to the scripted bot (decision-quality gaps). Low interesting rate but weak full-game `eval_vs-heuristic` ⇒ style / long-horizon / opponent-induced positions, not single-step “heuristic pick scored better.” Slightly worse full-game winrate vs heuristic than vs lookahead is plausible (expert/LA training style-matches the model; heuristic creates different trees).
 
 Backlog follow-ups: [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics) (and children).
@@ -34,82 +36,115 @@ Backlog follow-ups: [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena
 
 ## Sample run — fat lookahead (snapshot)
 
-Captured from `BlindSpotArenaTest` fat-lookahead defaults (`games=30`, `seed=42`, ONNX `general`, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
+Captured 2026-12-03 (America/New_York) from `BlindSpotArenaTest#scan general vs fat lookahead` (`games=30`, `seed=42`, ONNX `general` schema 27, advisor think 1s, model seat HOME). Re-run to refresh — live-match dice still vary; fork compares stay dice-fair.
 
 | Metric | Value |
 |--------|------:|
 | Games | 30 |
-| Action disagreements (model ≠ advisor) | 1203 |
-| Interesting findings | 469 |
-| Interesting / disagreements | 39% |
+| Action disagreements (model ≠ advisor) | 1052 |
+| Interesting findings | 356 |
+| Interesting / disagreements | 34% |
 
 ### Offense vs defense (mutually exclusive family split)
 
-Among the 469 interesting findings:
+Among the 356 interesting findings:
 
 | Bucket | Count | Share |
 |--------|------:|------:|
-| **Offense only** (`offense-miss`, no `defense-leak`) | 205 | 44% |
-| **Defense only** (`defense-leak`, no `offense-miss`) | 135 | 29% |
-| **Both** (missed our score *and* leaked theirs) | 128 | 27% |
-| Neither family (structural / catch-all only) | 1 | &lt;1% |
+| **Offense only** (`offense-miss`, no `defense-leak`) | 129 | 36% |
+| **Defense only** (`defense-leak`, no `offense-miss`) | 115 | 32% |
+| **Both** (missed our score *and* leaked theirs) | 112 | 32% |
+| Neither family (structural / catch-all only) | 0 | 0% |
 
-So roughly **7 in 10** interesting splits involve us under-scoring vs the advisor; **over half** involve letting them score more; **about a quarter** are both at once.
+So roughly **2 in 3** interesting splits involve us under-scoring vs the advisor; **~64%** involve letting them score more; **about 32%** are both at once. Vs the 2026-12-01 snapshot, interesting rate fell (39% → 34%) and the family mix is more balanced (offense-only no longer ~43%).
 
 ### Leaf + family tag rates
 
-Shares are of the 469 interesting findings. Tags stack (213 findings had ≥2 leaf tags). Family rows count any leaf in that family.
+Shares are of the 356 interesting findings. Tags stack (147 findings / 41% had ≥2 leaf tags). Family rows count any leaf in that family.
 
 | Tag | Count | Share | Role |
 |-----|------:|------:|------|
-| `offense-miss` | 333 | 71% | family |
-| `defense-leak` | 263 | 56% | family |
-| `missed-claim` | 295 | 63% | offense — we missed a claim |
-| `left-claim-open` | 230 | 49% | defense — they claimed more on our fork |
-| `tableau-replace` | 74 | 16% | structural — wrong challenge discard |
-| `missed-td` | 59 | 13% | offense — we missed a TD |
-| `left-td-open` | 47 | 10% | defense — they TD’d on our fork |
-| `bonus-choice` | 15 | 3% | structural — Play vs Decline / adjust |
-| `missed-clean-sweep` | 10 | 2% | offense — we missed the +2 sweep |
-| `turn-shape` | 1 | &lt;1% | catch-all |
+| `offense-miss` | 241 | 68% | family |
+| `defense-leak` | 227 | 64% | family |
+| `missed-claim` | 233 | 65% | offense — we missed a claim |
+| `left-claim-open` | 204 | 57% | defense — they claimed more on our fork |
+| `left-td-open` | 39 | 11% | defense — they TD’d on our fork |
+| `bonus-choice` | 18 | 5% | structural — Play vs Decline / adjust |
+| `tableau-replace` | 13 | 4% | structural — wrong challenge discard |
+| `missed-td` | 11 | 3% | offense — we missed a TD |
+| `missed-clean-sweep` | 8 | 2% | offense — we missed the +2 sweep |
 
-**Read:** Claim economy dominates both sides (missed-claim + left-claim-open). TD misses and TD leaks are smaller but clear and separate. Tableau replace is common (~1/6) and is **not** a scoring-type miss — it changes which cards exist for later claim fights.
+**Read:** Claim economy still dominates both sides (`missed-claim` + `left-claim-open`). TD finishing stays far better than schema-15 (~13% `missed-td`), though this run is a bit noisier than 2026-12-01 (3% vs 0.5%). The shy-of-lookahead story remains almost entirely claim fights.
 
-### Remediation SWAG (fix type × difficulty)
+### Challenge titles (claim economy)
 
-Difficulty is a **rough IC-week SWAG** for a first useful improvement (not “fully solved”). Prefer the cheapest lever that moves the BlindSpotArena tag rate. Backlog children are ordered the same way in [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics).
+Multiset excess from scoring notes (`+"Title"`). Counts can exceed finding counts when one fork banks several claims.
 
-#### Scenario / curriculum first
+**Missed-claim** — advisor banked these; we did not (n=264 title hits):
 
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `missed-td` | **Scenario/curriculum** → light TD shaping audit | **S** | TD_RUN-style boards already exist; extend geometry / difficulty scatter + retrain slice. | [AI2.17a](BACKLOG.md#ai217a--missed-touchdown) |
-| `tableau-replace` | **Scenario/curriculum** — claim drills open on forced replace (keep claimable; discard bait). Standalone `CHALLENGE_REPLACE` still exposure-only. | **S–M** | Lookahead deepens claim lines after replace; tableau leaf weight kept small vs banked points. | [AI2.17e](BACKLOG.md#ai217e--challenge-tableau-replace) |
-| `missed-claim` | **Scenario/curriculum** (claim families) → expert weight / soft-mask | **M** | Many titles × board setups; highest volume. | [AI2.17b](BACKLOG.md#ai217b--missed-challenge-claims) |
-| `left-claim-open` | **Scenario/curriculum** (deny their claim) → defense shaping | **M–L** | High volume + fuzzy “don’t give them facts.” Gated: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Exposure-only: `DENY_PICKUP`, `DENY_LOCK_THEM_DOWN`. | [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims) |
+| Challenge | Count |
+|-----------|------:|
+| All Hands! | 78 |
+| Send Them Off! | 28 |
+| Keep Running! | 26 |
+| Lock Them Down! | 26 |
+| Hold the Pit! | 23 |
+| Star Turn! | 19 |
+| Fan Out! | 16 |
+| Huddle Up! | 13 |
+| Strip It! | 10 |
+| Grab It! | 7 |
+| Drop Them! | 7 |
+| Connect! | 5 |
+| Push Forward! | 4 |
+| Thread the Needle! | 1 |
+| Play to the Stands! | 1 |
 
-#### Reward / shaping first
+**Left-claim-open** — they banked these more on our fork (n=227 title hits):
 
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `missed-clean-sweep` | **Reward/shaping** (`claimsThisTurn`) → one multi-claim scenario | **S** | Rare leaf; tiny shaping term + one graded drill. | [AI2.17c](BACKLOG.md#ai217c--missed-clean-sweep) |
-| `left-td-open` | **Reward/shaping** (defense / opp-carrier) → `DENY_TD` landed (board drill) | **M** | Careful shaping so offense doesn’t collapse. | [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims) |
+| Challenge | Count |
+|-----------|------:|
+| Send Them Off! | 42 |
+| All Hands! | 34 |
+| Keep Running! | 31 |
+| Star Turn! | 22 |
+| Lock Them Down! | 20 |
+| Hold the Pit! | 14 |
+| Grab It! | 13 |
+| Drop Them! | 12 |
+| Connect! | 10 |
+| Strip It! | 9 |
+| Huddle Up! | 7 |
+| Play to the Stands! | 6 |
+| Push Forward! | 4 |
+| Fan Out! | 2 |
+| Thread the Needle! | 1 |
 
-#### Mid-check / obs (blocked)
+**Active tableau** at claim-related splits (context only; n=979 slot titles) — top: All Hands! (158), Send Them Off! (104), Strip It! (91), Lock Them Down! (82), Keep Running! (80), Connect! (79).
 
-| Tag | Fix type (primary → secondary) | Diff | Why that swag | Backlog |
-|-----|--------------------------------|------|---------------|---------|
-| `bonus-choice` | **Mid-check/obs** ([AI2.12](BACKLOG.md#ai212--held-dice--mid-check-obs--scenarios)) → bonus scenarios | **M** (blocked) | Wrong layer until held-dice scenarios are green. | AI2.12 |
+### Remediation
 
-**Fix-type legend**
+Tickets + difficulty SWAG live under [AI2.17](BACKLOG.md#ai217--blind-spot-remediation-from-arena-diagnostics) (and children). This file owns **taxonomy + sample rates**; do not keep a second remediation table here. Prefer the cheapest lever that moves the BlindSpotArena tag rate (scenario/curriculum → reward/shaping → obs).
 
-| Type | What you actually change |
-|------|---------------------------|
-| Scenario/curriculum | New/extended Kotlin `TrainingScenario` boards + grades; unlock in curriculum |
-| Reward/shaping | `reward.py` profile knobs / terms (margin still dominant) |
-| Expert / soft-mask | Import weights, soft-mask bias on legal rows (not hard mask) |
-| Obs / legal hints | Stronger claim/TD affordances on DTO/legals ([AI2.8](BACKLOG.md#ai28--evaluate-obs-enrichment-vs-truncated-legals)) — only if board-only is proven blind |
-| Mid-check / bonus | Held-check obs + bonus-offer drills ([AI2.12](BACKLOG.md#ai212--held-dice--mid-check-obs--scenarios)) |
+---
+
+## Reward-profile separation (full-game evals)
+
+Latest Dec-2 morning batch under `ai/output/evals/{profile}/` (~200 games each; eval is **shaping-off**). Files: `eval_vs-lookahead_20261202_11*.json` / matching `eval_vs-heuristic_*`.
+
+| Profile | WR vs LA | score_diff | TD us / them | claim us / them | WR vs heuristic |
+|---------|---------:|-----------:|-------------:|----------------:|----------------:|
+| baseline | 0.335 | −2.52 | 3.02 / 2.20 | 4.58 / 7.67 | 0.510 |
+| general | 0.275 | −3.46 | 2.73 / 2.00 | 4.75 / 8.01 | 0.415 |
+| spread | 0.290 | −2.66 | 3.05 / 2.13 | 4.95 / 8.18 | 0.520 |
+| defense | 0.345 | −2.14 | 2.39 / 1.55 | 4.86 / 7.92 | 0.530 |
+
+**Where profiles actually move the needle**
+
+- **Defense still hits its axis:** fewest TDs conceded (1.55 vs LA; 0.63 vs HEU) and fewest scored — best LA WR this batch (0.345) despite quieter offense.
+- **Shaped ≠ better than baseline this batch:** general (0.275) and spread (0.290) trail baseline (0.335) vs LA; vs HEU, general also lags (0.415 vs 0.510) while spread/defense ≈ baseline+.
+- **Spread ≈ general** by construction: the only extra term is `covering_radius_delta_bonus` at approach-ball scale. Too quiet to pull WR apart; claim/TD counts stay within noise of general.
+- **Why they feel close overall:** shared `scenario_b` fork, shared train opponent mix, shared light ball base across shaped presets, and eval with shaping off — so only train-time policy drift remains. Prior schema-27 snapshot had shaped > baseline; this Dec-2 batch flips that for general — treat headline WR as noisy across batches, trust the defense TD axis more.
 
 ---
 
@@ -132,7 +167,7 @@ Advisor fork banks `+4us Touchdown`; model path does not on the same shared-dice
 
 #### A2. Missed challenge claim (`missed-claim`) — [AI2.17b](BACKLOG.md#ai217b--missed-challenge-claims)
 
-Advisor earns named claims the model never banks (many **auto-claims** on the completing action). Highest-volume leaf in the 30-game sample (~63%).
+Advisor earns named claims the model never banks (many **auto-claims** on the completing action). Highest-volume leaf in the 30-game sample (~72%). Per-title ranking lives in the sample run’s **Challenge titles** table (refresh with BlindSpotArena).
 
 - **Fix type:** Scenario/curriculum by claim title → expert/soft-mask
 - **Difficulty:** **M**
@@ -158,7 +193,7 @@ Advisor banks three claims + `+2us Clean Sweep` in the window; model stops short
 
 #### B2. Left claim open (`left-claim-open`) — [AI2.17d](BACKLOG.md#ai217d--defense-leaks-td--claims)
 
-**They** bank more / different challenge claims on the model fork (~49%). Often paired with offense misses (same soft turn shape).
+**They** bank more / different challenge claims on the model fork (~50%). Often paired with offense misses (same soft turn shape). Per-title ranking in the sample run’s **Challenge titles** table.
 
 - **Fix type:** Scenario/curriculum (deny their claim facts) → defense shaping
 - **Difficulty:** **M–L**
@@ -198,7 +233,7 @@ Advisor better without a clear offense/defense leaf. Almost empty once families 
 ## Reading a finding
 
 ```text
-g=1 turn=1 split=5 tags=missed-td,offense-miss model=RUN_h5_… advisor=RUN_h4_…
+g=1 turn=1 disagree=5 tags=missed-td,offense-miss model=RUN_h5_… advisor=RUN_h4_…
   active: "Keep Running!"(+2), "Fan Out!"(+1), "Play to the Stands!"(+1)
   ownPts m=0 a=4 ownDiff m=0 a=4 oppDiff m=0 a=4
   model scored through opp: (none)

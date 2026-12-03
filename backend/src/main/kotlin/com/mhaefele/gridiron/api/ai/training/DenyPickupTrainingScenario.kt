@@ -21,15 +21,13 @@ import org.springframework.stereotype.Component
  * (scatter can invent a better Run) — exposure-only until the board is tighter.
  */
 @Component
-class DenyPickupTrainingScenario : AbstractTrainingScenario() {
+internal class DenyPickupTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_PICKUP
-    override val gatesProgress = false
-    override val lookaheadSolveEval = false
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
         ClaimBoardPhrases.placeDenyPickupThreat(setup, trainerSide)
         val clearAround = setup.scatterAvoidZones()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, opponentAvoid = clearAround, trainerAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =
@@ -37,17 +35,20 @@ class DenyPickupTrainingScenario : AbstractTrainingScenario() {
 
     override fun validateBoard(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>) {
         require(state.cards.activeCards().any { it.challenge == GRAB_IT }) { "${scenario.name}: Grab It! must be active" }
-        require(legals.any { isSoftMaskOpeningMove(it, state, trainerSide) }) { "${scenario.name}: no legal Block on the pickup threat" }
     }
 
-    override fun isSoftMaskOpeningMove(action: LegalAction, state: MatchState, trainerSide: TeamSide): Boolean {
+    override fun isPassingScenarioMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean {
         if (action !is LegalAction.Block) return false
-        val targetId = state.board.squareAt(action.destination).playerId ?: return false
-        val target = state.board.players[targetId] ?: return false
-        if (target.team != trainerSide.opposite() || target.status != PlayerStatus.STANDING) return false
-        val targetSq = state.board.findSquare(target.id)
-        return state.board.allSquares().any { ball ->
-            ball.looseBallId != null && distance(ball, targetSq, state.board) == 1
+        else {
+            val targetId = state.board.squareAt(action.destination).playerId ?: return false
+            val target = state.board.players[targetId] ?: return false
+            if (target.team != trainerSide.opposite() || target.status != PlayerStatus.STANDING) return false
+            else {
+                val targetSq = state.board.findSquare(target.id)
+                return state.board.allSquares().any { ball ->
+                    ball.looseBallId != null && distance(ball, targetSq, state.board) == 1
+                }
+            }
         }
     }
 }

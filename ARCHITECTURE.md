@@ -126,7 +126,7 @@ The frontend never hand-copies backend DTOs. The backend emits an **OpenAPI 3 sp
 
 ## Product direction (high level)
 
-Shipped: playable engine API, human GUI, and heuristic computer opponents. In progress: trainable AI ([`ai/`](ai/README.md)) served back to the engine as an ONNX opponent. Full product goals and engine milestones: [backend § Long-term product goals](backend/ARCHITECTURE.md#long-term-product-goals); deferred rules: [BACKLOG](BACKLOG.md) Future / D1–D4 / AI1–AI2.
+Shipped: playable engine API, human GUI, and heuristic computer opponents ([AI1](archive/BACKLOG-done.md#ai1--basic-computer-opponent)). In progress: trainable AI ([`ai/`](ai/README.md) / [`ai/BACKLOG.md`](ai/BACKLOG.md)) served back as an ONNX opponent. Full product goals: [backend § Long-term product goals](backend/ARCHITECTURE.md#long-term-product-goals); deferred rules: [BACKLOG](BACKLOG.md) Future / D4.
 
 ---
 

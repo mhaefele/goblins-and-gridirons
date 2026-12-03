@@ -8,6 +8,14 @@ owns all of this; the Python harness consumes difficulty and catalog metadata on
 **Harness / curriculum:** [`ai/OWNERSHIP.md`](../ai/OWNERSHIP.md) · [`ai/TRAINING_ROADMAP.md`](../ai/TRAINING_ROADMAP.md)  
 **HTTP:** `GET /api/ai/training/scenarios`, `POST` scenario match creation via `TrainingScenarios.openScenario`
 
+**Ownership:** `TrainingScenarios` opens episodes and updates sticky stamps after menus /
+submits — match coordinators (`MatchGame`, `MatchActionRunner`) and catalog / open
+callers. Finished / PASS / in-progress / episode-over reads live on `MatchState` (the
+`drillStatus` stamp); waiters and AI HTTP do not inject `TrainingScenarios` as a clock
+and do not recompute openness from turn number / acting seat. Script beans stay private.
+HTTP catalog stays harness-facing only (name / family / proxy / gates). Static
+path/budget/proxy/LA-solve facts live on `TrainingScenarioEnum` (`when (this)`).
+
 ---
 
 ## Why scenarios exist
@@ -43,14 +51,21 @@ Every new random dimension (extra reserves, variant generators, scatter order) t
 coverage for that risk. Validation + retries are the safety net, not proof the lesson is
 unique.
 
-**Grading matches the lesson, not always the outcome**
+**`passingLegal` vs grade**
+
+`passingLegal` = on the **lesson path** toward drill PASS (including intermediate steps on
+multi-move drills), blanked when ``actionsRemaining`` cannot finish
+(`[budgetedActionsStillNeededForPass]` — claim annotations do not encode budget left).
+`TrainingDrillStatus` / trainingOutcome owns the actual PASS grade.
+Soft-mask may be wider (path + fail distractors). One-shot drills: path click grades PASS
+by default; multi-step / claim drills use `isPass` or `touchdownPassPolicy` (card banked, Run-only TD, …).
 
 Some drills PASS on **attempt** because the point is the *decision*, not dice resolution
 — e.g. claim throws/blocks (`succeedsOnAttempt`), throw target selection, or
-`LOOSE_BALL_BOUNCE` (you often **cannot** just land on a loose ball and pick it up;
-blocking the guard or scoring is the teaching move; we do not grade the bounce pickup
-sequence). That is intentional: teach the constraint or the claim line, not the full
-physics chain.
+`LOOSE_BALL_BOUNCE` (opponent adjacent to the loose ball → pickup bounces). Layout puts
+the ball on a TD path with a guard; the runner is **not** guaranteed adjacent for an
+opening block. **No** `passingLegal` / soft-mask / expected opening — exposure board
+only (proxy of `LOOSE_BALL_RUN`). Do not grade empty-EZ jogs or invent a block lesson.
 
 **Where this is headed (and where we want to stop)**
 
@@ -82,17 +97,35 @@ Train startup refreshes `GET /api/ai/training/scenarios` into the Python catalog
 
 ## Placement pipeline
 
-`TrainingScenarios.openScenario` (up to 64 silent retries):
+`TrainingScenarios.openScenario` follows a shared do-step-if-needed outline
+(`[TrainingSetupKind]` picks the place/hydrate arm; BlindSpot SCORE/EXPOSURE hydrate
+join the same learner-opening tail):
 
-1. `buildBoard(setup, trainerSide, difficulty)` — deploy lesson pieces; scatter difficulty extras.
-2. Attach `TrainingEpisodeConfig` (scenario, difficulty, trainer side, opening turn).
-3. `configureEpisode` — tableau, turn number, fake prior actions, etc.
-4. Crank to first trainer decision; optional `actionToPrime` + `placementDiceScript` (held-check drills).
-5. `validateBoard` — trainer acts first with the intended opening legals.
+1. **Place or hydrate** — `buildBoard` + stamp episode (`BOARD_PLACE` /
+   `CLAIM_REPLACE_PARK`, up to 64 silent retries), or BlindSpot bank hydrate
+   (`BLINDSPOT_HYDRATE`, no retry loop).
+2. **Configure episode** — tableau, turn number, fake prior actions, etc. (no-op when unused).
+3. **Open trainer decision surface** — crank to first decision; play
+   `pickPlacementAdvanceMove` until null + optional `placementDiceScript` (held-check).
+   Skipped for BlindSpot.
+4. **Clear placement scaffolding** — reset path after held primes; drop placement dice.
+   Skipped for BlindSpot.
+5. **Park claim forced-replace** — `ClaimEpisodeOpener` (ball → probe → assemble →
+   geometry → Pre-Turn replace). Claims only.
+6. **Finish learner opening** — `validateOpeningMenu` (≥1 legal; ≥1 `passingLegal` when
+   the drill has a lesson path; scenario `validateBoard`; BlindSpot soft-mask head legal) →
+   optional passing-prefix play-out → freeze opening PASS ids. Reuses one
+   `annotatedLegals` when the prefix is empty.
 
 `TrainingBoardBuilder` places from reserves without domain events. Claim drills call
 `markScatterAvoid` on lesson squares (+ neighbors) so difficulty scatter does not leak
 adjacency.
+
+Curriculum `drillStatus` outcome writes (PASS / CLOSED / LEFT_PATH / PATH_EMPTY /
+BUDGET_DOOMED / WRONG_LESSON / BAD_TD / UNGRADED / path-track) live only in
+`TrainingDrillGrader` — not scattered across `TrainingScenarios`. Each final has a
+win/loss/draw `result`; harness `trainingOutcome` is US/THEM/DRAW and `trainingTerminal`
+names the reason.
 
 ---
 
@@ -103,7 +136,7 @@ pieces. At 0, only lesson pieces are on the pitch.
 
 | Family | Scatter helper | Order |
 |--------|----------------|-------|
-| Board (default) | `AbstractTrainingScenario.scatterDifficultyExtras` | opponent → trainer |
+| Board (default) | `TrainingScenarioBoardSupport.scatterDifficultyExtras` | opponent → trainer |
 | Claim | `AbstractChallengeClaimTrainingScenario.buildBoard` | trainer → opponent |
 
 Claim scatter also merges lesson `scatterAvoidZones()` and post-trainer `onPitchScatterAvoid(trainerSide)` so opposition extras cannot crowd lesson pieces.
@@ -138,11 +171,11 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 
 **Invariant:** any drill with `difficultyProxy` must also set `gatesProgress=false` (enforced at Spring wiring). Proxy drills opt out of scenario eval *and* gating for the same underlying reason — we are not confident we are measuring the model accurately on that drill yet.
 
-**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`.
+**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP`, `BLINDSPOT_EXPOSURE` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Graded BlindSpot: `BLINDSPOT_SCORE` (`gatesProgress=true`, `lookaheadSolveEval=true` — LA must hit advisor own-turn points).
 
-**Lookahead solve off, still curriculum-gated:** `CLAIM_KEEP_RUNNING`, `CLAIM_ALL_HANDS` — soft-mask trains; fat LA is not a reliable PASS oracle on every difficulty yet.
+**Lookahead solve off, still curriculum-gated (explicit allowlist):** `CLAIM_KEEP_RUNNING`, `CLAIM_ALL_HANDS` — soft-mask trains; fat LA is not a reliable PASS oracle on every difficulty yet. Wired in `TrainingScenarios` — do not add gated drills here without a written why.
 
-**Current optional (proxy):** `LOOSE_BALL_BOUNCE` → `LOOSE_BALL_RUN` — trains bounce boards; difficulty and eval ride on run.
+**Current optional (proxy):** `LOOSE_BALL_BOUNCE` → `LOOSE_BALL_RUN` — trains bounce boards; difficulty and eval ride on run. Proxy train uses score-margin (+ profile shaping) only — no curriculum ± / match or scenario terminals.
 
 ---
 
@@ -150,29 +183,35 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 
 ### Coach-turn window
 
-`scenarioCoachTurnWindow(difficulty)`:
+`TrainingEpisodeConfig.coachTurnWindow(difficulty)`:
 
 - **d0–d3:** 1 coach turn (opening trainer turn only).
-- **d4–d5:** 3 coach turns (opponent can reply; more board context).
+- **d4–d5:** 6 coach turns (opponent can reply; more board context).
 
-### Grading window vs play window
+### Grading window
 
 `drillStatus` only promotes **PASS on the episode opening coach turn**
-(`openingTurnNumber`, trainer active). Later window turns never upgrade a miss to PASS;
-coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
+(`openingTurnNumber`, trainer [actingSeat] — including response menus while the opponent
+is still `activeCoach`). Opening-turn incomplete → sticky **CLOSED** / THEM. Harness
+``trainingEpisodeEnded`` reads `drillStatus.isFinal` — one stamp, no parallel play-cutoff.
+
+**One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
+player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the
+opening soft-mask / PASS predicate still holds (throw-then-ball-less EZ run keeps the id but
+fails). Soft-mask / path packing skips once `drillStatus` is final.
+Live path track: `ON_PATH` / `OFF_PATH` (exposure boards use `EXPOSURE`). When the menu has
+0 `passingLegal` after only path clicks, status sticky-finalizes to `PATH_EMPTY` (draw)
+immediately — not a loss, and not a deferred live-`PATH_DRIED` wait for play-end.
+`BLINDSPOT_EXPOSURE` (soft-mask-only bank partition) finalizes `EXPOSURE` → `UNGRADED`
+(draw). `BLINDSPOT_SCORE` always carries a score-gain target; miss → `CLOSED` / THEM.
+Multi-step drills keep their own follow-up overrides.
 
 ### Claim-specific
 
 - Episodes open on **turn 3** (`ChallengeClaimTableau.OPENING_TURN`) — past the turn-1 claim gate, still a full three-action turn.
 - **Forced replace first:** focus (or Clean Sweep keepables) + baits in the tableau; one extra bait (or missing trio title) on deck-top. Soft-mask discards the bait only; PASS stays on the claim line after.
-- Multi-action claims override `expectedBudgetedActions` and follow-up soft-mask.
-  On **TRAIN** claim follow-up player-action menus (`expectedBudgetedActions > 1`, after the
-  first budgeted action), soft-mask prefers root legals from which [DeterministicActionSearch]
-  can still reach PASS before end of turn (adapter [TrainingSolvableMoveSearch]). Opening select
-  keeps scenario heuristic soft-mask (wider, cheaper). Shared apply is `DryRunApply` only —
-  **no** lookahead ranking / prune / focused deepen. Forced replace keeps heuristic bait
-  soft-mask; empty search falls back to heuristic. Non-claim multi-step drills keep scenario
-  soft-mask.
+- Multi-action claims override `expectedBudgetedActions` and follow-up soft-mask /
+  `passingLegal` via scenario heuristics (lesson path ∪ fail distractors).
 - **Emergency Reserves:** sparse claim boards would arm Pre-Turn ER after replace (not the lesson). `TrainingScenarios.parkForcedReplace` raises both ER thresholds to 99 so the engine never queues it — scenario setup only, not a TurnEngine special case.
   - **TODO:** Retire that ER threshold override once claim boards keep dugout below real team ER.
 - **Ball in play:** no-ball claim lessons still open mid-game — setup places a far non-end-zone loose ball before keep-set assembly so Pre-Turn NEW_BALL is a no-op (real “ball already on the pitch”) and Grab It stays out of the bait pool.
@@ -180,21 +219,25 @@ coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
 ### Board tricks
 
 - **Throw open receiver / closer range:** `configureEpisode` injects a prior `Run` into `actionsThisTurn` so the episode opens on the throw decision.
-- **Held-check drills** (`AbstractHeldCheckTrainingScenario`): `actionToPrime` plays one budgeted action during placement; `placementDiceScript` binds deterministic dice for crank + prime.
+- **Held-check drills** (`AbstractHeldCheckTrainingScenario`): `pickPlacementAdvanceMove` plays the prime Block/Throw once, then stops on the held window; `placementDiceScript` binds deterministic dice for crank + advance.
 
 ---
 
-## Grading semantics (`drillStatus`)
+## Grading semantics (`TrainingDrillGrader.afterSubmit`)
 
-Default board behavior: **PASS** on opening-turn touchdown or flagged `expectedScenarioMove`.
+Default board: **PASS** on opening-turn TD (`touchdownPassPolicy = ANY`) or lesson-path
+submit when `passOnLessonPathSubmit` (one-shots). Run-to-score drills use `RUN_ONLY`
+(non-Run TD → `BAD_TD`). Claims and BlindSpot use `NEVER` TD — BlindSpot SCORE grades on
+opening-turn **points** only (a TD is not US by itself).
 
 Several drills intentionally PASS on **attempt**, not full resolution:
 
 | Pattern | Examples |
 |---------|----------|
-| `succeedsOnAttempt = true` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right flagged move passes even if throw/block fails to bank the card |
-| Custom `drillStatus` | `THROW_OPEN_RECEIVER`, `THROW_CLOSER_RANGE` — correct target/range, not catch; `LOOSE_BALL_BOUNCE` — block on guard or TD, not post-bounce pickup |
-| Bank-all-three | `CLAIM_CLEAN_SWEEP` — PASS only when all trio cards are in hand |
+| `succeedsOnAttempt` / `isPass` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right focus click passes even if throw/block fails to bank the card |
+| Exposure | `LOOSE_BALL_BOUNCE` — no PASS-grade opening (proxy only) |
+| Run-only TD | `TD_RUN`, `MARKED_RUN`, `LOOSE_BALL_RUN` — PASS only when the scoring submit is a `Run`; non-Run TDs → `BAD_TD` |
+| Bank-all-three / last-click attempt | `CLAIM_CLEAN_SWEEP` — PASS when each trio title is banked, or on the completing lesson click if dice fail to bank the last remaining title(s) (early dice fails do not credit) |
 
 Curriculum winrate can climb while physical resolution still fails. That is deliberate
 for dice-dependent claims; revisit if eval should require banking.
@@ -217,23 +260,27 @@ action types by one player, in whatever order the board allows.”
 That is exactly the failure mode of **variance that lies**: placement looked varied, but
 the training signal was a single ritual.
 
-### Current compromise
+### Current mix (finishable chains)
 
-- Soft-mask **and** PASS flag the star’s unused action types on **every** budgeted step
-  (opening + follow-ups), from `SHOW_THEM_PLAYER_ACTIONS` (any order among distinct types).
-- Placement picks one of five random geometry variants (`ClaimBoardPhrases.StarTurnVariant`).
+Placement randomly picks a cast; soft-mask / `passingLegal` light the chain that opens:
 
-Better than a fixed script, still imperfect: the allowed-type set is hard-coded, and each
-variant only makes some action types legal — so the model still sees a narrow menu, not
-“all legal ways to spend your third distinct type.”
+| Cast | Chain | Why |
+|------|-------|-----|
+| **ADJACENT** | **Sidestep → Run → Mark** | Perfect-dice; MA-1 Marked stars cannot Run→Open in one step |
+| **IN_RUN_RANGE** | **Run → Mark → Block** | Block only as the **third** click so a MISS still spends the type |
+
+Follow-ups stay on the chain the learner started (no mid-turn ritual switch).
+
+Still not full “any unused legal type” dynamic narrowing — that stays the target if the mix
+is still too scripted.
 
 ### Target shape
 
 - **Dynamic narrowing:** at each step, flag every legal star move whose action type is not
-  already used this turn; do not maintain a parallel checklist the board did not create.
-- **Or split scenarios:** one drill per intended action triple (or per first action type),
-  with placement that reliably opens the others — instead of one drill × random geometry ×
-  implicit sequence bias.
+  already used this turn **and** still admits a 3-type finish; do not maintain a parallel
+  checklist the board did not create.
+- **Or split scenarios:** one drill per intended action triple — instead of one drill ×
+  random geometry × implicit sequence bias.
 
 See **Why scenarios exist** for the general variance-vs-signal tension.
 
@@ -252,7 +299,7 @@ See **Why scenarios exist** for the general variance-vs-signal tension.
 | Item | Notes |
 |------|-------|
 | Unify scatter order | Board vs claim (see Difficulty) |
-| Show Them How | Fixed Run→Mark→Block script (v1); now any-order distinct types but hard-coded menu — needs dynamic legals or per-sequence scenarios |
+| Show Them How | Two finishable chains (SRM + RMB); still not full dynamic “any unused type” narrowing |
 | Negative-response drills | End zone blocked / unreachable for stated reasons (marks, range, guards) |
 | `succeedsOnAttempt` claim grading | `ChallengeClaimDrillStatusTest` TODO — restore API-level dice test or delete if trivial |
 | Per-variant Show Them How coverage | Five placement variants; integration tests rely on random placement + retries (no production test hooks) |

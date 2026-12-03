@@ -22,6 +22,8 @@ fun allowedActionTypes(standing: StandingStatus): Set<ActionType> = when (standi
  * Throw requires an Open carrier (digest § Actions by status); Marked may not Throw unless Ice Cold
  * ([iceCold] — hand-card expansion only, not turn state).
  * Throw Team-mate requires Open (or Ice Cold), no ball, and an Ogre/Troll/Oakwalker.
+ * [throwTeammateSelectStep] true → human two-beat (`THROW_TEAMMATE_SELECT`); false → one-shot
+ * `THROW_TEAMMATE` on the open menu (computer / harness / lookahead).
  * Foul requires Open and an adjacent Prone opposition player (digest § Foul).
  * Juggernaut may Run whilst Marked (team card).
  */
@@ -29,6 +31,7 @@ fun allowedActionTypes(
     player: Player,
     board: Board,
     iceCold: Boolean = false,
+    throwTeammateSelectStep: Boolean = false,
 ): Set<ActionType> = when (player.status) {
     PlayerStatus.PRONE    -> setOf(ActionType.STAND_UP)
     PlayerStatus.RESERVES -> setOf(ActionType.RESERVES)
@@ -56,7 +59,9 @@ fun allowedActionTypes(
         buildSet {
             addAll(base)
             if (mayThrow) add(ActionType.THROW)
-            if (mayThrowTeammate) add(ActionType.THROW_TEAMMATE)
+            if (mayThrowTeammate) {
+                add(if (throwTeammateSelectStep) ActionType.THROW_TEAMMATE_SELECT else ActionType.THROW_TEAMMATE)
+            }
             if (mayFoul) add(ActionType.FOUL)
         }
     }

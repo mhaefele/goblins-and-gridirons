@@ -1,7 +1,7 @@
 package com.mhaefele.gridiron.game.opponent.onnx
 
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
-import com.mhaefele.gridiron.api.ai.mapping.AiLegalPacker
+import com.mhaefele.gridiron.api.ai.dto.AiLegalChoiceDto
+import com.mhaefele.gridiron.api.ai.dto.AiPolicyHeadAxes
 import com.mhaefele.gridiron.api.ai.mapping.AiObsPacker
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -12,15 +12,14 @@ import org.springframework.stereotype.Component
 
 /**
  * Builds per-profile [OpponentStrategy] instances over classpath ``ai-opponent/{profile}/``.
+ *
+ * Pack live step → catalog logits → masked-argmax over [AiLegalChoiceDto.catalogIndex].
  */
 @Component
 class OnnxOpponentFactory(
     private val steps: AiStepMapper,
-    private val legalChoices: AiLegalChoiceMapper,
-    private val legalPacker: AiLegalPacker,
     private val obsPacker: AiObsPacker,
     private val policy: OnnxPolicySession,
-    private val factorPicker: ConditionalFactorPicker,
 ) {
     fun forProfile(profile: OnnxOpponentProfile): OpponentStrategy {
         policy.ensureLoaded(profile)
@@ -38,17 +37,27 @@ class OnnxOpponentFactory(
     ) : OpponentStrategy {
         override fun chooseAction(state: MatchState, legal: List<LegalAction>): LegalAction {
             require(legal.isNotEmpty()) { "No legal actions to choose from" }
-            val perspective = state.actingSeat()
-            steps.checkLiveAiLegals(state, legal)
-            val choices = legalChoices.toLegalChoices(legal, perspective, state)
-            check(choices.isNotEmpty()) { "AI legal choices empty after filter (gui legal=${legal.size})" }
-            val packedMoves = legalPacker.legalMoves(choices).map { it.toIntArray() }
-            val obs = obsPacker.pack(steps.toAiStepDto(state, legal, perspective).policy.obs)
-            val logits = policy.factorLogits(profile, obs)
-            val factors = factorPicker.pickDeterministic(packedMoves, logits)
-            val row = factorPicker.resolveRowIndex(packedMoves, factors)
-            val chosenId = choices[row].legalActionId
+            val step = steps.toAiStepDto(state, legal, state.actingSeat())
+            val rows = step.harness.legalRows
+            check(rows.isNotEmpty()) { "AI legal menu empty after filter (gui legal=${legal.size})" }
+            val logits = policy.catalogLogits(profile, obsPacker.pack(step.policy.obs), rows)
+            val chosenId = argmaxLegal(rows, logits).action.id
             return legal.firstOrNull { it.id == chosenId } ?: error("Chosen legalActionId=$chosenId not in GUI legal set")
         }
+    }
+
+    private fun argmaxLegal(rows: List<AiLegalChoiceDto>, logits: FloatArray): AiLegalChoiceDto {
+        require(logits.size == AiPolicyHeadAxes.GYM_CATALOG_N) { "logits width ${logits.size} != ${AiPolicyHeadAxes.GYM_CATALOG_N}" }
+        var best = rows.first()
+        var bestScore = logits[best.catalogIndex]
+        for (i in 1 until rows.size) {
+            val row = rows[i]
+            val score = logits[row.catalogIndex]
+            if (score > bestScore) {
+                best = row
+                bestScore = score
+            }
+        }
+        return best
     }
 }

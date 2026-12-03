@@ -60,11 +60,15 @@ class ExpertExportTest : BaseApiTest() {
             val first = jsonMapper.readValue(lines.first(), ExpertStepRecord::class.java)
             assertThat(first.schemaVersion).isEqualTo(AiObsLayout.SCHEMA_VERSION)
             assertThat(first.policy.obs.values).hasSize(AiObsLayout.OBSERVATION_VECTOR_LENGTH)
-            assertThat(first.softMaskLegal).hasSize(first.policy.legalMoves.size)
-            assertThat(first.chosenFactors).hasSize(AiObsLayout.ACTION_FACTOR_COUNT)
-            val chosenIndex = first.policy.legalMoves.indexOfFirst { it == first.chosenFactors }
-            assertThat(chosenIndex).isGreaterThanOrEqualTo(0)
-            assertThat(first.policy.legalMoves[chosenIndex]).isEqualTo(first.chosenFactors)
+            assertThat(first.chosenLegalActionId.value).isNotBlank()
+            assertThat(first.chosenCatalogIndex).isBetween(0, 1869)
+            assertThat(first.legalCatalogIndex).contains(first.chosenCatalogIndex)
+            assertThat(first.legalCatalogIndex).hasSameSizeAs(first.legalPitchActorLin)
+            assertThat(first.legalCatalogIndex).hasSameSizeAs(first.legalPitchDestLin)
+            assertThat(first.episodeFamily).isEqualTo(ExpertStepRecord.EPISODE_FAMILY_SCENARIO)
+            assertThat(lines.first()).contains("\"episodeFamily\":\"scenario\"")
+            assertThat(lines.first()).doesNotContain("softMaskLegal")
+            assertThat(lines.first()).doesNotContain("legalMoves")
         } finally {
             Files.deleteIfExists(out)
         }
@@ -93,6 +97,11 @@ class ExpertExportTest : BaseApiTest() {
         assertThat(ExpertGameExporter.scenarioSlotForGameIndex(ExpertGameExporter.scenarioSlotsPerBlock)).isNull()
         assertThat(ExpertGameExporter.blockSize)
             .isEqualTo(ExpertGameExporter.scenarioSlotsPerBlock + ExpertGameExporter.REGULAR_GAMES_PER_BLOCK)
+        assertThat(ExpertGameExporter.REGULAR_GAMES_PER_BLOCK).isEqualTo(160)
+        assertThat(ExpertGameExporter.LEGACY_REGULAR_GAMES_PER_BLOCK).isEqualTo(10)
+        assertThat(ExpertGameExporter.legacyBlockSize).isEqualTo(370)
+        assertThat(ExpertGameExporter.exportGamesPreservingLegacyBoardCoverage())
+            .isEqualTo((31_000L * ExpertGameExporter.blockSize / ExpertGameExporter.legacyBlockSize).toInt())
     }
 
     @Test
@@ -122,11 +131,9 @@ class ExpertExportTest : BaseApiTest() {
 
     @Test
     fun `held-check scenario exports under strict Lookahead pass gate`() {
-        // Enum schedule is difficulty-major; HELD_SS_REROLL at d0 is its ordinal. Walking
-        // games=0..held through export also hits exposure-only DENY_* (lookaheadSolveEval=false)
-        // that Lookahead is not required to PASS — those are covered by TrainingScenarioLookaheadTest.
-        // Export the solvable prefix before the first exposure-only deny, and assert the held
-        // slot is still on the schedule where export expects it.
+        // Enum schedule is difficulty-major; HELD_SS_REROLL at d0 is its ordinal. The walk also
+        // hits exposure-only DENY_* (lookaheadSolveEval=false) — export keeps those plays without
+        // requiring PASS (same as TrainingScenarioLookaheadTest).
         val heldIndex = TrainingScenarioEnum.entries.indexOf(TrainingScenarioEnum.HELD_SS_REROLL)
         val firstExposureDeny = TrainingScenarioEnum.entries.indexOf(TrainingScenarioEnum.DENY_LOCK_THEM_DOWN)
         check(firstExposureDeny in 1 until heldIndex) {
@@ -134,12 +141,15 @@ class ExpertExportTest : BaseApiTest() {
         }
         assertThat(ExpertGameExporter.scenarioSlotForGameIndex(heldIndex))
             .isEqualTo(ExpertGameExporter.ScenarioSlot(TrainingScenarioEnum.HELD_SS_REROLL, 0))
+        assertThat(ExpertGameExporter.scenarioSlotForGameIndex(firstExposureDeny))
+            .isEqualTo(ExpertGameExporter.ScenarioSlot(TrainingScenarioEnum.DENY_LOCK_THEM_DOWN, 0))
 
+        val games = heldIndex + 1
         val out = Files.createTempFile("expert-held-", ".jsonl.gz")
         try {
             val result = exporter.export(
                 ExpertExportRequest(
-                    games = firstExposureDeny,
+                    games = games,
                     threads = 1,
                     out = out,
                     homeKind = ComputerOpponentKind.LOOKAHEAD,
@@ -151,7 +161,7 @@ class ExpertExportTest : BaseApiTest() {
                 recorder,
             )
             assertThat(result.gamesFailed).isEqualTo(0)
-            assertThat(result.gamesOk).isEqualTo(firstExposureDeny)
+            assertThat(result.gamesOk).isEqualTo(games)
             assertThat(result.steps).isGreaterThan(0)
         } finally {
             Files.deleteIfExists(out)

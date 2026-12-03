@@ -8,20 +8,29 @@ from pathlib import Path
 
 import pytest
 
-from gridiron_ai.pipeline_state import PipelineState, ProfileSplit, save_pipeline
-from gridiron_ai.scenario_curriculum import (
+from gridiron_ai.train.pipeline_state import PipelineState, ProfileSplit, save_pipeline
+from gridiron_ai.train.scenario_curriculum import (
     CLAIM_UNLOCK_BOARD_DIFFICULTY,
     GATE_PROGRESS_WAIVE_FAILURES,
     MAX_DIFFICULTY,
     path_for_gate_failures,
     record_gate_failure,
 )
-from gridiron_ai.scenarios import ScenarioCatalog, ScenarioInfo, set_catalog
-from gridiron_ai.training_phases import PHASE_SCENARIO_A, PHASE_SCENARIO_B, TrainTarget, resolve_targets
+from gridiron_ai.train.api.scenarios import ScenarioCatalog, ScenarioInfo, set_catalog
+from gridiron_ai.train.training_phases import (
+    PHASE_PROFILES,
+    PHASE_SCENARIO_A,
+    PHASE_SCENARIO_B,
+    TrainTarget,
+    resolve_targets,
+)
 from scripts.summarize_models import (
     _approx_kl_level,
+    _approx_kl_level_from_series,
     _bottom_summary_rows,
     _clip_fraction_level,
+    _collect_scenario_warnings,
+    _collect_train_warnings,
     _compact_column_guide,
     _curriculum_note,
     _explained_variance_level,
@@ -29,13 +38,15 @@ from scripts.summarize_models import (
     _fmt_lookahead_trend,
     _fmt_model_config_table,
     _fmt_profiles_bottom_summary,
+    _fmt_scenario_drills,
     _fmt_train_health_table,
+    _fmt_train_multiplier_blocks,
+    _fmt_warnings_section,
     _latest_scenario_eval,
     _policy_entropy_level,
     _scalar_from_summary_value,
     _scenario_eval_difficulty,
     _summarize_target,
-    _train_boost_lines,
     _tb_trend_with_qualifier,
     _value_loss_level,
     _winrate_arrow,
@@ -51,7 +62,7 @@ _BOARD = list(BOARD_NAMES)
 @pytest.fixture(autouse=True)
 def _pipeline_root(monkeypatch, tmp_path: Path) -> None:
     """Saved pipeline lives beside each test's planted checkpoints — never the real one."""
-    monkeypatch.setattr("gridiron_ai.pipeline_state.CHECKPOINT_DIR", tmp_path / "checkpoints")
+    monkeypatch.setattr("gridiron_ai.train.persistence.pipeline.CHECKPOINT_DIR", tmp_path / "checkpoints")
 
 
 def _plant(ckpt_root: Path, key: str, levels: dict[str, int], *, steps: int | None = None) -> None:
@@ -80,28 +91,30 @@ def test_baseline_summary_reads_scenario_a_curriculum(monkeypatch, tmp_path: Pat
     live["THROW_CLOSER_RANGE"] = 4
     _plant(ckpt_root, PHASE_SCENARIO_A, live, steps=50_000)
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", eval_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", eval_root)
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", eval_root)
 
     targets = resolve_targets("baseline")
     assert len(targets) == 1
     assert targets[0].checkpoint_key == PHASE_SCENARIO_A
 
-    text = _summarize_target(targets[0], trend_steps=100_000)
-    assert "[scenario_a]" in text
+    detail = _summarize_target(targets[0], trend_steps=100_000)
+    assert "[scenario_a]" in detail
+    assert "steps=50k" in detail
+    assert "steps=2.1M" not in detail
+    assert "scenario_difficulty=" not in detail
+    # Drills always list on the compact board during scenario_a (not only --verbose).
+    text = _fmt_scenario_drills(targets[0])
     assert "throw_open_receiver  d3  " in text
     assert "throw_closer_range   d4  " in text
-    assert "steps=50k" in text
-    assert "steps=2.1M" not in text
     assert "claim_grab_it" in text and "— (deferred)" in text
     board_block, claim_block = text.split("scenario drills (curriculum d · latest eval @d; --scenario N or name):\n", 1)[1].split(
         "\n\n", 1
     )
     assert "throw_open_receiver" in board_block
     assert "claim_grab_it" in claim_block
-    assert "scenario_difficulty=" not in text
 
 
 def test_summary_marks_optional_and_waived_gate_exclusions(monkeypatch, tmp_path: Path) -> None:
@@ -121,51 +134,93 @@ def test_summary_marks_optional_and_waived_gate_exclusions(monkeypatch, tmp_path
     eval_root.mkdir()
     runs_root.mkdir()
 
-    levels = {"TD_RUN": 2, "HELD_SS_REROLL": 1}
+    levels = {"TD_RUN": 2, "HELD_SS_REROLL": 1, "CLAIM_GRAB_IT": 2}
     _plant(ckpt_root, PHASE_SCENARIO_A, levels, steps=10_000)
     failures_path = path_for_gate_failures(ckpt_root / PHASE_SCENARIO_A / _STEM)
     failures_path.write_text(
-        json.dumps({"TD_RUN": {"2": GATE_PROGRESS_WAIVE_FAILURES}}),
+        json.dumps(
+            {
+                "TD_RUN": {"2": GATE_PROGRESS_WAIVE_FAILURES},
+                "CLAIM_GRAB_IT": {"2": GATE_PROGRESS_WAIVE_FAILURES},
+            }
+        ),
         encoding="utf-8",
     )
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", eval_root)
 
     # Direct target — avoid phase routing promoting scenario_a when the only gating
-    # board drill is waived.
+    # claim is waived (boards never waive even past the fail threshold).
     target = TrainTarget(
         phase=PHASE_SCENARIO_A,
         checkpoint_key=PHASE_SCENARIO_A,
         reward_profile="baseline",
     )
     try:
-        text = _summarize_target(target, trend_steps=100_000)
+        text = _fmt_scenario_drills(target)
     finally:
         install_fixture_catalog()
 
     assert "held_ss_reroll" in text and "(optional)" in text
-    assert "td_run" in text and "(waived)" in text
+    assert "td_run" in text and "(waived)" not in text.split("td_run", 1)[1].split("\n", 1)[0]
+    assert "claim_grab_it" in text and "(waived)" in text
     assert "gate_fails=" in text
     drill_section = text.split("scenario drills (curriculum d · latest eval @d; --scenario N or name):\n", 1)[1]
     board_lines = drill_section.split("\n\n", 1)[0].splitlines()
-    board_names = [line.split()[1] for line in board_lines if line.startswith("    ")]
+    board_names = [
+        line.split()[1]
+        for line in board_lines
+        if line.split() and line.split()[0].isdigit()
+    ]
     assert board_names.index("td_run") < board_names.index("held_ss_reroll")
 
 
-def test_train_boost_lines_lists_2x_and_4x_drills() -> None:
-    levels = {name: CLAIM_UNLOCK_BOARD_DIFFICULTY for name in FULL_NAMES}
-    failures = record_gate_failure({}, "THROW_OPEN_RECEIVER", CLAIM_UNLOCK_BOARD_DIFFICULTY)
-    failures = record_gate_failure(failures, "TD_RUN", CLAIM_UNLOCK_BOARD_DIFFICULTY)
-    stats = {"TD_RUN": {"d5_demotes": 5, "cycles": 0}}
-    lines = _train_boost_lines(levels, FULL_NAMES, failures, stats, game_phase=False)
-    joined = "\n".join(lines)
-    assert "train multipliers (next cycle):" in joined
-    assert "    4× current fail and (below pack max or d5_demotes≥5)" in joined
-    assert "train 2×: throw_open_receiver" in joined
-    assert "td_run" in joined.split("train 4×:")[1]
-    assert "throw_open_receiver" not in joined.split("train 4×:")[1]
+def test_summary_proxy_drill_skips_eval_and_gate_fails(monkeypatch, tmp_path: Path) -> None:
+    catalog = ScenarioCatalog.from_entries(
+        [
+            ScenarioInfo("LOOSE_BALL_RUN", "BOARD"),
+            ScenarioInfo(
+                "LOOSE_BALL_BOUNCE",
+                "BOARD",
+                difficulty_proxy="LOOSE_BALL_RUN",
+                gates_progress=False,
+            ),
+        ]
+    )
+    set_catalog(catalog)
+    ckpt_root = tmp_path / "checkpoints"
+    eval_root = tmp_path / "evals"
+    runs_root = tmp_path / "runs"
+    ckpt_root.mkdir()
+    eval_root.mkdir()
+    runs_root.mkdir()
+    levels = {"LOOSE_BALL_RUN": 0, "LOOSE_BALL_BOUNCE": 0}
+    _plant(ckpt_root, PHASE_SCENARIO_A, levels, steps=10_000)
+    failures_path = path_for_gate_failures(ckpt_root / PHASE_SCENARIO_A / _STEM)
+    failures_path.write_text(
+        json.dumps({"LOOSE_BALL_BOUNCE": {"0": 7}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", eval_root)
+    target = TrainTarget(
+        phase=PHASE_SCENARIO_A,
+        checkpoint_key=PHASE_SCENARIO_A,
+        reward_profile="baseline",
+    )
+    try:
+        text = _fmt_scenario_drills(target)
+        warnings = _collect_scenario_warnings([target])
+    finally:
+        install_fixture_catalog()
+    bounce_line = next(line for line in text.splitlines() if "loose_ball_bounce" in line)
+    assert "no scenario eval; tracks loose_ball_run" in bounce_line
+    assert "gate_fails=" not in bounce_line
+    assert "(optional)" in bounce_line
+    assert not any("loose_ball_bounce" in w for w in warnings)
 
 
 def test_curriculum_note_combined_excludes_optional_from_counts() -> None:
@@ -254,14 +309,18 @@ def test_scenario_drill_line_shows_wld(monkeypatch, tmp_path: Path) -> None:
                 "draws": 2,
                 "episodes": 10,
                 "scenario_difficulty": 0,
+                "opening_expected_p_mean": 0.012,
+                "opening_expected_p_best_mean": 0.018,
+                "opening_chosen_p_mean": 0.14,
+                "opening_expected_rank_best_mean": 22.5,
             }
         ),
         encoding="utf-8",
     )
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", eval_root.parent)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", eval_root.parent)
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", eval_root.parent)
 
     target = TrainTarget(
@@ -269,9 +328,50 @@ def test_scenario_drill_line_shows_wld(monkeypatch, tmp_path: Path) -> None:
         checkpoint_key=PHASE_SCENARIO_A,
         reward_profile="baseline",
     )
-    text = _summarize_target(target, trend_steps=100_000)
+    text = _fmt_scenario_drills(target)
     assert "td_run" in text
     assert "W5/L3/D2 (10 ep)" in text
+    assert "expected: 22.5" in text
+    assert "p=0.018" in text
+    assert "first_p=0.140" in text
+    assert "expected_p=" not in text
+    assert "expected_best_p=" not in text
+    assert "→" not in text
+
+
+def test_scenario_drill_line_marks_live_focus(monkeypatch, tmp_path: Path) -> None:
+    from gridiron_ai.train.persistence.scenario_focus import path_for_focus, write_focus
+
+    ckpt_root = tmp_path / "checkpoints"
+    eval_root = tmp_path / "evals" / "baseline"
+    runs_root = tmp_path / "runs"
+    eval_root.mkdir(parents=True)
+    runs_root.mkdir()
+    levels = {name: 0 for name in _BOARD}
+    _plant(ckpt_root, PHASE_SCENARIO_A, levels, steps=10_000)
+    write_focus(
+        path_for_focus(ckpt_root / PHASE_SCENARIO_A / _STEM),
+        scenario="TD_RUN",
+        difficulty=0,
+        phase="train",
+    )
+
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", eval_root.parent)
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", eval_root.parent)
+
+    text = _fmt_scenario_drills(
+        TrainTarget(
+            phase=PHASE_SCENARIO_A,
+            checkpoint_key=PHASE_SCENARIO_A,
+            reward_profile="baseline",
+        )
+    )
+    td_line = next(line for line in text.splitlines() if "td_run" in line)
+    other = next(line for line in text.splitlines() if "marked_run" in line)
+    assert td_line.lstrip().startswith("→")
+    assert not other.lstrip().startswith("→")
 
 
 def test_profiles_bottom_summary_aligns_columns(monkeypatch, tmp_path: Path) -> None:
@@ -325,13 +425,13 @@ def test_profiles_bottom_summary_aligns_columns(monkeypatch, tmp_path: Path) -> 
         path.write_text(json.dumps(payload), encoding="utf-8")
         os.utime(path, (when, when))
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
     save_pipeline(PipelineState(stage="profiles", split=ProfileSplit(at=split_at)))
 
-    from gridiron_ai.training_phases import PHASE_PROFILES
+    from gridiron_ai.train.training_phases import PHASE_PROFILES
 
     targets = [
         TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
@@ -384,7 +484,7 @@ def test_scenario_b_snapshot_ignores_rolling_final_zip_touch(monkeypatch, tmp_pa
     import os
     import time
 
-    from gridiron_ai.pipeline_state import load_pipeline
+    from gridiron_ai.train.pipeline_state import load_pipeline
     from scripts.summarize_models import _scenario_b_pre_split_row
 
     ckpt_root = tmp_path / "checkpoints"
@@ -414,7 +514,7 @@ def test_scenario_b_snapshot_ignores_rolling_final_zip_touch(monkeypatch, tmp_pa
         )
         os.utime(path, (when, when))
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
     save_pipeline(PipelineState(stage="profiles", split=ProfileSplit(at=fork_at)))
 
@@ -433,13 +533,13 @@ def test_scenario_b_snapshot_ignores_rolling_final_zip_touch(monkeypatch, tmp_pa
 
 
 def test_train_health_table_aligns_columns(monkeypatch, tmp_path: Path) -> None:
-    from gridiron_ai.training_phases import PHASE_PROFILES
+    from gridiron_ai.train.training_phases import PHASE_PROFILES
 
     ckpt_root = tmp_path / "checkpoints"
     _plant(ckpt_root, PHASE_SCENARIO_B, {name: 0 for name in _BOARD}, steps=10_000)
     _plant(ckpt_root, "baseline", {name: 0 for name in _BOARD}, steps=10_000)
     _plant(ckpt_root, "general", {name: 0 for name in _BOARD}, steps=20_000)
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
 
     def fake_cells(checkpoint_key: str, *, trend_steps: int) -> tuple[str, str, str, str, str, str]:
         if checkpoint_key == "baseline":
@@ -537,7 +637,7 @@ def test_load_tb_scalars_scans_past_episode_only_files(monkeypatch, tmp_path: Pa
     for i in range(40):
         _write({"gridiron_game/winrate": 0.5}, step=1_000_000 + i, wall=base + 1 + i)
 
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
     monkeypatch.setattr("scripts.summarize_models._TB_MIN_ENTROPY_POINTS", 1)
     _TB_SCALAR_CACHE.clear()
 
@@ -554,14 +654,148 @@ def test_load_tb_scalars_scans_past_episode_only_files(monkeypatch, tmp_path: Pa
 def test_train_level_helpers() -> None:
     assert _policy_entropy_level(1.44) == "ok"
     assert _policy_entropy_level(0.3) == "bad"
+    assert _approx_kl_level(0.00005) == "STUCK!"
+    assert _approx_kl_level(0.0001) == "watch"
+    assert _approx_kl_level(0.0009) == "watch"
+    assert _approx_kl_level(0.001) == "ok"
     assert _approx_kl_level(0.0029) == "ok"
     assert _approx_kl_level(0.04) == "watch"
+    assert _approx_kl_level(0.06) == "bad"
+    # Latest can be sub-floor while the recent median is healthy — do not shout.
+    assert (
+        _approx_kl_level_from_series([0.004, 0.003, 0.003, 0.010, 0.0001]) == "ok"
+    )
+    # Anemic but above STUCK floor → watch (median 0.0001).
+    assert (
+        _approx_kl_level_from_series([0.0003, 0.0001, 0.0001, 0.0003, 0.00006])
+        == "watch"
+    )
+    assert (
+        _approx_kl_level_from_series([0.00008, 0.00005, 0.00006, 0.00004, 0.00003])
+        == "STUCK!"
+    )
     assert _explained_variance_level(0.74) == "ok"
     assert _explained_variance_level(-0.1) == "bad"
     assert _clip_fraction_level(0.04) == "ok"
     assert _clip_fraction_level(0.25) == "bad"
     assert _value_loss_level([0.2, 0.2, 0.2, 0.4]) == "watch"
     assert _value_loss_level([0.2, 0.2, 0.2, 0.7]) == "bad"
+
+
+def test_fmt_warnings_section_shouts_stuck() -> None:
+    text = _fmt_warnings_section(
+        [
+            "STUCK! baseline approx_kl=0.00005 — PPO barely moving the policy; "
+            "burning timesteps with no progress. Do: bump learning_rate"
+        ]
+    )
+    assert text.startswith("warnings\n")
+    assert "  ! STUCK! baseline approx_kl=0.00005" in text
+
+
+def test_collect_scenario_warnings_catchup_train_units(monkeypatch, tmp_path: Path) -> None:
+    """Scenario STUCK! follows the train-× catch-up band (≥2×), not legacy shout tags."""
+    from gridiron_ai.train.training_phases import PHASE_SCENARIO_B
+
+    ckpt = tmp_path / "checkpoints" / PHASE_SCENARIO_B
+    ckpt.mkdir(parents=True)
+    stem = ckpt / "maskable_ppo_selfplay_final"
+    # One failing board at pack min → 8×; others healthy at d5 → not stuck.
+    levels = {name: 5 for name in BOARD_NAMES}
+    levels[BOARD_NAMES[0]] = 0
+    (tmp_path / "evals" / "baseline").mkdir(parents=True)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", tmp_path / "checkpoints")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
+
+    from gridiron_ai.train.scenario_curriculum import path_for_stem, save_gate_failures, save_levels
+    from gridiron_ai.train.persistence.scenario_drill_stats import save_drill_stats, path_for_drill_stats
+
+    save_levels(path_for_stem(stem), levels)
+    save_gate_failures(
+        path_for_gate_failures(stem),
+        {BOARD_NAMES[0]: {"0": 2}},
+    )
+    save_drill_stats(
+        path_for_drill_stats(stem),
+        {BOARD_NAMES[0]: {"cycles": 3, "d5_demotes": 0}},
+    )
+    target = TrainTarget(
+        phase=PHASE_SCENARIO_B,
+        checkpoint_key=PHASE_SCENARIO_B,
+        reward_profile="baseline",
+    )
+    warnings = _collect_scenario_warnings([target])
+    stuck = [w for w in warnings if "STUCK!" in w]
+    assert len(stuck) == 1
+    assert "8×" in stuck[0]
+    assert "gate_fails=2" in stuck[0]
+    assert "catch-up train budget" in stuck[0]
+
+
+def test_collect_scenario_warnings_soft_d5_not_stuck(monkeypatch, tmp_path: Path) -> None:
+    """Soft d5 (1× maintenance) is past the finish line — not STUCK!."""
+    from gridiron_ai.train.training_phases import PHASE_SCENARIO_B
+
+    ckpt = tmp_path / "checkpoints" / PHASE_SCENARIO_B
+    ckpt.mkdir(parents=True)
+    stem = ckpt / "maskable_ppo_selfplay_final"
+    levels = {name: 5 for name in FULL_NAMES}
+    (tmp_path / "evals" / "baseline").mkdir(parents=True)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", tmp_path / "checkpoints")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
+
+    from gridiron_ai.train.scenario_curriculum import path_for_stem, save_gate_failures, save_levels
+
+    save_levels(path_for_stem(stem), levels)
+    save_gate_failures(
+        path_for_gate_failures(stem),
+        {BOARD_NAMES[0]: {"5": 6}},
+    )
+    target = TrainTarget(
+        phase=PHASE_SCENARIO_B,
+        checkpoint_key=PHASE_SCENARIO_B,
+        reward_profile="baseline",
+    )
+    warnings = _collect_scenario_warnings([target])
+    assert not any("STUCK!" in w for w in warnings)
+
+
+def test_collect_train_warnings_from_stuck_cells(monkeypatch) -> None:
+    from gridiron_ai.train.training_phases import PHASE_PROFILES
+
+    def fake_cells(checkpoint_key: str, *, trend_steps: int) -> tuple[str, ...]:
+        return (
+            "≈4.24 nats watch",
+            "entropy_loss=-4.241 (stable randomness, watch)",
+            "0.00005 STUCK!",
+            "0.40 watch (flat)",
+            "0.50 ok (flat)",
+            "0.000 ok (flat)",
+        )
+
+    monkeypatch.setattr("scripts.summarize_models._train_health_cells", fake_cells)
+    monkeypatch.setattr(
+        "scripts.summarize_models._training_steps",
+        lambda _dir: 15_000_000,
+    )
+    monkeypatch.setattr("scripts.summarize_models._fmt_model_config_table", lambda: "config")
+    monkeypatch.setattr("scripts.summarize_models._fmt_profiles_bottom_summary", lambda _t: "summary\n  x")
+    monkeypatch.setattr("scripts.summarize_models._fmt_lookahead_trend", lambda _t: "")
+    monkeypatch.setattr("scripts.summarize_models._fmt_train_multiplier_blocks", lambda _t: "")
+    targets = [
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
+    ]
+    warnings = _collect_train_warnings(targets, trend_steps=100_000)
+    assert len(warnings) == 1
+    assert warnings[0].startswith("STUCK! baseline approx_kl=0.00005")
+    assert "bump learning_rate" in warnings[0]
+    assert "stuck drills" in warnings[0]
+    board = _fmt_compact_board(targets, trend_steps=100_000)
+    assert "\nwarnings\n" in board
+    assert "  ! STUCK! baseline" in board
+    assert board.index("train (TensorBoard") < board.index("\nwarnings\n")
 
 
 def test_tb_trend_with_qualifier() -> None:
@@ -588,21 +822,21 @@ def test_compact_column_guide_mentions_critic() -> None:
 
 def test_model_config_table_default_and_overrides() -> None:
     text = _fmt_model_config_table()
-    assert text.startswith("config (PPO + reward shaping")
+    assert text.startswith("config (PPO shared")
     assert "default" in text
-    assert "3e-05" in text or "3e-5" in text
+    assert "0.001" in text or "1e-3" in text
     assert "0.005" in text
+    assert " none " in f" {text} " or "none" in text
     assert "margin + terminal only" in text
     assert "general" in text
     assert "shared ball / challenge shaping" in text
     assert "td" in text
-    assert "0.8" in text
     assert "TD amp" in text
     assert "spread" in text
     assert "covering-radius" in text
     assert "defense" in text
-    assert "0.009" in text
-    assert "strip / dugout" in text
+    assert "KD / dugout" in text
+    assert "0.009" not in text
     data_lines = [
         line
         for line in text.splitlines()
@@ -610,6 +844,9 @@ def test_model_config_table_default_and_overrides() -> None:
     ]
     assert len(data_lines) == 5
     assert data_lines[0].split()[0] == "default"
+    # Shared PPO — shaped rows only override the shaping blurb column.
+    assert data_lines[0].split()[4] == "10"
+    assert data_lines[0].split()[5] == "0.2"
     profile_names = {line.split()[0] for line in data_lines[1:]}
     assert profile_names == {"general", "spread", "td", "defense"}
 
@@ -619,8 +856,8 @@ def test_compact_board_guide_before_tables(monkeypatch, tmp_path: Path) -> None:
     eval_baseline = tmp_path / "evals" / "baseline"
     eval_baseline.mkdir(parents=True)
     _plant(ckpt_root, PHASE_SCENARIO_B, {name: 0 for name in _BOARD}, steps=10_000)
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr(
         "scripts.summarize_models._train_health_cells",
@@ -632,9 +869,13 @@ def test_compact_board_guide_before_tables(monkeypatch, tmp_path: Path) -> None:
     targets = [TrainTarget(phase=PHASE_SCENARIO_B, checkpoint_key=PHASE_SCENARIO_B, reward_profile="baseline")]
     text = _fmt_compact_board(targets, trend_steps=100_000, include_guide=True)
     assert text.startswith("Train column guide")
-    assert "config (PPO + reward shaping" in text
+    assert "scenario drills" in text
+    assert "train multipliers" in text
+    assert "config (PPO shared" in text
     assert "train (TensorBoard" in text
-    assert text.index("Train column guide") < text.index("config (PPO")
+    assert text.index("Train column guide") < text.index("scenario drills")
+    assert text.index("scenario drills") < text.index("train multipliers")
+    assert text.index("train multipliers") < text.index("config (PPO")
     assert text.index("config (PPO") < text.index("train (TensorBoard")
     assert text.index("train (TensorBoard") < text.index("\nsummary\n")
 
@@ -649,7 +890,7 @@ def test_compact_board_is_train_then_summary(monkeypatch, tmp_path: Path) -> Non
     runs_root.mkdir()
 
     levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
-    _plant(ckpt_root, PHASE_SCENARIO_B, levels, steps=10_000)
+    _plant(ckpt_root, "baseline", levels, steps=10_000)
     _plant(ckpt_root, "general", levels, steps=20_000)
 
     eval_payload = {
@@ -676,9 +917,9 @@ def test_compact_board_is_train_then_summary(monkeypatch, tmp_path: Path) -> Non
     ):
         (eval_dir / f"{prefix}20260101_000000.json").write_text(json.dumps(eval_payload), encoding="utf-8")
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.RUNS_DIR", runs_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.RUNS_DIR", runs_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr(
         "scripts.summarize_models._train_health_cells",
@@ -692,16 +933,97 @@ def test_compact_board_is_train_then_summary(monkeypatch, tmp_path: Path) -> Non
         ),
     )
 
-    from gridiron_ai.training_phases import PHASE_PROFILES
-
     targets = [
         TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
         TrainTarget(phase=PHASE_PROFILES, checkpoint_key="general", reward_profile="general"),
     ]
     text = _fmt_compact_board(targets, trend_steps=100_000)
+    # Healthy d5 → no × blocks; status tables open with config.
     assert text.startswith("config (PPO")
+    assert "train multipliers" not in text
     assert "\n\nsummary\n" in text
     assert "Goblins & Gridirons model summary" not in text
+
+
+def test_compact_board_includes_train_multipliers_when_drills_run(monkeypatch, tmp_path: Path) -> None:
+    ckpt_root = tmp_path / "checkpoints"
+    eval_baseline = tmp_path / "evals" / "baseline"
+    eval_baseline.mkdir(parents=True)
+    levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
+    levels["TD_RUN"] = 3
+    _plant(ckpt_root, PHASE_SCENARIO_B, levels, steps=10_000)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr(
+        "scripts.summarize_models._train_health_cells",
+        lambda checkpoint_key, *, trend_steps: (
+            "≈1.00 nats ok",
+            "entropy_loss=-1.000 (flat, ok)",
+            "0.0001 ok",
+            "0.50 ok (flat)",
+            "0.20 ok (flat)",
+            "0.040 ok (flat)",
+        ),
+    )
+    targets = [TrainTarget(phase=PHASE_SCENARIO_B, checkpoint_key=PHASE_SCENARIO_B, reward_profile="baseline")]
+    text = _fmt_compact_board(targets, trend_steps=100_000)
+    assert "train multipliers (next cycle):" in text
+    assert "td_run" in text
+    assert "0×: all others" in text
+    assert text.index("train multipliers") < text.index("config (PPO")
+
+
+def test_compact_board_omits_train_multipliers_when_nothing_trains(monkeypatch, tmp_path: Path) -> None:
+    ckpt_root = tmp_path / "checkpoints"
+    (tmp_path / "evals" / "baseline").mkdir(parents=True)
+    levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
+    _plant(ckpt_root, PHASE_SCENARIO_B, levels, steps=10_000)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr(
+        "scripts.summarize_models._train_health_cells",
+        lambda checkpoint_key, *, trend_steps: (
+            "≈1.00 nats ok",
+            "entropy_loss=-1.000 (flat, ok)",
+            "0.0001 ok",
+            "0.50 ok (flat)",
+            "0.20 ok (flat)",
+            "0.040 ok (flat)",
+        ),
+    )
+    targets = [TrainTarget(phase=PHASE_SCENARIO_B, checkpoint_key=PHASE_SCENARIO_B, reward_profile="baseline")]
+    text = _fmt_compact_board(targets, trend_steps=100_000)
+    assert "train multipliers" not in text
+
+
+def test_train_multiplier_blocks_skip_summary_only_profiles(monkeypatch, tmp_path: Path) -> None:
+    """Summary ``all`` lists td for eval rows; × blocks only for train-rotation profiles."""
+    ckpt_root = tmp_path / "checkpoints"
+    levels = {name: MAX_DIFFICULTY for name in FULL_NAMES}
+    levels["TD_RUN"] = 3
+    for key in ("baseline", "general", "td", "defense"):
+        _plant(ckpt_root, key, levels, steps=10_000)
+        (tmp_path / "evals" / key).mkdir(parents=True)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    targets = [
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="general", reward_profile="general"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="td", reward_profile="td"),
+        TrainTarget(phase=PHASE_PROFILES, checkpoint_key="defense", reward_profile="defense"),
+    ]
+    text = _fmt_train_multiplier_blocks(targets)
+    assert "baseline train multipliers" in text
+    assert "general train multipliers" in text
+    assert "defense train multipliers" in text
+    assert "td train multipliers" not in text
+
+    pinned = _fmt_train_multiplier_blocks(
+        [TrainTarget(phase=PHASE_PROFILES, checkpoint_key="td", reward_profile="td")]
+    )
+    assert "train multipliers (next cycle):" in pinned
+    assert "td_run" in pinned
 
 
 def test_winrate_arrow() -> None:
@@ -711,7 +1033,7 @@ def test_winrate_arrow() -> None:
 
 
 def test_lookahead_trend_samples_winrates(monkeypatch, tmp_path: Path) -> None:
-    from gridiron_ai.training_phases import PHASE_PROFILES
+    from gridiron_ai.train.training_phases import PHASE_PROFILES
 
     ckpt_root = tmp_path / "checkpoints"
     eval_dir = tmp_path / "evals" / "baseline"
@@ -732,8 +1054,8 @@ def test_lookahead_trend_samples_winrates(monkeypatch, tmp_path: Path) -> None:
             encoding="utf-8",
         )
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
 
     targets = [
@@ -747,7 +1069,7 @@ def test_lookahead_trend_samples_winrates(monkeypatch, tmp_path: Path) -> None:
 
 
 def test_compact_board_includes_lookahead_trend(monkeypatch, tmp_path: Path) -> None:
-    from gridiron_ai.training_phases import PHASE_PROFILES
+    from gridiron_ai.train.training_phases import PHASE_PROFILES
 
     ckpt_root = tmp_path / "checkpoints"
     eval_dir = tmp_path / "evals" / "baseline"
@@ -781,8 +1103,8 @@ def test_compact_board_includes_lookahead_trend(monkeypatch, tmp_path: Path) -> 
         encoding="utf-8",
     )
 
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
+    monkeypatch.setattr("gridiron_ai.train.training_phases.CHECKPOINT_DIR", ckpt_root)
+    monkeypatch.setattr("gridiron_ai.train.training_phases.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
     monkeypatch.setattr(
         "scripts.summarize_models._train_health_cells",
@@ -804,109 +1126,6 @@ def test_compact_board_includes_lookahead_trend(monkeypatch, tmp_path: Path) -> 
     assert "lookahead trend (last 10.0M @ 1.0M)" in text
     assert text.index("\nsummary\n") < text.index("lookahead trend")
     assert "30%↑" in text
-
-
-def _full_game_eval_stats(**extra: object) -> dict:
-    stats = {
-        "winrate": 0.5,
-        "wins": 1,
-        "losses": 1,
-        "draws": 0,
-        "score_us": 1.0,
-        "score_them": 1.0,
-        "score_diff": 0.0,
-        "touchdowns": 0.0,
-        "touchdowns_them": 0.0,
-        "ball_rate_us": 0.0,
-        "ball_rate_them": 0.0,
-        "ball_opp_half_rate_us": 0.0,
-        "ball_proximity_us": 0.0,
-        "truncation_rate": 0.0,
-        "submit_error_rate": 0.0,
-        "turns": 1.0,
-        "total_actions": 1.0,
-    }
-    stats.update(extra)
-    return stats
-
-
-def test_eval_block_prints_head_agreement_when_present() -> None:
-    from scripts.summarize_models import _fmt_eval_block
-
-    lines = _fmt_eval_block(
-        "LOOKAHEAD",
-        _full_game_eval_stats(
-            head_agreement={
-                "decisions": 40,
-                "triple_legal": 4,
-                "actor_target_legal": 16,
-                "played_target_ok": 22,
-                "joint_matches_played": 28,
-                "soft_bias": 0,
-            }
-        ),
-    )
-    assert any(
-        line.strip().startswith("heads n=40 ") and "played_tgt=0.55 watch" in line and "joint=0.70 watch" in line
-        for line in lines
-    )
-
-    plain = _fmt_eval_block("LOOKAHEAD", _full_game_eval_stats())
-    assert all("heads n=" not in line for line in plain)
-
-
-def test_compact_board_includes_heads_table(monkeypatch, tmp_path: Path) -> None:
-    from gridiron_ai.training_phases import PHASE_PROFILES
-
-    ckpt_root = tmp_path / "checkpoints"
-    eval_dir = tmp_path / "evals" / "baseline"
-    eval_dir.mkdir(parents=True)
-    _plant(ckpt_root, "baseline", {name: MAX_DIFFICULTY for name in FULL_NAMES}, steps=1_000)
-    (eval_dir / "eval_vs-lookahead_1.json").write_text(
-        json.dumps(
-            _full_game_eval_stats(
-                training_steps=1_000,
-                head_agreement={
-                    "decisions": 40,
-                    "triple_legal": 4,
-                    "actor_target_legal": 16,
-                    "played_target_ok": 22,
-                    "joint_matches_played": 28,
-                    "soft_bias": 0,
-                },
-            )
-        ),
-        encoding="utf-8",
-    )
-    (eval_dir / "eval_vs-heuristic_1.json").write_text(
-        json.dumps(_full_game_eval_stats(training_steps=1_000)),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr("gridiron_ai.training_phases.CHECKPOINT_DIR", ckpt_root)
-    monkeypatch.setattr("gridiron_ai.training_phases.EVAL_DIR", tmp_path / "evals")
-    monkeypatch.setattr("scripts.summarize_models.EVAL_DIR", tmp_path / "evals")
-    monkeypatch.setattr(
-        "scripts.summarize_models._train_health_cells",
-        lambda checkpoint_key, *, trend_steps: (
-            "≈1.00 nats ok",
-            "entropy_loss=-1.000 (flat, ok)",
-            "0.0001 ok",
-            "0.50 ok (flat)",
-            "0.20 ok (flat)",
-            "0.040 ok (flat)",
-        ),
-    )
-    text = _fmt_compact_board(
-        [TrainTarget(phase=PHASE_PROFILES, checkpoint_key="baseline", reward_profile="baseline")],
-        trend_steps=100_000,
-    )
-    assert "heads (latest full-game eval" in text
-    assert "played_tgt=0.55 watch" in text
-    assert "joint=0.70 watch" in text
-    heads_at = text.index("heads (latest full-game eval")
-    lookahead_cell = text[heads_at:].splitlines()[2]
-    assert "played_tgt=0.55" in lookahead_cell
-    assert lookahead_cell.rstrip().endswith("—")
 
 
 def test_active_targets_includes_baseline_in_bottom_summary() -> None:

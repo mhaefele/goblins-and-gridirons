@@ -1,23 +1,32 @@
-"""Goblins & Gridirons AI training harness (AI2.2+ / AI2.9 conditional factors).
+"""Goblins & Gridirons AI training harness (schema 27 — catalog Discrete + turn log).
 
 Thin Gymnasium / Stable-Baselines3 glue over the Kotlin `/api/ai/...` contract.
+
+Package layout:
+
+  model/   — catalog mask/resolve + policy + reward + expert clone + ONNX stub
+  debug/   — eval probes / opening diag / verbose PPO evidence
+  train/   — gym/HTTP, curriculum, phases, checkpoints, metrics, persistence
 
 Call flow (who calls what):
 
   scripts/clone_expert.main
-      → copy packed lookahead moves into the checkpoint zip   (no HTTP, no PPO learn())
+      → model.expert_clone: catalog gather npz → seed zip
   scripts/train_self_play.main
-      → MaskablePPO.learn / model.predict   (stock + ConditionalActorCriticPolicy)
-          → GridironFeaturesExtractor                        (features.py)
-          → GridironEnv.reset / .step   (vs COMPUTER or browser human; server waits on handoff)
-              → GridironClient …/step|submit/packed              (client.py)
-              → slice_packed_step (obs → gym Dict)               (obs.py)
-              → resolve_packed_action (matrix + legalRows)     (actions.py)
-              → step_reward via packed ``rewards`` JSON                 (reward.py)
-          → info["bb_episode"] → aggregate_episodes (metrics.py) — train TB + eval
+      → MaskablePPO.learn / model.predict   (stock + MultiHeadActorCriticPolicy)
+          → GridironFeaturesExtractor                        (model/features.py)
+          → GridironEnv.reset / .step
+              → GridironClient …/step|submit/packed              (train/api/client.py)
+              → slice_packed_step (obs → gym Dict)               (model/obs.py)
+              → resolve_head_sample (Discrete complete-move catalog + legalRows)
+                 # Discrete(GYM_CATALOG_N) = real moves in bands; mask = legal now
+              → step_reward via packed ``rewards`` JSON          (model/reward.py)
+          → info["bb_episode"] → aggregate_episodes (train/metrics.py)
 
 Kotlin owns match rules + AI DTOs. Python splits those DTO numbers into a gym Dict
 (pitch grid vs benches vs cards) and does not invent extra engine facts.
+
+Open smells / leftovers: ``ai/action-heads/BACKLOG.md``.
 """
 
 __version__ = "0.1.0"

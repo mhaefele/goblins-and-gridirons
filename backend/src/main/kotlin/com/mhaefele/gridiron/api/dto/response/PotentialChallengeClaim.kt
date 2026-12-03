@@ -11,11 +11,15 @@ data class PotentialChallengeClaim(
     val challengeTitle: String,
     @field:Schema(description = "Points if claimed.")
     val points: Int,
-    @field:Schema(description = "CERTAIN = outcome knowable now; POTENTIAL = still depends on dice or contest.")
+    @field:Schema(
+        description = "CERTAIN = this row banks if played (geometry / auto-possession); " +
+            "POTENTIAL = still needs dice (throw / knockdown / …). Same title may differ by action " +
+            "(e.g. Push Forward CERTAIN on Run, POTENTIAL on Throw).",
+    )
     val certainty: ClaimCertainty,
 )
 
-@Schema(description = "Whether a potential challenge claim is guaranteed or still uncertain.")
+@Schema(description = "Whether a potential challenge claim is guaranteed on this legal row or still uncertain.")
 enum class ClaimCertainty {
     CERTAIN,
     POTENTIAL,

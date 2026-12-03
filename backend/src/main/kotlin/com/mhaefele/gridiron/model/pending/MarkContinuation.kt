@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.model.pending
 
 import com.mhaefele.gridiron.game.action.pending.mark.OngoingMark
+import com.mhaefele.gridiron.model.catalog.BonusPlay
 import com.mhaefele.gridiron.model.catalog.PlayerAbility
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -22,6 +23,9 @@ data class MarkContinuation(
 
     override val localPromptAbility: PlayerAbility? get() = ongoingMark.offeredAbility
 
+    override val localPromptBonusPlay: BonusPlay?
+        get() = if (ongoingMark.stage == OngoingMark.MarkStage.HANDLE_SLIP_AWAY) BonusPlay.`Slip Away` else null
+
     override val localPromptPlayerId: PlayerId?
         get() =
             // Only stages that park without a nest — DELEGATE_* use [delegate].
@@ -29,9 +33,7 @@ data class MarkContinuation(
                 OngoingMark.MarkStage.HANDLE_SLIP_AWAY,
                 OngoingMark.MarkStage.HANDLE_MARK_BONUS_CARDS,
                      -> null
-                OngoingMark.MarkStage.CHOOSE_INTERRUPT_SIDESTEP    -> checkNotNull(ongoingMark.interruptSidestepPlayerId) { "CHOOSE_INTERRUPT_SIDESTEP missing interruptSidestepPlayerId" }
-                OngoingMark.MarkStage.HANDLE_ABILITY_FOLLOW_UP     -> checkNotNull(ongoingMark.offeredAbilityPlayerId) { "HANDLE_ABILITY_FOLLOW_UP missing offeredAbilityPlayerId" }
-                OngoingMark.MarkStage.CHOOSE_MARK_BONUS_FREE_BLOCK -> ongoingMark.playerId
-                else                                               -> error("promptPlayerId unexpected Mark stage ${ongoingMark.stage}")
+                OngoingMark.MarkStage.HANDLE_ABILITY_FOLLOW_UP -> checkNotNull(ongoingMark.offeredAbilityPlayerId) { "HANDLE_ABILITY_FOLLOW_UP missing offeredAbilityPlayerId" }
+                else                                           -> error("promptPlayerId unexpected Mark stage ${ongoingMark.stage}")
             }
 }

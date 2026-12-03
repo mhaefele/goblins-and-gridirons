@@ -1,0 +1,27 @@
+---
+description: Soft-mask is look-at/sample; reward is good/bad — never conflate
+globs:
+  - ai/**
+  - backend/**/api/ai/**
+  - backend/**/training/**
+alwaysApply: false
+---
+
+# Soft-mask vs reward
+
+Soft-mask = **look at / sample these rows** (train logit bias). It is **not** a good/bad label and does **not** mean “this pays.”
+
+| Knob | Job | Not |
+|---|-----|-----|
+| Soft-mask (`softMaskLegal` / `soft_mask_legal`) | Attention / exposure — “consider these” (lesson path **and** intentional fail distractors) | A reward, a grade, or “preferred = correct” |
+| `passingLegal` | Lesson path — “on the way to drill PASS” (may be intermediate) | The grade itself (`drillStatus` / trainingOutcome) |
+| Reward (env ±, curriculum slap/bonus) | Good/bad after the look — “you looked; that was wrong/right” | A substitute for soft-mask exposure |
+
+Fail soft-masks only raise try rate — critique as **sampling/exposure**, never as if they graded the fail “good.”
+
+## Eval / diagnosis
+
+- **Eval is not soft-masked** unless forced (`episode_mode=TRAIN` / `acting_biased`).
+- Log `pass=` = plain mass on `passingLegal` — **not** soft-mask strength.
+- Eval misses of rewarded runs → **policy / reward / `passingLegal` stamp** — not soft-mask.
+- Soft-mask changes **train sampling** only; it cannot make eval pick the lesson.

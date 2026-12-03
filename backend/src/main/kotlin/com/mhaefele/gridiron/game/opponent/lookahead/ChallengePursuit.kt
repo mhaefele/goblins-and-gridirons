@@ -30,8 +30,7 @@ object ChallengePursuit {
             BonusPlay.Weave,
             BonusPlay.Press,
             BonusPlay.Underdog,
-            BonusPlay.Momentum,
-            BonusPlay.`All-In Tackle`,
+            // Momentum / All-In / Slip Away / Cut Off are Dance-Step geometry (requiredBonusCard), not Play*.
             BonusPlay.`Spiked Gauntlets`,
             BonusPlay.`Back on Your Feet`,
             BonusPlay.`Fresh Legs`,
@@ -56,9 +55,17 @@ object ChallengePursuit {
     fun pickHeldCheckReroll(state: MatchState, legal: List<LegalAction>): LegalAction? {
         legal.filterIsInstance<LegalAction.ChooseBlockReroll>().firstOrNull()?.let { sample ->
             val shouldReroll = DoOverRoll.mayImproveBlock(state.board, sample.playerId, sample.faces)
-            return legal.filterIsInstance<LegalAction.ChooseBlockReroll>().firstOrNull { it.reroll == shouldReroll }
+            return if (shouldReroll) {
+                sample
+            } else {
+                legal.filterIsInstance<LegalAction.Skip>().firstOrNull()
+                    ?: legal.firstOrNull { it is LegalAction.DeclineBonus }
+            }
         }
-        legal.filterIsInstance<LegalAction.ChooseThrowReroll>().firstOrNull { it.reroll }?.let { return it }
+        legal.filterIsInstance<LegalAction.ChooseThrowReroll>().firstOrNull()?.let { spend ->
+            // Pinpoint: only spend when the check can still improve (same mayImprove gate as generator).
+            return spend
+        }
         return null
     }
 

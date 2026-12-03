@@ -1,6 +1,6 @@
 ---
 description: Backend immutability — fail fast, resolution accumulators, collections over loops
-globs: backend/src/main/kotlin/com/mhaefele/blitzbowl/**/*.kt
+globs: backend/src/main/kotlin/com/mhaefele/gridiron/**/*.kt
 alwaysApply: false
 ---
 
@@ -16,7 +16,7 @@ Design notes: [ARCHITECTURE — immutability](../../ARCHITECTURE.md#immutability
 
 When a caller does something that must not happen in correct code (missing board square, illegal action, inconsistent occupancy, nonsense topology input), **throw immediately** and fix the caller.
 
-Do **not** synthesize placeholders, silent defaults, filter results to hide the mistake, or branch to “make it work.”
+Do **not** synthesize placeholders, silent defaults, filter results to hide the mistake, soft-return `null`, empty-check a collection that must be non-empty, or branch to “make it work.”
 
 ## Border squares — blocked, not special-cased
 

@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.model
 
+import com.mhaefele.gridiron.shared.LegalActionId
 import com.mhaefele.gridiron.shared.PlayerId
 import com.mhaefele.gridiron.shared.TeamSide
 import com.mhaefele.gridiron.shared.TrainingEpisodeMode
@@ -32,7 +33,7 @@ enum class TrainingScenarioEnum {
     /** A loose ball sits uncontested within reach of the trainer. Pick it up and run it in. */
     LOOSE_BALL_RUN,
 
-    /** Loose ball with an adjacent opponent (bounce risk). Block the guard or score. */
+    /** Loose ball with an adjacent opponent (bounce risk). Exposure / proxy — no PASS opening. */
     LOOSE_BALL_BOUNCE,
 
     /** An opponent near their end zone holds the ball; a trainer player is adjacent marking them. Strip and score. */
@@ -148,6 +149,89 @@ enum class TrainingScenarioEnum {
 
     /** Claim three active challenges in one turn (Clean Sweep +2). */
     CLAIM_CLEAN_SWEEP,
+
+    /**
+     * Graded BlindSpot bank lines — soft-mask + PASS when opening-turn score gain meets the
+     * advisor own-turn scoreboard (no `passingLegal` path). Curriculum-gated.
+     */
+    BLINDSPOT_SCORE,
+
+    /**
+     * Ungraded BlindSpot bank lines — soft-mask advisor chain only (no score oracle).
+     * Lesson close → [TrainingDrillStatus.UNGRADED]. [gatesProgress] false.
+     */
+    BLINDSPOT_EXPOSURE,
+    ;
+
+    /** Catalog taxonomy for the Python harness (board vs claim unlock gates). */
+    fun family(): TrainingScenarioFamily =
+        when (this) {
+            CLAIM_GRAB_IT, CLAIM_HUDDLE_UP, CLAIM_PUSH_FORWARD, CLAIM_FAN_OUT,
+            CLAIM_PLAY_TO_THE_STANDS, CLAIM_CONNECT, CLAIM_STRIP_IT, CLAIM_KEEP_RUNNING,
+            CLAIM_HOLD_THE_PIT, CLAIM_THREAD_THE_NEEDLE, CLAIM_ALL_HANDS, CLAIM_STAR_TURN,
+            CLAIM_DROP_THEM, CLAIM_LOCK_THEM_DOWN, CLAIM_SEND_THEM_OFF, CLAIM_SEND_THEM_OFF_FOUL,
+            CLAIM_CLEAN_SWEEP,
+                 -> TrainingScenarioFamily.CLAIM
+            else -> TrainingScenarioFamily.BOARD
+        }
+
+    /**
+     * When non-null, harness stores/reads difficulty under that scenario's name and skips
+     * scenario-specific after-eval. Proxy drills are never curriculum gates.
+     */
+    fun difficultyProxy(): TrainingScenarioEnum? =
+        when (this) {
+            LOOSE_BALL_BOUNCE -> LOOSE_BALL_RUN
+            else              -> null
+        }
+
+    /**
+     * When false, drill still trains/evals/climbs but does not block curriculum unlock gates.
+     * HTTP catalog field — must stay in sync with Python harness.
+     */
+    fun gatesProgress(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, CLAIM_STAR_TURN, CLAIM_CLEAN_SWEEP, CHALLENGE_REPLACE,
+            DENY_LOCK_THEM_DOWN, DENY_PICKUP, BLINDSPOT_EXPOSURE,
+                 -> false
+            else -> true
+        }
+
+    /**
+     * When false, exposure-only: no lesson path (`passingLegal` stays empty). Soft-mask may
+     * still flag rows for sampling.
+     */
+    fun hasPassingLessonPath(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, BLINDSPOT_SCORE, BLINDSPOT_EXPOSURE -> false
+            else                                                   -> true
+        }
+
+    /**
+     * Lesson-path length / lookahead solve budget before PASS (one-shots = 1).
+     * Not the coach-turn episode window — see [TrainingEpisodeConfig.coachTurnWindow].
+     */
+    fun expectedBudgetedActions(): Int =
+        when (this) {
+            MARKED_RUN                                                          -> 2
+            CLAIM_CLEAN_SWEEP, CLAIM_STAR_TURN, CLAIM_KEEP_RUNNING, CLAIM_ALL_HANDS,
+            LOOSE_BALL_BOUNCE,
+                                                                                    -> 3
+            else                                                                -> 1
+        }
+
+    /**
+     * When true, LookaheadTest / expert export require lesson PASS from real lookahead.
+     * Opt out for exposure / untrusted-oracle / proxy drills.
+     */
+    fun lookaheadSolveEval(): Boolean =
+        when (this) {
+            LOOSE_BALL_BOUNCE, BLINDSPOT_EXPOSURE, CHALLENGE_REPLACE,
+            DENY_LOCK_THEM_DOWN, DENY_PICKUP,
+            CLAIM_CLEAN_SWEEP, CLAIM_STAR_TURN, CLAIM_KEEP_RUNNING, CLAIM_ALL_HANDS,
+                                                                                    -> false
+            else                                                                    -> true
+        }
 }
 
 /** Frozen curriculum metadata for a training scenario episode — null on regular matches. */
@@ -165,10 +249,17 @@ data class TrainingEpisodeConfig(
      */
     val openingTurnNumber: Int = 1,
     /**
-     * Sticky drill grade. Scenarios are only asked while [TrainingDrillStatus.STILL_IN_PROGRESS];
-     * [TrainingDrillStatus.PASS] and [TrainingDrillStatus.DISTRACTED] stick for the rest of the episode.
+     * Path-track / curriculum grade. Live states ([TrainingDrillStatus.isInProgress]) keep updating;
+     * finals ([PASS] / draw finals / [UNGRADED] / [CLOSED]) stick for the rest of the episode.
+     * Default [ON_PATH] is overwritten at open for exposure boards ([EXPOSURE]).
      */
-    val drillStatus: TrainingDrillStatus = TrainingDrillStatus.STILL_IN_PROGRESS,
+    val drillStatus: TrainingDrillStatus = TrainingDrillStatus.ON_PATH,
+    /**
+     * Human-readable reason for the sticky final [drillStatus] (PASS / LEFT_PATH / UNGRADED /
+     * CLOSED). Null while live; set once with the final stick. Harness dumps surface it next to
+     * the wire outcome (e.g. THEM + "Expected 2 points but only got 0").
+     */
+    val drillTerminalWhy: String? = null,
     /** Trainer score when the episode opens — always zero on a fresh scenario board. */
     val openingTurnStartScoreUs: Int = 0,
     /** Trainer score when [openingTurnNumber] ends; set when [MatchProgress.turnNumber] advances past it. */
@@ -178,9 +269,42 @@ data class TrainingEpisodeConfig(
      * Set at placement time so validation and grading know which reserve was cast as the star.
      */
     val starTurnStarId: PlayerId? = null,
+    /**
+     * Content ids of opening-turn PASS moves (`LegalAction.id.value`), frozen on the first
+     * player-action menu. One-shot follow-ups re-flag these when still legal — no predicate
+     * recompute. Null = not frozen yet; empty = opening menu had no PASS rows.
+     */
+    val openingPassingActionIds: Set<String>? = null,
+    /**
+     * Remaining advisor soft-mask chain for BlindSpot hydrate drills
+     * ([TrainingScenarioEnum.BLINDSPOT_SCORE] / [TrainingScenarioEnum.BLINDSPOT_EXPOSURE]).
+     * Empty on every other drill. Head is the current soft-mask; playing it drops the head.
+     */
+    val softMaskActionIds: List<LegalActionId> = emptyList(),
+    /**
+     * Opening-turn score **gain** target for [TrainingScenarioEnum.BLINDSPOT_SCORE] PASS-on-score
+     * (advisor absolute points minus [openingTurnStartScoreUs]). Always set on SCORE opens;
+     * always null on [TrainingScenarioEnum.BLINDSPOT_EXPOSURE] (UNGRADED close) and other drills.
+     */
+    val openingTurnScoreGainTarget: Int? = null,
 ) {
     init {
         require(difficulty in 0..5) { "difficulty must be 0–5, was $difficulty" }
         require(openingTurnNumber >= 1) { "openingTurnNumber must be ≥ 1, was $openingTurnNumber" }
+    }
+
+    /** Current advisor soft-mask id, or null when the chain is empty. */
+    fun currentSoftMaskActionId(): LegalActionId? = softMaskActionIds.firstOrNull()
+
+    /** Sticky lesson grade is final. */
+    fun isLessonFinished(): Boolean = drillStatus.isFinal
+
+    /** Lesson stuck [TrainingDrillStatus.PASS]. */
+    fun isLessonPass(): Boolean = drillStatus == TrainingDrillStatus.PASS
+
+    companion object {
+        /** Coach-turn play ceiling (d0–3 → 1, d4–5 → 6) — expert truncate / docs. */
+        fun coachTurnWindow(difficulty: Int): Int =
+            if (difficulty <= 3) 1 else 6
     }
 }

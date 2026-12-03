@@ -14,4 +14,4 @@ Keep this pointer tiny — **do not** inline rulebook content here.
 | **Team playstyle summaries** (ratings / bash-vs-dash / strategy blurbs) | [`reference/team-summaries.md`](../../reference/team-summaries.md) + classpath JSON | Duplicate a second JSON under `reference/` |
 | **Engine design / domain / API / tests** | [`backend/ARCHITECTURE.md`](../../backend/ARCHITECTURE.md) | Re-encode rules in architecture |
 
-`reference/binaries/`, `reference/html/` and the transcribed digests are local-only source material (gitignored) — **never** `@`, Read, or ask to open `binaries/`. If a diagram must be verified, leave it to a human.
+`reference/binaries/`, `reference/html/` and pre-catalog transcripts under `archive/reference/` are local-only (gitignored) — **never** `@`, Read, or ask to open `binaries/`. If a diagram must be verified, leave it to a human.

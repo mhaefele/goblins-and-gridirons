@@ -2,7 +2,7 @@ package com.mhaefele.gridiron.api.ai.training
 
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.utils.ThrowRulerOffsets
-import com.mhaefele.gridiron.game.dice.ScriptedDiceRoller
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.BonusPlay
@@ -13,10 +13,10 @@ import kotlin.math.abs
 
 /** "Failed Short throw with Do-Over in hand — adjust, don't decline." */
 @Component
-class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
+internal class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val scenario = TrainingScenarioEnum.HELD_DO_OVER
 
-    override fun placementDiceScript(): (ScriptedDiceRoller.() -> Unit)? =
+    override fun placementDiceScript(): MatchDiceScript? =
         TrainingScenarioPlacementDice.FAILED_SHORT_THROW
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {
@@ -31,14 +31,14 @@ class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
         check(receiverSquares.isNotEmpty()) { "HELD_DO_OVER: no short receiver square from ${thrower.coordinate}" }
         val receiver = setup.placeRandomReserve(trainerSide, receiverSquares, playerFilter = setup::canHoldBall)
         val clearAround = thrower.adjacentSquares() + receiver.adjacentSquares()
-        scatterDifficultyExtras(setup, trainerSide, difficulty, trainerAvoid = clearAround, opponentAvoid = clearAround)
+        TrainingScenarioBoardSupport.scatterDifficultyExtras(setup, trainerSide, difficulty, trainerAvoid = clearAround, opponentAvoid = clearAround)
     }
 
     override fun configureEpisode(state: MatchState, trainerSide: TeamSide): MatchState =
         state.copy(cards = state.cards.withBonusInHand(trainerSide, BonusPlay.`Do-Over`))
 
     override fun actionToPrime(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction {
-        val thrower = trainerBallCarrier(state, trainerSide)
+        val thrower = TrainingScenarioBoardSupport.trainerBallCarrier(scenario.name, state, trainerSide)
         return legals.filterIsInstance<LegalAction.Throw>().firstOrNull { it.playerId == thrower.id && it.target.range == ThrowRange.SHORT } ?: error("HELD_DO_OVER: no short Throw from carrier ${thrower.id}")
     }
 

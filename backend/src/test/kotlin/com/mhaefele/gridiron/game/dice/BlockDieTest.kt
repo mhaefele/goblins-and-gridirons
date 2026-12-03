@@ -1,6 +1,7 @@
 package com.mhaefele.gridiron.game.dice
 
 import com.mhaefele.gridiron.game.dice.dto.BlockDieFace
+import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.game.dice.dto.bestBlockFace
 import com.mhaefele.gridiron.game.dice.dto.bestEnforcerOrder
 import com.mhaefele.gridiron.game.dice.dto.blockDiceCount
@@ -50,18 +51,22 @@ class BlockDieTest {
     }
 
     @Test
-    fun `distinct face orders for miss smash`() {
-        assertThat(distinctFaceOrders(listOf(BlockDieFace.MISS, BlockDieFace.SMASH)))
-            .containsExactly(
-                listOf(BlockDieFace.MISS, BlockDieFace.SMASH),
-                listOf(BlockDieFace.SMASH, BlockDieFace.MISS),
-            )
+    fun `distinct face orders are stable for the same multiset`() {
+        val fromMissFirst = distinctFaceOrders(listOf(BlockDieFace.MISS, BlockDieFace.SMASH))
+        val fromSmashFirst = distinctFaceOrders(listOf(BlockDieFace.SMASH, BlockDieFace.MISS))
+        assertThat(fromMissFirst).isEqualTo(fromSmashFirst)
+        // Canonical start = ordinal order (SMASH before MISS).
+        assertThat(fromMissFirst).containsExactly(
+            listOf(BlockDieFace.SMASH, BlockDieFace.MISS),
+            listOf(BlockDieFace.MISS, BlockDieFace.SMASH),
+        )
+        assertThat(fromMissFirst.indexOf(listOf(BlockDieFace.SMASH, BlockDieFace.MISS))).isEqualTo(0)
+        assertThat(fromMissFirst.indexOf(listOf(BlockDieFace.MISS, BlockDieFace.SMASH))).isEqualTo(1)
     }
 
     @Test
     fun `roll block pool picks best of queued dice`() {
-        val roller = ScriptedDiceRoller()
-        roller.queueBlockDice(BlockDieFace.MISS, BlockDieFace.FLATTEN, BlockDieFace.SHOVE)
+        val roller = MatchDiceScriptRoller(MatchDiceScript(block = listOf(BlockDieFace.MISS, BlockDieFace.FLATTEN, BlockDieFace.SHOVE)))
 
         assertThat(rollBlockPool(roller, blockStat = 2, assisted = true))
             .isEqualTo(BlockDieFace.FLATTEN)

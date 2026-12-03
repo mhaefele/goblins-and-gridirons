@@ -27,8 +27,18 @@ internal object ClaimFillerSelector {
         ChallengeClaimCondition.SEND_THEM_OFF,
     )
 
-    /** Never bait Grab It — a far loose ball (claim episode ball-in-play) would make it leak. */
-    private val NEVER_BAIT = setOf(ChallengeClaimCondition.GRAB_IT)
+    /**
+     * Never use as bait:
+     * - [GRAB_IT] — claim-episode ball-in-play would make it leak.
+     * - [PUSH_FORWARD] / [PLAY_TO_THE_STANDS] — after a Grab It (or any mid-turn ball), these
+     *   become claimable on continue/throw and steal the ClaimChallenge menu from the lesson.
+     */
+    /** Visible for tests — keep in sync with the KDoc above. */
+    internal val NEVER_BAIT = setOf(
+        ChallengeClaimCondition.GRAB_IT,
+        ChallengeClaimCondition.PUSH_FORWARD,
+        ChallengeClaimCondition.PLAY_TO_THE_STANDS,
+    )
 
     fun attachClaimHints(state: MatchState, openingMoves: List<LegalAction>): List<LegalAction> {
         val turn = state.currentTurnState

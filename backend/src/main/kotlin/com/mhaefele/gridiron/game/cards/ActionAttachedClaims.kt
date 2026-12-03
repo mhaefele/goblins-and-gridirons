@@ -26,6 +26,9 @@ import com.mhaefele.gridiron.shared.ThrowRange
 /**
  * Pre-resolution claim hints on legal player actions (D1.F.4).
  * Uses optimistic facts where dice decide, then [ClaimEligibility.meets].
+ * [ClaimCertainty] is per hint: geometry / auto-possession → [ClaimCertainty.CERTAIN];
+ * dice outcomes (throw / knockdown / …) → [ClaimCertainty.POTENTIAL]. Push Forward is
+ * CERTAIN on a carrier Run, POTENTIAL on a Throw (catch not guaranteed).
  */
 object ActionAttachedClaims {
     fun activeClaimConditions(cards: CardState): List<ChallengeClaimCondition> =
@@ -57,7 +60,6 @@ object ActionAttachedClaims {
         isFreeAction: Boolean = false,
     ): List<LegalAction> {
         if (activeClaims.isEmpty()) return actions
-        val claimMetas = activeClaims.map { ActiveClaimMeta(it, certaintyFor(it)) }
         val ownEndZoneY = if (ChallengeClaimCondition.PUSH_FORWARD in activeClaims) endZoneY(board, coach) else null
         // Paths to the same landing share projected geometry / TD / Move-the-Ball distance.
         val pathClaimCache = HashMap<PathClaimKey, List<PotentialChallengeClaim>>()
@@ -65,9 +67,9 @@ object ActionAttachedClaims {
             val claims = when (action) {
                 is LegalAction.PathMovement -> {
                     val key = PathClaimKey(action.playerId, action.actionType, action.path.squares.last())
-                    pathClaimCache.getOrPut(key) { potentialClaimsFor(action, board, turn, cards, coach, isFreeAction, claimMetas, ownEndZoneY) }
+                    pathClaimCache.getOrPut(key) { potentialClaimsFor(action, board, turn, cards, coach, isFreeAction, activeClaims, ownEndZoneY) }
                 }
-                else                        -> potentialClaimsFor(action, board, turn, cards, coach, isFreeAction, claimMetas, ownEndZoneY)
+                else                        -> potentialClaimsFor(action, board, turn, cards, coach, isFreeAction, activeClaims, ownEndZoneY)
             }
             withPotentialClaims(action, claims)
         }
@@ -98,18 +100,18 @@ object ActionAttachedClaims {
         cards: CardState,
         coach: TeamSide,
         isFreeAction: Boolean,
-        claimMetas: List<ActiveClaimMeta>,
+        activeClaims: List<ChallengeClaimCondition>,
         ownEndZoneY: Int?,
     ): List<PotentialChallengeClaim> {
         if (action !is LegalAction.BasicPlayerAction) return emptyList()
         // Landing squares are numerous — claim hints stay on select / ball throws.
         if (action is LegalAction.ThrowTeammate) return emptyList()
 
-        val applicable = claimMetas.filter { it.condition.mayApplyTo(action.actionType) }
+        val applicable = activeClaims.filter { it.mayApplyTo(action.actionType) }
         if (applicable.isEmpty()) return emptyList()
 
-        val needsProjectedBoard = applicable.any { it.condition.needsProjectedBoard() }
-        val needsTouchdown = applicable.any { it.condition.needsTouchdownPrediction() }
+        val needsProjectedBoard = applicable.any { it.needsProjectedBoard() }
+        val needsTouchdown = applicable.any { it.needsTouchdownPrediction() }
         val after = if (needsProjectedBoard || needsTouchdown) projectedBoard(action, board) else board
         // Same Open-in-opp-EZ gate as TouchdownChecker (Mark into EZ stays Marked → no TD / Play to the Stands).
         val touchdownScored = needsTouchdown && predictsTouchdown(action, board, after, coach)
@@ -120,9 +122,14 @@ object ActionAttachedClaims {
         )
         val boardForMeets = if (needsProjectedBoard) after else board
 
-        return applicable.mapNotNull { meta ->
-            if (!ClaimEligibility.meets(meta.condition, predictedFacts, turnStats, boardForMeets)) return@mapNotNull null
-            meta.toHint()
+        return applicable.mapNotNull { condition ->
+            if (!ClaimEligibility.meets(condition, predictedFacts, turnStats, boardForMeets)) return@mapNotNull null
+            PotentialChallengeClaim(
+                claimCondition = condition,
+                challengeTitle = condition.displayName,
+                points = condition.points,
+                certainty = certaintyFor(condition, action),
+            )
         }
     }
 
@@ -250,9 +257,9 @@ object ActionAttachedClaims {
             distanceGained(ownEndZoneY, from, action.target.destination)
         }
         is LegalAction.ThrowTeammate -> {
-            val teammate = board.players.getValue(action.teammateId)
+            val teammate = board.players.getValue(action.playerId)
             if (!teammate.holdsBall()) null
-            else distanceGained(ownEndZoneY, board.findSquare(action.teammateId).coordinate, action.target.destination)
+            else distanceGained(ownEndZoneY, board.findSquare(action.playerId).coordinate, action.target.destination)
         }
         is LegalAction.Run           -> {
             if (heldAtStart == null) null
@@ -267,7 +274,11 @@ object ActionAttachedClaims {
     private fun endZoneY(board: Board, team: TeamSide): Int =
         board.allSquares().first { it.isEndZone(team) }.coordinate.y
 
-    private fun certaintyFor(condition: ChallengeClaimCondition): ClaimCertainty =
+    /**
+     * Certainty for one annotated row. Most conditions are fixed; Push Forward depends on the
+     * action — carrier Run distance is book-fact, Throw still needs the catch.
+     */
+    private fun certaintyFor(condition: ChallengeClaimCondition, action: LegalAction): ClaimCertainty =
         when (condition) {
             ChallengeClaimCondition.KEEP_RUNNING,
             ChallengeClaimCondition.HUDDLE_UP,
@@ -276,11 +287,15 @@ object ActionAttachedClaims {
             ChallengeClaimCondition.HOLD_THE_PIT,
             ChallengeClaimCondition.ALL_HANDS,
             ChallengeClaimCondition.STAR_TURN,
+            ChallengeClaimCondition.GRAB_IT,
+            ChallengeClaimCondition.PLAY_TO_THE_STANDS,
             -> ClaimCertainty.CERTAIN
 
-            ChallengeClaimCondition.GRAB_IT,
-            ChallengeClaimCondition.PUSH_FORWARD,
-            ChallengeClaimCondition.PLAY_TO_THE_STANDS,
+            ChallengeClaimCondition.PUSH_FORWARD -> when (action) {
+                is LegalAction.Run -> ClaimCertainty.CERTAIN
+                else               -> ClaimCertainty.POTENTIAL
+            }
+
             ChallengeClaimCondition.CONNECT,
             ChallengeClaimCondition.STRIP_IT,
             ChallengeClaimCondition.THREAD_THE_NEEDLE,
@@ -330,19 +345,6 @@ object ActionAttachedClaims {
             ChallengeClaimCondition.STAR_TURN,
                                                            -> true
         }
-
-    private data class ActiveClaimMeta(
-        val condition: ChallengeClaimCondition,
-        val certainty: ClaimCertainty,
-    ) {
-        fun toHint(): PotentialChallengeClaim =
-            PotentialChallengeClaim(
-                claimCondition = condition,
-                challengeTitle = condition.displayName,
-                points = condition.points,
-                certainty = certainty,
-            )
-    }
 
     private data class PathClaimKey(
         val playerId: PlayerId,

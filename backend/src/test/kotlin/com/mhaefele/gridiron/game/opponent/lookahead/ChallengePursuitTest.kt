@@ -33,10 +33,10 @@ class ChallengePursuitTest {
         LegalAction.Run(pid, Path(listOf(at, Coordinate(x, y))))
 
     private fun throwTo(x: Int, y: Int) =
-        LegalAction.Throw(pid, ThrowTarget(Coordinate(x, y), ThrowRange.SHORT, obstructed = false))
+        LegalAction.Throw(pid, ThrowTarget(Coordinate(x, y), ThrowRange.SHORT, obstructed = false, throwCheckNeeded = 3))
 
     private fun blockAt(x: Int, y: Int) =
-        LegalAction.Block(pid, Coordinate(x, y))
+        LegalAction.Block(pid, Coordinate(x, y), blockDiceCount = 1)
 
     private fun cardsWithActives(vararg deckIndexes: Int): CardState {
         val actives = deckIndexes.map { ChallengeCardCatalog.card(it) }
@@ -156,10 +156,9 @@ class ChallengePursuitTest {
     @Test
     fun `pickPlayBonus prefers GANG_UP over interrupt-only`() {
         val legal = listOf(
-            playBonus(BonusPlay.`Slip Away`),
             playBonus(BonusPlay.`Stick Close`),
             playBonus(BonusPlay.`Gang Up`),
-            playBonus(BonusPlay.`Cut Off`),
+            playBonus(BonusPlay.Brace),
         )
 
         val picked = ChallengePursuit.pickPlayBonus(legal)
@@ -171,9 +170,7 @@ class ChallengePursuitTest {
     @Test
     fun `pickPlayBonus returns null when only interrupt bonuses`() {
         val legal = listOf(
-            playBonus(BonusPlay.`Slip Away`),
             playBonus(BonusPlay.`Stick Close`),
-            playBonus(BonusPlay.`Cut Off`),
             playBonus(BonusPlay.Brace),
         )
 
