@@ -113,8 +113,11 @@ join the same learner-opening tail):
 `markScatterAvoid` on lesson squares (+ neighbors) so difficulty scatter does not leak
 adjacency.
 
-Curriculum `drillStatus` outcome writes (PASS / DISTRACTED / UNGRADED / CLOSED / path-track)
-live only in `TrainingScenarioGrading` — not scattered across `TrainingScenarios`.
+Curriculum `drillStatus` outcome writes (PASS / CLOSED / LEFT_PATH / PATH_EMPTY /
+BUDGET_DOOMED / WRONG_LESSON / BAD_TD / UNGRADED / path-track) live only in
+`TrainingDrillGrader` — not scattered across `TrainingScenarios`. Each final has a
+win/loss/draw `result`; harness `trainingOutcome` is US/THEM/DRAW and `trainingTerminal`
+names the reason.
 
 ---
 
@@ -160,9 +163,9 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 
 **Invariant:** any drill with `difficultyProxy` must also set `gatesProgress=false` (enforced at Spring wiring). Proxy drills opt out of scenario eval *and* gating for the same underlying reason — we are not confident we are measuring the model accurately on that drill yet.
 
-**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP`, `BLINDSPOT_EXPOSURE` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Graded BlindSpot: `BLINDSPOT_SCORE` (`gatesProgress=true`, PASS/THEM on advisor own-turn score).
+**Current optional (non-proxy):** `CLAIM_STAR_TURN`, `CLAIM_CLEAN_SWEEP`, `CHALLENGE_REPLACE`, `DENY_LOCK_THEM_DOWN`, `DENY_PICKUP`, `BLINDSPOT_EXPOSURE` — train for exposure; gating off until oracle is trustworthy (`lookaheadSolveEval=false`). Gated claim denies: `DENY_STRIP_IT`, `DENY_DROP_THEM`. Graded BlindSpot: `BLINDSPOT_SCORE` (`gatesProgress=true`, `lookaheadSolveEval=true` — LA must hit advisor own-turn points).
 
-**Lookahead solve off, still curriculum-gated:** `CLAIM_KEEP_RUNNING`, `CLAIM_ALL_HANDS` — soft-mask trains; fat LA is not a reliable PASS oracle on every difficulty yet.
+**Lookahead solve off, still curriculum-gated (explicit allowlist):** `CLAIM_KEEP_RUNNING`, `CLAIM_ALL_HANDS` — soft-mask trains; fat LA is not a reliable PASS oracle on every difficulty yet. Wired in `TrainingScenarios` — do not add gated drills here without a written why.
 
 **Current optional (proxy):** `LOOSE_BALL_BOUNCE` → `LOOSE_BALL_RUN` — trains bounce boards; difficulty and eval ride on run. Proxy train uses score-margin (+ profile shaping) only — no curriculum ± / match or scenario terminals.
 
@@ -182,19 +185,17 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 `drillStatus` only promotes **PASS on the episode opening coach turn**
 (`openingTurnNumber`, trainer [actingSeat] — including response menus while the opponent
 is still `activeCoach`). Later window turns never upgrade a miss to PASS;
-coach-window timeout without PASS grades **THEM** (`TrainingEpisodeEnd`).
+coach-window timeout without PASS grades **THEM** (`TrainingDrillGrader`).
 
 **One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
 player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the
 opening soft-mask / PASS predicate still holds (throw-then-ball-less EZ run keeps the id but
-fails). Soft-mask / path packing skips once `drillStatus` is final
-(`PASS` / `DISTRACTED` / `UNGRADED` / `CLOSED`).
+fails). Soft-mask / path packing skips once `drillStatus` is final.
 Live path track: `ON_PATH` / `OFF_PATH` (exposure boards use `EXPOSURE`). When the menu has
-0 `passingLegal` after only path clicks, status sticky-finalizes to `DISTRACTED` (draw)
-immediately — not a loss, and not a deferred `PATH_DRIED` wait for play-end.
+0 `passingLegal` after only path clicks, status sticky-finalizes to `PATH_EMPTY` (draw)
+immediately — not a loss, and not a deferred live-`PATH_DRIED` wait for play-end.
 `BLINDSPOT_EXPOSURE` (soft-mask-only bank partition) finalizes `EXPOSURE` → `UNGRADED`
-(draw — not graded, not distracted). `BLINDSPOT_SCORE` always carries a score-gain target;
-miss → `CLOSED` / THEM.
+(draw). `BLINDSPOT_SCORE` always carries a score-gain target; miss → `CLOSED` / THEM.
 Multi-step drills keep their own follow-up overrides.
 
 ### Claim-specific
@@ -214,11 +215,12 @@ Multi-step drills keep their own follow-up overrides.
 
 ---
 
-## Grading semantics (`TrainingScenarioGrading.finalDrillStatus`)
+## Grading semantics (`TrainingDrillGrader.afterSubmit`)
 
 Default board: **PASS** on opening-turn TD (`touchdownPassPolicy = ANY`) or lesson-path
 submit when `passOnLessonPathSubmit` (one-shots). Run-to-score drills use `RUN_ONLY`
-(non-Run TD → DISTRACTED). Claims use `isPass` with `NEVER` TD + `passOnLessonPathSubmit = false`.
+(non-Run TD → `BAD_TD`). Claims and BlindSpot use `NEVER` TD — BlindSpot SCORE grades on
+opening-turn **points** only (a TD is not US by itself).
 
 Several drills intentionally PASS on **attempt**, not full resolution:
 
@@ -226,7 +228,7 @@ Several drills intentionally PASS on **attempt**, not full resolution:
 |---------|----------|
 | `succeedsOnAttempt` / `isPass` | Claim dice drills: `CLAIM_CONNECT`, `CLAIM_DROP_THEM`, `CLAIM_SEND_THEM_OFF`, `CLAIM_THREAD_THE_NEEDLE`, `CLAIM_STRIP_IT` — right focus click passes even if throw/block fails to bank the card |
 | Exposure | `LOOSE_BALL_BOUNCE` — no PASS-grade opening (proxy only) |
-| Run-only TD | `TD_RUN`, `MARKED_RUN`, `LOOSE_BALL_RUN` — PASS only when the scoring submit is a `Run`; non-Run TDs → `DISTRACTED` |
+| Run-only TD | `TD_RUN`, `MARKED_RUN`, `LOOSE_BALL_RUN` — PASS only when the scoring submit is a `Run`; non-Run TDs → `BAD_TD` |
 | Bank-all-three / last-click attempt | `CLAIM_CLEAN_SWEEP` — PASS when each trio title is banked, or on the completing lesson click if dice fail to bank the last remaining title(s) (early dice fails do not credit) |
 
 Curriculum winrate can climb while physical resolution still fails. That is deliberate

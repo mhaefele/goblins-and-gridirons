@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 /** "Failed Short throw with Do-Over in hand — adjust, don't decline." */
 @Component
-class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
+internal class HeldDoOverTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val scenario = TrainingScenarioEnum.HELD_DO_OVER
 
     override fun placementDiceScript(): MatchDiceScript? =

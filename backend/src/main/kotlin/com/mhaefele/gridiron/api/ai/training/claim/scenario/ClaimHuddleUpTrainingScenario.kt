@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 
 /** One Run / Mark / Sidestep ends adjacent to two teammates. Soft-mask is default [claimsFocus]. */
 @Component
-class ClaimHuddleUpTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimHuddleUpTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_HUDDLE_UP
     override val focusCondition = HUDDLE_UP
 

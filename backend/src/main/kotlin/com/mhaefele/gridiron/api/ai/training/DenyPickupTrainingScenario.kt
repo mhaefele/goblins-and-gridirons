@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component
  * (scatter can invent a better Run) — exposure-only until the board is tighter.
  */
 @Component
-class DenyPickupTrainingScenario : AbstractTrainingScenario() {
+internal class DenyPickupTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_PICKUP
     override val gatesProgress = false
     override val lookaheadSolveEval = false

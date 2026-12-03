@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 from gridiron_ai.debug.eval_debug import format_eval_game_line
 from gridiron_ai.debug.scenario_draws import format_imperfect_draws_section
-from gridiron_ai.train.metrics import format_scenario_eval_headline
+from gridiron_ai.train.metrics import format_scenario_eval_headline, format_wld_bit
 from gridiron_ai.train.cycle_time import format_mix_line, last_cycle_log_times
 from gridiron_ai.train.paths import CYCLE_TIME_LOG_PATH, EVAL_DIR
 from gridiron_ai.model.reward import (
@@ -311,9 +311,6 @@ def _num_delta(before: float, after: float, *, digits: int = 1) -> str:
 
 
 def _fmt_eval_block(label: str, stats: dict[str, Any]) -> list[str]:
-    wins = int(stats.get("wins") or 0)
-    losses = int(stats.get("losses") or 0)
-    draws = int(stats.get("draws") or 0)
     steps_bit = ""
     raw_steps = stats.get("training_steps")
     if raw_steps is not None:
@@ -324,7 +321,7 @@ def _fmt_eval_block(label: str, stats: dict[str, Any]) -> list[str]:
     return [
         f"  vs {label}:{steps_bit}",
         (
-            f"    winrate={_pct(stats.get('winrate'))}  wins={wins} losses={losses} draws={draws}  "
+            f"    winrate={_pct(stats.get('winrate'))}  {format_wld_bit(stats)}  "
             f"win_by_4_rate={_pct(stats.get('win_by_4_rate'))}"
         ),
         (
@@ -411,12 +408,10 @@ def _fmt_scenario_fail_eval_games(target: TrainTarget) -> str | None:
         found = True
         short = catalog.short_name(scenario)
         d_bit = f"d{eval_d}"
-        losses = int(stats.get("losses") or 0)
-        draws = int(stats.get("draws") or 0)
         steps = stats.get("training_steps")
         steps_bit = f"  training_steps={int(steps)}" if steps is not None else ""
         lines.append(
-            f"  {short} {d_bit}  W{wins}/L{losses}/D{draws} ({episodes_n} ep){steps_bit}  "
+            f"  {short} {d_bit}  {format_wld_bit(stats)} ({episodes_n} ep){steps_bit}  "
             f"games 1–{len(games)}:"
         )
         for index, episode in enumerate(games, start=1):
@@ -1002,7 +997,7 @@ def _legend() -> str:
             "  submit_error_rate      failed HTTP submits",
             "  turns / total_actions  match length + policy submits",
             "  drill_rate             own-train winrate trail (last ≤4 before/after; (b)/(a) tags; peer probes omitted)",
-            "  W/L/D on drill rows      decided scenario episodes (DISTRACTED/UNGRADED → D)",
+            "  W/L/D[/U] on drill rows  decided scenario episodes (DRAW terminals → D; UNGRADED → U)",
             "  expected: rank→…→rank (n=pref/legal) p= logit_gap=   last ≤4 train-time eval "
             "best PASS ranks (oldest→newest; before+after); n= preferred/legal (latest only); "
             "p= best expected-row softmax; logit_gap= logit(argmax)−logit(best PASS) — not p−first_p",
@@ -1107,10 +1102,7 @@ def _curriculum_note(
 def _fmt_wld_summary(stats: dict[str, Any] | None, *, arrow: str = "") -> str:
     if stats is None:
         return "—"
-    wins = int(stats["wins"])
-    losses = int(stats["losses"])
-    draws = int(stats["draws"])
-    return f"W{wins}/L{losses}/D{draws} ({_pct(stats['winrate'])}{arrow})"
+    return f"{format_wld_bit(stats)} ({_pct(stats['winrate'])}{arrow})"
 
 
 def _winrate_arrow(before: float, after: float) -> str:
@@ -1494,6 +1486,7 @@ def _fmt_scenario_drills(target: TrainTarget) -> str:
                 wins = int(stats["wins"])
                 losses = int(stats.get("losses", 0))
                 draws = int(stats.get("draws", 0))
+                ungraded = int(stats.get("ungraded", 0))
                 games = int(stats["episodes"])
                 eval_d = _scenario_eval_difficulty(eval_path, stats)
                 stale = eval_d is not None and eval_d != level
@@ -1517,6 +1510,7 @@ def _fmt_scenario_drills(target: TrainTarget) -> str:
                     "wins": wins,
                     "losses": losses,
                     "draws": draws,
+                    "ungraded": ungraded,
                     "episodes": games,
                     "scenario_difficulty": eval_d,
                 }

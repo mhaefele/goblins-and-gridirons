@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.mapping
 import com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepPolicyDto
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.Board
@@ -47,8 +47,10 @@ class AiStepMapper(
                 perspectiveSeat = perspectiveSeat,
                 resultKind = resultKind,
                 resultWinnerRel = resultWinnerRel,
-                trainingEpisodeEnded = TrainingEpisodeEnd.trainingEpisodeEnded(state),
-                trainingOutcome = TrainingEpisodeEnd.trainingOutcome(state),
+                trainingEpisodeEnded = TrainingDrillGrader.trainingEpisodeEnded(state),
+                trainingOutcome = TrainingDrillGrader.trainingOutcome(state),
+                trainingTerminal = TrainingDrillGrader.trainingTerminal(state),
+                trainingOutcomeWhy = TrainingDrillGrader.trainingOutcomeWhy(state),
                 rewards = gameState.toHarnessRewardSnapshot(state, perspectiveSeat),
                 menuFamily = menu.menuFamily,
                 legalRows = menu.rows,
@@ -62,7 +64,7 @@ class AiStepMapper(
      */
     fun checkLiveAiLegals(state: MatchState, legalActions: List<LegalAction>) {
         // Same terminal set as AiMatchController.harnessEpisodeOver (window + scenario early-end).
-        if (state.isGameEnded() || TrainingEpisodeEnd.trainingEpisodeEnded(state)) {
+        if (state.isGameEnded() || TrainingDrillGrader.trainingEpisodeEnded(state)) {
             check(legalActions.isEmpty()) { "terminal match must have empty AI legals got=${legalActions.size} ${aiLegalDebug(state)}" }
         } else {
             check(legalActions.isNotEmpty()) { "No legal actions on a live match ${aiLegalDebug(state)}" }

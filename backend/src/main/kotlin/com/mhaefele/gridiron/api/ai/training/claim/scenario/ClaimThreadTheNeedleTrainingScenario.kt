@@ -17,7 +17,7 @@ import com.mhaefele.gridiron.api.ai.training.TrainingScenarioBoardSupport
  * Soft-mask is default [claimsFocus] — validate enforces Long range + no TD-run leak.
  */
 @Component
-class ClaimThreadTheNeedleTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
+internal class ClaimThreadTheNeedleTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_THREAD_THE_NEEDLE
     override val focusCondition = THREAD_THE_NEEDLE
     override val succeedsOnAttempt = true

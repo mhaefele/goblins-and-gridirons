@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.api
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioTeamPicker
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.api.stream.MatchEventHub
@@ -178,9 +177,8 @@ class MatchGame(
         trainerSide: TeamSide = TeamSide.HOME,
         maxPlacementAttempts: Int = TrainingScenarios.MAX_PLACEMENT_ATTEMPTS,
     ): MatchState {
-        val filter = trainingScenarios.implementation(scenario).trainerTeamFilter
         return createScenarioMatch(
-            homeTeamId = TrainingScenarioTeamPicker.pickTrainerTeamId(filter),
+            homeTeamId = trainingScenarios.pickTrainerTeamId(scenario),
             awayTeamId = TeamCatalog.allTeams().random().id,
             homeControlledBy = CoachControl.HARNESS,
             awayControlledBy = awayControlledBy,
@@ -266,16 +264,19 @@ class MatchGame(
         legalMenuCache.computeIfAbsent(LegalMenuKey(state.id, state.lastEventId)) { legalMovesGenerator.forActingCoach(state, timer) }
 
     /**
-     * Applies [TrainingScenarios.applyLessonPathMenuInvariants] and may persist.
+     * After a legal menu was built — forwards to [TrainingScenarios.afterLegalMenu] and may persist.
+     * Match/game must not know *why* the episode changed (freeze / budget-doom / path-dry / CLOSED).
+     *
+     * When the episode changes, callers must **rebuild** [legalActions] from the returned state
+     * before packing ``passingLegal``.
      *
      * TODO(training-episode-on-read): GET step / packed step / expert export call this and can
-     * **write** trainingEpisode (freeze opening PASS ids, path-dry DISTRACTED, belt CLOSED)
-     * on a read/observe path. Do not add more write-on-GET here — move remaining work onto
-     * [MatchActionRunner.play] / explicit mutate APIs. CLOSED / budget-doom DISTRACTED stick in
-     * [com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader] after play.
+     * **write** trainingEpisode on a read/observe path. Do not add more write-on-GET here —
+     * move remaining work onto [MatchActionRunner.play] / explicit mutate APIs. Play already
+     * notifies [TrainingScenarios.afterPlay] for sticky grades.
      */
-    fun ensureOpeningPassingIdsFrozen(state: MatchState, legals: List<LegalAction>): MatchState {
-        val next = trainingScenarios.applyLessonPathMenuInvariants(state, legals)
+    fun afterLegalMenu(state: MatchState, legals: List<LegalAction>): MatchState {
+        val next = trainingScenarios.afterLegalMenu(state, legals)
         if (next.trainingEpisode === state.trainingEpisode) return state
         repository.save(next)
         invalidateLegalMenuCache(next.id)

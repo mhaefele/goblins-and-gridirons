@@ -81,6 +81,7 @@ def _empty_aggregate() -> dict[str, Any]:
         "wins": 0,
         "losses": 0,
         "draws": 0,
+        "ungraded": 0,
         "winrate": 0.0,
         "turn_start_samples": 0.0,
         **{k: 0.0 for k in _BALL_RATE_KEYS},
@@ -117,6 +118,32 @@ def _drill_rate_source_tag(source: str | None) -> str:
     if source == "after":
         return "(a)"
     return ""
+
+
+def format_wld_bit(stats: dict[str, Any]) -> str:
+    """``W5/L3/D2`` plus ``/U20`` when any UNGRADED drill episodes are present."""
+    wins = int(stats.get("wins") or 0)
+    losses = int(stats.get("losses") or 0)
+    draws = int(stats.get("draws") or 0)
+    ungraded = int(stats.get("ungraded") or 0)
+    bit = f"W{wins}/L{losses}/D{draws}"
+    if ungraded:
+        bit += f"/U{ungraded}"
+    return bit
+
+
+def _drill_result_winner_rel(ep: dict[str, Any]) -> str | None:
+    """US/THEM/None for aggregate W/L/D — prefer ``training_outcome`` when the drill graded."""
+    training = ep.get("training_outcome")
+    if training is not None:
+        if training == "US":
+            return "US"
+        if training == "THEM":
+            return "THEM"
+        # DRAW (and legacy DISTRACTED / UNGRADED outcome strings) → draw bucket.
+        return None
+    winner = ep.get("result_winner_rel")
+    return str(winner) if winner is not None else None
 
 
 def _drill_rate_pct_bit(
@@ -163,9 +190,6 @@ def format_scenario_eval_headline(
     Appends ``approx_kl=…`` when present on ``stats`` (train-segment last update → after-eval).
     """
     games = int(stats.get("episodes") or 0)
-    wins = int(stats.get("wins") or 0)
-    losses = int(stats.get("losses") or 0)
-    draws = int(stats.get("draws") or 0)
     eval_d = eval_difficulty if eval_difficulty is not None else stats.get("scenario_difficulty")
     move = ""
     if eval_d is not None:
@@ -189,7 +213,7 @@ def format_scenario_eval_headline(
     kl_bit = _approx_kl_bit(stats, prior=prior)
     return (
         f"{short_name}  d{difficulty}{move}  {eval_tag}drill_rate={rate_bit} "
-        f"W{wins}/L{losses}/D{draws} ({games} ep)"
+        f"{format_wld_bit(stats)} ({games} ep)"
         f"{format_opening_score_bits(stats, prior=prior, rank_history=rank_history)}"
         f"{kl_bit}"
     )
@@ -260,7 +284,7 @@ def format_metrics_line(
     winrate_bit = format_rate_bit(float(stats["winrate"]), prior_rate)
     return (
         f"{label}: episodes={stats['episodes']} "
-        f"winrate={winrate_bit} (W{stats['wins']}/L{stats['losses']}/D{stats['draws']}) "
+        f"winrate={winrate_bit} ({format_wld_bit(stats)}) "
         f"{format_metrics_extras_line(stats)}"
         f"{difficulty_bit}{format_opening_score_bits(stats, prior=prior)}"
     )
@@ -391,10 +415,24 @@ def aggregate_episodes(episodes: list[dict[str, Any]]) -> dict[str, Any]:
         and not ep.get("submit_error")
         and ep.get("result_kind") is not None
     ]
-    wins = sum(1 for ep in decided if ep.get("result_winner_rel") == "US")
-    losses = sum(1 for ep in decided if ep.get("result_winner_rel") == "THEM")
-    draws = sum(1 for ep in decided if ep.get("result_winner_rel") is None)
-    n_decided = wins + losses + draws
+    # Prefer training_outcome when set — same clock as outcome=UNGRADED dumps. Match
+    # result_winner_rel alone can lie (US from a finished match while drill is UNGRADED).
+    winners = [_drill_result_winner_rel(ep) for ep in decided]
+    wins = sum(1 for w in winners if w == "US")
+    losses = sum(1 for w in winners if w == "THEM")
+    ungraded = sum(
+        1
+        for ep in decided
+        if ep.get("training_terminal") == "UNGRADED" or ep.get("training_outcome") == "UNGRADED"
+    )
+    draws = sum(
+        1
+        for ep, w in zip(decided, winners, strict=True)
+        if w is None
+        and ep.get("training_terminal") != "UNGRADED"
+        and ep.get("training_outcome") != "UNGRADED"
+    )
+    n_decided = wins + losses + draws + ungraded
 
     score_us = [float(ep["score_us"]) for ep in episodes if ep.get("score_us") is not None]
     score_them = [float(ep["score_them"]) for ep in episodes if ep.get("score_them") is not None]
@@ -448,6 +486,7 @@ def aggregate_episodes(episodes: list[dict[str, Any]]) -> dict[str, Any]:
         "wins": wins,
         "losses": losses,
         "draws": draws,
+        "ungraded": ungraded,
         "winrate": (wins / n_decided) if n_decided else 0.0,
         "turn_start_samples": sum(ep.get("turn_start_samples", 0) for ep in episodes) / n,
         **{k: _mean([float(ep[k]) for ep in episodes if ep.get(k) is not None]) for k in _BALL_RATE_KEYS},

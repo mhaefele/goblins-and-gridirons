@@ -330,7 +330,7 @@ class ChallengeClaimTrainingScenarioTest : BaseApiTest() {
     }
 
     /**
-     * Eval DISTRACTED draws: opening scoring Run or a trainer-pickupable mid-game loose ball.
+     * Eval WRONG_LESSON draws: opening scoring Run or a trainer-pickupable mid-game loose ball.
      * Play to the Stands is the TD lesson — skip the scoring-Run ban there. Grab It / Clean Sweep
      * intentionally place a pickup; they still must not open with a scoring Run.
      */

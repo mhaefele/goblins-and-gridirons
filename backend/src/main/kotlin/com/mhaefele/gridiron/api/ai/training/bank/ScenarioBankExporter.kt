@@ -1,7 +1,6 @@
 package com.mhaefele.gridiron.api.ai.training.bank
 
 import com.mhaefele.gridiron.api.MatchGame
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioTeamPicker
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.TeamCatalog
@@ -24,7 +23,7 @@ import java.nio.file.Files
  * [ScenarioBankRequest.openingsPerSlot] `0` = round-robin forever until the process is killed.
  */
 @Component
-class ScenarioBankExporter(
+internal class ScenarioBankExporter(
     private val matchGame: MatchGame,
     private val trainingScenarios: TrainingScenarios,
     private val repository: InMemoryMatchRepository,
@@ -112,9 +111,8 @@ class ScenarioBankExporter(
      * curriculum [MatchState] is never saved — expand is fully ephemeral on that object graph.
      */
     private fun openAndExpand(scenario: TrainingScenarioEnum, difficulty: Int): ScenarioBankOpeningRecord {
-        val filter = trainingScenarios.implementation(scenario).trainerTeamFilter
         val blank = matchGame.createMatch(
-            homeTeamId = TrainingScenarioTeamPicker.pickTrainerTeamId(filter),
+            homeTeamId = trainingScenarios.pickTrainerTeamId(scenario),
             awayTeamId = TeamCatalog.allTeams().random().id,
             homeControlledBy = CoachControl.HARNESS,
             awayControlledBy = CoachControl.HUMAN,

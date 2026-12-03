@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
  * Creates training scenario matches already opened on the first trainer decision.
  *
  * Request is slim: scenario knobs + AWAY opponent. HOME is always HARNESS; teams/pitch are server-chosen
- * (trainer team via the scenario's [AbstractTrainingScenario.trainerTeamFilter]).
+ * (trainer team via [TrainingScenarios.pickTrainerTeamId] / [TrainingScenarios.acceptsTrainerTeam]).
  */
 @RestController
 @RequestMapping("/api/ai/training/matches")

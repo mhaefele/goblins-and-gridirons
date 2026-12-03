@@ -7,12 +7,15 @@ import com.mhaefele.gridiron.api.ai.training.claim.ClaimFillerSelector
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.turn.MatchActionRunner
+import com.mhaefele.gridiron.game.turn.MatchMutator
 import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.TurnState
+import com.mhaefele.gridiron.model.catalog.TeamCard
+import com.mhaefele.gridiron.model.catalog.TeamCatalogId
 import com.mhaefele.gridiron.model.pending.RegularPlayerAction
 import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.model.persistence.PersistentMatchStates
@@ -24,8 +27,12 @@ import com.mhaefele.gridiron.shared.TurnPhase
 import org.springframework.stereotype.Component
 
 /**
- * Curriculum scenario scripts + placement. Injects every [AbstractTrainingScenario] bean and
- * looks them up by [TrainingScenarioEnum].
+ * Curriculum façade — the **only** public training API for MatchGame / wire / expert / catalog.
+ *
+ * Public surface (intentional): [acceptsTrainerTeam], [pickTrainerTeamId], [lookaheadSolveEval],
+ * [catalogEntries], [isPassingLegal], [isSoftMaskLegal], [afterLegalMenu], [afterPlay],
+ * [openScenario], [MAX_PLACEMENT_ATTEMPTS]. Scripts, grader, board builders, bank tooling are
+ * `internal`. [implementation] is internal (same-module tests / bank only).
  *
  * [openScenario] builds a match ready for the trainer's first learner decision — entry body is
  * the place/hydrate → configure → open surface → clear → park claim → finish outline.
@@ -33,7 +40,7 @@ import org.springframework.stereotype.Component
  * — scenarios never go through [com.mhaefele.gridiron.api.MatchGame.startMatch].
  */
 @Component
-class TrainingScenarios(
+class TrainingScenarios internal constructor(
     implementations: List<AbstractTrainingScenario>,
     private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
@@ -47,10 +54,33 @@ class TrainingScenarios(
                 if (impl.difficultyProxy != null) {
                     require(!impl.gatesProgress) { "${impl.scenario}: difficultyProxy drills must set gatesProgress=false" }
                 }
+                // Gated ⇒ LA must be able to PASS, except the explicit soft-mask-only allowlist.
+                if (impl.gatesProgress && !impl.lookaheadSolveEval) {
+                    require(impl.scenario in GATED_WITHOUT_LOOKAHEAD_SOLVE) { "${impl.scenario}: gatesProgress=true requires lookaheadSolveEval=true " + "(or add to GATED_WITHOUT_LOOKAHEAD_SOLVE with a written why)" }
+                }
             }
         }
 
-    fun implementation(kind: TrainingScenarioEnum): AbstractTrainingScenario = byKind.getValue(kind)
+    /** Script bean lookup — package / same-module tests only; not a public catalog API. */
+    internal fun implementation(kind: TrainingScenarioEnum): AbstractTrainingScenario = byKind.getValue(kind)
+
+    /**
+     * Expert-export seat filter: may this [team] open [scenario]?
+     * Outside must not read [AbstractTrainingScenario.trainerTeamFilter] — this is the façade.
+     */
+    fun acceptsTrainerTeam(scenario: TrainingScenarioEnum, team: TeamCard): Boolean =
+        implementation(scenario).trainerTeamFilter(team)
+
+    /** [MatchGame.createScenarioMatch] trainer seat pick — catalog id that [acceptsTrainerTeam]. */
+    fun pickTrainerTeamId(scenario: TrainingScenarioEnum): TeamCatalogId =
+        TrainingScenarioTeamPicker.pickTrainerTeamId(implementation(scenario).trainerTeamFilter)
+
+    /**
+     * Expert / LookaheadTest: require lesson PASS for [scenario]?
+     * Outside asks here — not [AbstractTrainingScenario.lookaheadSolveEval] on a script.
+     */
+    fun lookaheadSolveEval(scenario: TrainingScenarioEnum): Boolean =
+        implementation(scenario).lookaheadSolveEval
 
     /** Catalog for the Python harness — enum order, family, optional difficulty proxy. */
     fun catalogEntries(): List<TrainingScenarioCatalogEntry> =
@@ -64,19 +94,16 @@ class TrainingScenarios(
             )
         }
 
-    /** Episode opening coach turn — soft-mask / PASS only while [TrainingEpisodeEnd.isLessonGradeOpen]. */
-    fun isTrainerOpeningTurn(state: MatchState): Boolean = TrainingEpisodeEnd.isLessonGradeOpen(state)
-
     /**
-     * Soft-mask (``softMaskLegal``): lesson path ∪ [AbstractTrainingScenario.isAdditionalSoftMaskMove].
-     * Non-scenario matches have no episode — flags stay false.
+     * Wire ``softMaskLegal`` — lesson path ∪ [AbstractTrainingScenario.isAdditionalSoftMaskMove].
+     * Non-scenario matches: false. Outside callers stamp the flag; they do not own the predicate.
      */
-    fun isSoftMaskScenarioMove(action: LegalAction, state: MatchState): Boolean {
-        if (isPassingScenarioMove(action, state)) return true
+    fun isSoftMaskLegal(action: LegalAction, state: MatchState): Boolean {
+        if (isPassingLegal(action, state)) return true
         else {
             val episode = state.trainingEpisode ?: return false
             if (!episode.drillStatus.isInProgress) return false
-            else if (!isTrainerOpeningTurn(state)) return false
+            else if (!TrainingDrillGrader.isLessonGradeOpen(state)) return false
             else {
                 val script = implementation(episode.scenario)
                 return script.isAdditionalSoftMaskMove(action, state, episode.trainerSide, isOpeningPlayerPick(state))
@@ -85,27 +112,16 @@ class TrainingScenarios(
     }
 
     /**
-     * True when no budgeted action has started (empty ``actionsThisTurn``, no open player-action).
-     * Passed into [AbstractTrainingScenario.isPassingScenarioMove] as ``isOpeningMove``.
+     * Wire ``passingLegal`` — episode gates + one-shot frozen-id follow-up, then
+     * [AbstractTrainingScenario.isPassingScenarioMove]. Once `!isInProgress`, false
+     * (grader already stuck a final — do not re-check budget doom here).
      */
-    fun isOpeningPlayerPick(state: MatchState): Boolean =
-        state.currentTurnState.actionsThisTurn.isEmpty() && state.currentTurnState.currentPlayerAction == null
-
-    /**
-     * Lesson-path (``passingLegal``): episode gates + one-shot frozen-id follow-up, then
-     * [AbstractTrainingScenario.isPassingScenarioMove]. Coach-select menus also refuse when
-     * [AbstractTrainingScenario.isLessonBudgetDoomed] so leftovers are not stamped path.
-     */
-    fun isPassingScenarioMove(action: LegalAction, state: MatchState): Boolean {
+    fun isPassingLegal(action: LegalAction, state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
         if (!episode.drillStatus.isInProgress) return false
-        else if (!isTrainerOpeningTurn(state)) return false
+        else if (!TrainingDrillGrader.isLessonGradeOpen(state)) return false
         else {
             val script = implementation(episode.scenario)
-            // Mid-action Skip / ClaimChallenge bridges keep path without a budget check.
-            if (action !is LegalAction.ReplaceChallenge && action !is LegalAction.ClaimChallenge && script.isLessonBudgetDoomed(state)) {
-                return false
-            }
             val isOpeningMove = isOpeningPlayerPick(state)
             // TODO: undo frozen-id follow-up. Lying isOpeningMove=true + id membership is a smell;
             // prefer a real mid-turn path predicate (or drop freeze). Allowlist =
@@ -125,16 +141,68 @@ class TrainingScenarios(
     }
 
     /**
-     * Freeze opening lesson-path ids ([TrainingEpisodeConfig.openingPassingActionIds]) on the
-     * first opening player-action menu (skips replace / mid-player-action / already frozen).
-     * Idempotent. Used so one-shot follow-ups can still recognize the path after distractors.
+     * After a legal menu was built for an acting seat — freeze opening path ids if needed,
+     * live-menu terminates (budget-doom / path-empty), lesson-close finalize.
+     *
+     * No-op when there is no training episode. Order matters: sticky terminate **before**
+     * callers stamp ``passingLegal`` (`!isInProgress` blanks path). Rebuild the menu if the
+     * episode changed.
+     *
+     * TODO(training-episode-on-read): still invoked from GET step via [MatchGame.afterLegalMenu]
+     * — mutates persisted episode on a read path. Prefer sticking terminates on play; this remains
+     * the belt for observe-only.
      */
-    fun freezeOpeningPassingIdsIfNeeded(state: MatchState, legals: List<LegalAction>): MatchState {
+    fun afterLegalMenu(state: MatchState, legals: List<LegalAction>): MatchState {
+        if (state.trainingEpisode == null) return state
+        var next = state
+        val episode0 = next.trainingEpisode ?: return next
+        val script = implementation(episode0.scenario)
+        // Freeze only while the trainer is choosing; grader.afterLegalMenu still runs for
+        // coach-turn-over close when soft-mask window is already closed (opponent nest / turn over).
+        if (TrainingDrillGrader.isLessonGradeOpen(state)) {
+            next = freezeOpeningPassingIdsIfNeeded(state, legals)
+        }
+        val episode = next.trainingEpisode ?: return next
+        val hasPassingLegalOnMenu = legals.any { isPassingLegal(it, next) }
+        val graded = TrainingDrillGrader.afterLegalMenu(script, next, hasPassingLegalOnMenu)
+        if (graded === episode) return next
+        return next.copy(trainingEpisode = graded)
+    }
+
+    /**
+     * After takeAction+advance on a training match — call from [MatchActionRunner.play] only.
+     * Soft-mask head drop, then **one** [TrainingDrillGrader.afterSubmit]. No second grade path.
+     */
+    fun afterPlay(session: MatchMutator, before: MatchState, action: LegalAction) {
+        if (session.trainingEpisode == null) return
+        val after = session.toMatchState()
+        val episode = requireNotNull(after.trainingEpisode)
+        val script = implementation(episode.scenario)
+        val afterSoftMask = after.copy(trainingEpisode = dropSoftMaskHeadIfPlayed(episode, action))
+        val graded = TrainingDrillGrader.afterSubmit(
+            script = script,
+            before = before,
+            after = afterSoftMask,
+            action = action,
+            wasPassing = isPassingLegal(action, before),
+        )
+        session.replaceTrainingEpisode(graded)
+    }
+
+    /** True when no budgeted action has started — [AbstractTrainingScenario.isPassingScenarioMove] ``isOpeningMove``. */
+    private fun isOpeningPlayerPick(state: MatchState): Boolean =
+        state.currentTurnState.actionsThisTurn.isEmpty() && state.currentTurnState.currentPlayerAction == null
+
+    /**
+     * Freeze opening lesson-path ids on the first opening player-action menu.
+     * Private — owned by [afterLegalMenu] / open finish, not an outside hook.
+     */
+    private fun freezeOpeningPassingIdsIfNeeded(state: MatchState, legals: List<LegalAction>): MatchState {
         val episode = state.trainingEpisode ?: return state
         if (episode.openingPassingActionIds != null) return state
         if (episode.scenario !in FROZEN_OPENING_PASSING_ID_FOLLOW_UP) return state
         if (!episode.drillStatus.isInProgress) return state
-        if (!isTrainerOpeningTurn(state)) return state
+        if (!TrainingDrillGrader.isLessonGradeOpen(state)) return state
         if (state.currentTurnState.currentPlayerAction != null) return state
         if (state.currentTurnState.pendingDecision is ReplaceChallenge) return state
         if (state.currentTurnState.actionsThisTurn.isNotEmpty()) return state
@@ -146,67 +214,11 @@ class TrainingScenarios(
         return state.copy(trainingEpisode = episode.copy(openingPassingActionIds = ids))
     }
 
-    /**
-     * Path-track refresh on a live menu: [ON_PATH] → sticky [DISTRACTED] (draw) when
-     * ``passingLegal`` hits 0 after only path clicks. Exposure boards unchanged.
-     * Status write lives in [TrainingScenarioGrading.pathDriedDistractedIfNeeded].
-     */
-    fun refreshPathTrackForMenu(state: MatchState, legals: List<LegalAction>): MatchState {
-        val episode = state.trainingEpisode ?: return state
-        if (!isTrainerOpeningTurn(state)) return state
-        if (legals.isEmpty()) return state
-        val script = implementation(episode.scenario)
-        val updated = TrainingScenarioGrading.pathDriedDistractedIfNeeded(
-            episode = episode,
-            hasPassingLessonPath = script.hasPassingLessonPath,
-            hasPassingLegalOnMenu = legals.any { isPassingScenarioMove(it, state) },
-        ) ?: return state
-        return state.copy(trainingEpisode = updated)
-    }
-
-    /**
-     * Freeze opening path ids, refresh path track ([ON_PATH]→[DISTRACTED] when dry), and
-     * [TrainingEpisodeEnd.finalizeIfLessonClosed] if status is somehow still live on a read.
-     *
-     * TODO(training-episode-on-read): still invoked from GET step via MatchGame.ensureOpeningPassingIdsFrozen
-     * — mutates persisted episode on a read path. CLOSED / budget-doom DISTRACTED stick in
-     * TrainingDrillGrader after play; remaining read writes are freeze ids + path-dry for
-     * non-budget empties + belt finalize. Move those onto play / explicit mutate APIs.
-     */
-    fun applyLessonPathMenuInvariants(state: MatchState, legals: List<LegalAction>): MatchState {
-        if (state.trainingEpisode == null) return state
-        var next = freezeOpeningPassingIdsIfNeeded(state, legals)
-        next = refreshPathTrackForMenu(next, legals)
-        val finalized = TrainingEpisodeEnd.finalizeIfLessonClosed(next)
-        if (finalized === next.trainingEpisode) return next
-        return next.copy(trainingEpisode = finalized)
-    }
-
-    /**
-     * Soft-mask head drop + [TrainingScenarioGrading.applyAfterOpeningSubmit] after one submit.
-     * Caller must only invoke when [MatchState.trainingEpisode] is set.
-     * [TrainingDrillGrader] then runs [TrainingEpisodeEnd.finalizeIfLessonClosed] on the after state.
-     *
-     * Grade sticky outcomes only on opening-turn submits; experience turns should already be
-     * `isFinal` (CLOSED / …) — [TrainingScenarioGrading.applyAfterOpeningSubmit] early-returns then.
-     */
-    fun updatedTrainingEpisode(before: MatchState, after: MatchState, action: LegalAction): TrainingEpisodeConfig {
-        val episode = requireNotNull(after.trainingEpisode) { "updatedTrainingEpisode requires trainingEpisode" }
-        val script = implementation(episode.scenario)
-        return TrainingScenarioGrading.applyAfterOpeningSubmit(
-            script = script,
-            before = before,
-            after = after,
-            action = action,
-            wasPassing = isPassingScenarioMove(action, before),
-            softMaskActionIds = dropSoftMaskHeadIfPlayed(episode, action),
-        )
-    }
-
-    /** Drop BlindSpot soft-mask head when that id was played; otherwise leave the chain alone. */
-    private fun dropSoftMaskHeadIfPlayed(episode: TrainingEpisodeConfig, action: LegalAction): List<LegalActionId> {
-        val current = episode.currentSoftMaskActionId() ?: return episode.softMaskActionIds
-        return if (action.id == current) episode.softMaskActionIds.drop(1) else episode.softMaskActionIds
+    /** Drop BlindSpot soft-mask head when that id was played; otherwise leave the episode alone. */
+    private fun dropSoftMaskHeadIfPlayed(episode: TrainingEpisodeConfig, action: LegalAction): TrainingEpisodeConfig {
+        val current = episode.currentSoftMaskActionId() ?: return episode
+        if (action.id != current) return episode
+        return episode.copy(softMaskActionIds = episode.softMaskActionIds.drop(1))
     }
 
     /**
@@ -243,13 +255,7 @@ class TrainingScenarios(
             state = openTrainerDecisionSurfaceIfNeeded(state, script, trainerSide)
             state = clearPlacementScaffoldingIfNeeded(state, script, trainerSide)
             state = parkClaimReplaceIfNeeded(state, script, trainerSide)
-            finishLearnerOpening(
-                state,
-                script,
-                trainerSide,
-                difficulty,
-                requireSoftMaskHead = blindSpotSoftMaskHeadOrNull(state, script),
-            )
+            finishLearnerOpening(state, script, trainerSide, difficulty)
         }
     }
 
@@ -430,14 +436,6 @@ class TrainingScenarios(
         return next
     }
 
-    private fun blindSpotSoftMaskHeadOrNull(
-        state: MatchState,
-        script: AbstractTrainingScenario,
-    ): LegalActionId? {
-        if (script.setupKind != TrainingSetupKind.BLINDSPOT_HYDRATE) return null
-        return state.trainingEpisode!!.softMaskActionIds.first()
-    }
-
     /** Claims only — probe PLAYER_ACTION then park Pre-Turn replace ([ClaimEpisodeOpener]). */
     private fun parkClaimReplaceIfNeeded(
         state: MatchState,
@@ -452,7 +450,8 @@ class TrainingScenarios(
      * Shared learner-opening tail for placed and BlindSpot opens: validate → optional suffix →
      * freeze opening PASS ids. One [annotatedLegals] when suffix is a no-op.
      *
-     * [requireSoftMaskHead]: BlindSpot opening soft-mask id must be legal on this menu.
+     * BlindSpot: opening soft-mask head must be legal — asked from [TrainingEpisodeConfig] on
+     * [state], not passed in as a parallel id.
      *
      * TODO(placement-pipeline): [validateOpeningMenu] / [validateBoard] run on the *pre-suffix*
      * surface (replace bait or full lesson open). Mid-lesson menus break probe invariants, so we
@@ -465,15 +464,15 @@ class TrainingScenarios(
         script: AbstractTrainingScenario,
         trainerSide: TeamSide,
         difficulty: Int,
-        requireSoftMaskHead: LegalActionId? = null,
     ): MatchState {
         // Validate the pre-suffix surface (replace bait, or full lesson open), then play the prefix.
         // Do not re-run validateBoard after suffix — mid-lesson menus fail probe invariants
         // (e.g. Keep Running “≥3 runners with Runs” after two Runs already spent).
         val openingLegals = annotatedLegals(state)
         validateOpeningMenu(state, script, trainerSide, openingLegals)
-        if (requireSoftMaskHead != null) {
-            require(openingLegals.any { it.id == requireSoftMaskHead }) { "${script.scenario.name}: softMaskActionIds[0]=${requireSoftMaskHead.value} not legal on the opening menu " + "(kinds=${openingLegals.map { it::class.simpleName }})" }
+        if (script.setupKind == TrainingSetupKind.BLINDSPOT_HYDRATE) {
+            val softMaskHead = requireNotNull(state.trainingEpisode?.currentSoftMaskActionId()) { "${script.scenario.name}: BlindSpot open missing softMaskActionIds head" }
+            require(openingLegals.any { it.id == softMaskHead }) { "${script.scenario.name}: softMaskActionIds[0]=${softMaskHead.value} not legal on the opening menu " + "(kinds=${openingLegals.map { it::class.simpleName }})" }
         }
         val beforePrefix = state
         val afterPrefix = advancePassingPrefixIfNeeded(state, script, trainerSide, difficulty)
@@ -485,7 +484,7 @@ class TrainingScenarios(
             annotatedLegals(afterPrefix)
         }
         if (script.hasPassingLessonPath) {
-            require(learnerLegals.any { isPassingScenarioMove(it, afterPrefix) }) { "${script.scenario.name}: no passingLegal on the learner menu after suffix " + "(prefixLen=${script.scriptedPrefixLength(difficulty)}, " + "kinds=${learnerLegals.map { it::class.simpleName }})" }
+            require(learnerLegals.any { isPassingLegal(it, afterPrefix) }) { "${script.scenario.name}: no passingLegal on the learner menu after suffix " + "(prefixLen=${script.scriptedPrefixLength(difficulty)}, " + "kinds=${learnerLegals.map { it::class.simpleName }})" }
         }
         return freezeOpeningPassingIdsIfNeeded(afterPrefix, learnerLegals)
     }
@@ -505,7 +504,7 @@ class TrainingScenarios(
     ) {
         require(legals.isNotEmpty()) { "${script.scenario.name}: trainer has no legal moves on the opening decision" }
         if (script.hasPassingLessonPath) {
-            require(legals.any { isPassingScenarioMove(it, state) }) { "${script.scenario.name}: no passingLegal on the opening menu" }
+            require(legals.any { isPassingLegal(it, state) }) { "${script.scenario.name}: no passingLegal on the opening menu" }
         }
         script.validateBoard(state, trainerSide, legals)
     }
@@ -580,7 +579,7 @@ class TrainingScenarios(
             if (!needsPassingPrefixAdvance(current, prefixLen) && onOpenTrainerSelect(current)) {
                 null
             } else {
-                val path = annotatedLegals(current).filter { isPassingScenarioMove(it, current) }
+                val path = annotatedLegals(current).filter { isPassingLegal(it, current) }
                 require(path.isNotEmpty()) { "${script.scenario.name}: passingLegal path dead-ended during suffix " + "(actions=${current.currentTurnState.actionsThisTurn.size}, prefixLen=$prefixLen, " + "pending=${current.currentTurnState.pendingDecision?.javaClass?.simpleName})" }
                 path.random()
             }
@@ -626,6 +625,16 @@ class TrainingScenarios(
             TrainingScenarioEnum.DENY_DROP_THEM,
             TrainingScenarioEnum.CHALLENGE_REPLACE,
             TrainingScenarioEnum.ASSISTED_BLOCK,
+        )
+
+        /**
+         * [gatesProgress] true but [AbstractTrainingScenario.lookaheadSolveEval] false — written
+         * exceptions only. Soft-mask still trains; fat LA is not yet a reliable PASS oracle every
+         * difficulty. Do not add BlindSpot SCORE here (gated ⇒ must solve).
+         */
+        private val GATED_WITHOUT_LOOKAHEAD_SOLVE = setOf(
+            TrainingScenarioEnum.CLAIM_KEEP_RUNNING,
+            TrainingScenarioEnum.CLAIM_ALL_HANDS,
         )
     }
 }

@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component
  * Sidestep off or Block the threat before their knockdown ([ai/BLINDSPOTS.md] `left-claim-open`).
  */
 @Component
-class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
+internal class DenyDropThemTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_DROP_THEM
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

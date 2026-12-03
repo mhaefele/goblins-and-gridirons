@@ -14,7 +14,7 @@ import com.mhaefele.gridiron.shared.TeamSide
  * Lives here (not on [AbstractTrainingScenario]) so the scenario abstract stays the
  * catalog/policy API: family, setup kind, soft-mask/PASS hooks, validateBoard, …
  */
-object TrainingScenarioBoardSupport {
+internal object TrainingScenarioBoardSupport {
     /**
      * Placement probe: each [openingActions] landing must still pathfind a scoring Run
      * ([TrainingBoardBuilder.runPathsAfterRelocating] — no dice / no live submit).

@@ -583,10 +583,12 @@ class GridironEnv(gym.Env):
         )
         if self.scenario is not None:
             self._scenario_episode_return += float(reward)
-            # Failed drills must not keep a positive return (path bonuses before THEM/DISTRACTED).
-            if training_episode_ended and training_outcome in (
-                TrainingOutcome.THEM,
-                TrainingOutcome.DISTRACTED,
+            # Failed drills must not keep a positive return (path bonuses before THEM/DRAW).
+            # UNGRADED terminal is a draw for winrate but not a fail — skip clawback.
+            training_terminal = terminal.get("trainingTerminal")
+            clawback_draw = training_outcome == TrainingOutcome.DRAW and training_terminal != "UNGRADED"
+            if training_episode_ended and (
+                training_outcome == TrainingOutcome.THEM or clawback_draw
             ):
                 if self._scenario_episode_return > 0.0:
                     reward -= self._scenario_episode_return
@@ -715,11 +717,15 @@ class GridironEnv(gym.Env):
         obs = self._harness_rewards(state)
         result_kind = state.get("resultKind")
         result_winner_rel = state.get("resultWinnerRel")
-        # Server drill grade — winrate only once the coach window closes (US may appear earlier).
+        # Server drill grade owns W/L/D whenever trainingOutcome is set — including match-end
+        # frames where trainingEpisodeEnded is false (Kotlin clears that flag on isGameEnded).
+        # Gating the remap on trainingEpisodeEnded let match resultWinnerRel (e.g. US) leak into
+        # aggregate while dumps correctly printed outcome=UNGRADED from training_outcome.
         training_outcome = state.get("trainingOutcome")
-        if state.get("trainingEpisodeEnded") and training_outcome is not None:
+        if training_outcome is not None:
             result_winner_rel = training_outcome_winner_rel(training_outcome)
-            result_kind = _SCENARIO_RESULT_KIND
+            if state.get("trainingEpisodeEnded"):
+                result_kind = _SCENARIO_RESULT_KIND
         summary = self._action_stats.episode_summary(
             turns=int(obs["turnNumber"]),
             truncated=truncated,
@@ -734,13 +740,21 @@ class GridironEnv(gym.Env):
             result_kind=result_kind,
             result_winner_rel=result_winner_rel,
         )
-        # Drill grade for ``outcome=US(pass)`` / ``THEM(closed)`` — full games leave this unset.
+        # Drill grade for ``outcome=US(pass)`` / ``THEM(…)`` / ``LEFT_PATH(…)`` — full games leave unset.
         if training_outcome is not None:
             summary["training_outcome"] = (
                 training_outcome.value
                 if hasattr(training_outcome, "value")
                 else str(training_outcome)
             )
+        terminal = state.get("trainingTerminal")
+        if terminal is not None:
+            summary["training_terminal"] = (
+                terminal.value if hasattr(terminal, "value") else str(terminal)
+            )
+        why = state.get("trainingOutcomeWhy")
+        if why:
+            summary["training_outcome_why"] = str(why)
         if self.scenario is not None:
             summary["scenario_difficulty"] = self.scenario_difficulty
             if self._action_stats.first_kind is not None:

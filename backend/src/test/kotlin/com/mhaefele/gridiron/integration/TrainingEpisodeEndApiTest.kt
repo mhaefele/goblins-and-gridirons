@@ -61,14 +61,15 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `DISTRACTED at coach-window end serves packed step without 400`() {
+    fun `LEFT_PATH draw at coach-window end serves packed step without 400`() {
         val state = matchState(
             trainingEpisode = TrainingEpisodeConfig(
                 scenario = TrainingScenarioEnum.CLAIM_PUSH_FORWARD,
                 difficulty = 0,
                 trainerSide = TeamSide.HOME,
                 openingTurnNumber = ChallengeClaimTableau.OPENING_TURN,
-                drillStatus = TrainingDrillStatus.DISTRACTED,
+                drillStatus = TrainingDrillStatus.LEFT_PATH,
+                drillTerminalWhy = "left lesson path",
                 openingTurnStartScoreUs = 0,
                 openingTurnEndScoreUs = 1,
             ),
@@ -77,12 +78,14 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
         matchId = seedMatch(state)
         val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
         assertThat(packed.harness.trainingEpisodeEnded).isTrue()
-        assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DISTRACTED)
+        assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DRAW)
+        assertThat(packed.harness.trainingTerminal).isEqualTo(TrainingDrillStatus.LEFT_PATH)
+        assertThat(packed.harness.trainingOutcomeWhy).isEqualTo("left lesson path")
         assertThat(packed.harness.legalRows).isEmpty()
     }
 
     @Test
-    fun `DISTRACTED when match ends mid-window serves packed step without 400`() {
+    fun `LEFT_PATH draw when match ends mid-window serves packed step without 400`() {
         // d5 window is 6 turns — stay inside it so trainingEpisodeEnded stays false while resultKind is set.
         val open = matchState(
             trainingEpisode = TrainingEpisodeConfig(
@@ -90,7 +93,8 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
                 difficulty = 5,
                 trainerSide = TeamSide.HOME,
                 openingTurnNumber = ChallengeClaimTableau.OPENING_TURN,
-                drillStatus = TrainingDrillStatus.DISTRACTED,
+                drillStatus = TrainingDrillStatus.LEFT_PATH,
+                drillTerminalWhy = "left lesson path",
                 openingTurnStartScoreUs = 0,
                 openingTurnEndScoreUs = 1,
             ),
@@ -101,7 +105,8 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
         val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
         assertThat(packed.harness.trainingEpisodeEnded).isFalse()
         assertThat(packed.harness.resultKind).isEqualTo(MatchResultKind.pointsVictory)
-        assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DISTRACTED)
+        assertThat(packed.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.DRAW)
+        assertThat(packed.harness.trainingTerminal).isEqualTo(TrainingDrillStatus.LEFT_PATH)
         assertThat(packed.harness.legalRows).isEmpty()
     }
 }

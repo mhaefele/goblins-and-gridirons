@@ -8,7 +8,7 @@ import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
 @Component
-class ThrowToEndzoneTrainingScenario : AbstractTrainingScenario() {
+internal class ThrowToEndzoneTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.THROW_TO_ENDZONE
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

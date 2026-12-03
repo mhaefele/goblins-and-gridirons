@@ -6,7 +6,7 @@ package com.mhaefele.gridiron.api.ai.training
  * Not a collapse of catalog booleans ([AbstractTrainingScenario.gatesProgress] /
  * [AbstractTrainingScenario.lookaheadSolveEval] stay separate harness knobs).
  */
-enum class TrainingSetupKind {
+internal enum class TrainingSetupKind {
     /** [AbstractTrainingScenario.buildBoard] + scatter / crank / optional held primes. */
     BOARD_PLACE,
 

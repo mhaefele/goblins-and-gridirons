@@ -8,7 +8,7 @@ import com.mhaefele.gridiron.shared.LegalActionId
  *
  * [reachesPass] is seeded-dice reachability of drill PASS (not the heuristic).
  */
-class ScenarioBankMoveAccumulator {
+internal class ScenarioBankMoveAccumulator {
     private val rows = ArrayList<Row>()
 
     fun add(legal: LegalAction, heuristicPassing: Boolean, reachesPass: Boolean) {

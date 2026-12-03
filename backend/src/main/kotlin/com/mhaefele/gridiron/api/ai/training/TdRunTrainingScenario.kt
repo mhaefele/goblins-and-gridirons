@@ -6,9 +6,9 @@ import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.TeamSide
 import org.springframework.stereotype.Component
 
-/** Soft-mask / PASS: carrier Run into the scoring end zone. Non-Run touchdowns grade DISTRACTED. */
+/** Soft-mask / PASS: carrier Run into the scoring end zone. Non-Run touchdowns grade BAD_TD. */
 @Component
-class TdRunTrainingScenario : AbstractTrainingScenario() {
+internal class TdRunTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.TD_RUN
     override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
 

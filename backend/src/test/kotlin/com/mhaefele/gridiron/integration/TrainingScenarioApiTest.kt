@@ -210,9 +210,9 @@ class TrainingScenarioApiTest : BaseApiTest() {
                 board.squareAt(run.path.squares.last()).isEndZone(TeamSide.AWAY)
             } ?: error("TD_RUN d1: need a ball-less EZ Run still legal after the throw")
             api.aiSubmit(response.matchId, ezRun.action.id, forSeat = TeamSide.HOME)
-            // Ball-less EZ run is not the lesson Run-TD — stay off-path (or DISTRACTED if graded as wrong TD).
+            // Ball-less EZ run is not the lesson Run-TD — stay off-path (or BAD_TD if graded as wrong TD).
             assertThat(loadMatch(response.matchId).trainingEpisode!!.drillStatus)
-                .isIn(TrainingDrillStatus.OFF_PATH, TrainingDrillStatus.DISTRACTED)
+                .isIn(TrainingDrillStatus.OFF_PATH, TrainingDrillStatus.BAD_TD)
         }
     }
 
@@ -267,7 +267,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
                     state = loadMatch(response.matchId)
                 }
                 val legals = legalMovesGenerator.forActingCoach(state)
-                assertThat(legals.any { trainingScenarios.isPassingScenarioMove(it, state) })
+                assertThat(legals.any { trainingScenarios.isPassingLegal(it, state) })
                     .withFailMessage("$scenario d$difficulty: no passing legal among ${legals.map { it::class.simpleName }}")
                     .isTrue()
                 // Enumerate every row the way training does — must not 500 on wrong-type focus tags.
@@ -292,7 +292,7 @@ class TrainingScenarioApiTest : BaseApiTest() {
             val state = loadMatch(response.matchId)
             val legals = legalMovesGenerator.forActingCoach(state)
             assertThat(legals.filterIsInstance<LegalAction.ChooseBlockReroll>()).isNotEmpty()
-            assertThat(legals.any { trainingScenarios.isPassingScenarioMove(it, state) })
+            assertThat(legals.any { trainingScenarios.isPassingLegal(it, state) })
                 .withFailMessage("HELD_SS_REROLL: no passing legal; kinds=${legals.map { it::class.simpleName }} pending=${state.currentTurnState.pendingDecision?.let { it::class.simpleName }}")
                 .isTrue()
         }

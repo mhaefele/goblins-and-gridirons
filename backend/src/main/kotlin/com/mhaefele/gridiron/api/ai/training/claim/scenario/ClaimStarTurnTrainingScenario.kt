@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component
  * Suffix curriculum: [scriptedPrefixLength] + PASS play-out in [com.mhaefele.gridiron.api.ai.training.TrainingScenarios].
  */
 @Component
-class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimStarTurnTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_STAR_TURN
     override val expectedBudgetedActions = 3
     override val gatesProgress = false

@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper
  * Two path orders that land the same pitch / turn log / pending / tableau / hand / drill grade
  * must share a fingerprint so deltas merge.
  */
-data class ScenarioBankFingerprintInputs(
+internal data class ScenarioBankFingerprintInputs(
     val drillStatus: TrainingDrillStatus,
     val turnNumber: Int,
     val phase: TurnPhase,
@@ -92,7 +92,7 @@ data class ScenarioBankFingerprintInputs(
 
 /** Hex digest of [ScenarioBankFingerprintInputs] — wire / map key, not a catalog id. */
 @JvmInline
-value class ScenarioBankFingerprint(val hex: String) {
+internal value class ScenarioBankFingerprint(val hex: String) {
     init {
         require(hex.isNotBlank()) { "ScenarioBankFingerprint hex must not be blank" }
     }

@@ -73,6 +73,8 @@ _HARNESS_META_KEYS = (
     "resultWinnerRel",
     "trainingEpisodeEnded",
     "trainingOutcome",
+    "trainingTerminal",
+    "trainingOutcomeWhy",
     "menuFamily",
 )
 
@@ -413,12 +415,16 @@ def submit_terminal_meta(result: PackedSubmitDict) -> SubmitTerminalMetaDict:
             "resultWinnerRel": None,
             "trainingEpisodeEnded": False,
             "trainingOutcome": None,
+            "trainingTerminal": None,
+            "trainingOutcomeWhy": None,
         }
     return {
         "resultKind": nxt.get("resultKind"),
         "resultWinnerRel": nxt.get("resultWinnerRel"),
         "trainingEpisodeEnded": bool(nxt.get("trainingEpisodeEnded")),
         "trainingOutcome": nxt.get("trainingOutcome"),
+        "trainingTerminal": nxt.get("trainingTerminal"),
+        "trainingOutcomeWhy": nxt.get("trainingOutcomeWhy"),
     }
 
 

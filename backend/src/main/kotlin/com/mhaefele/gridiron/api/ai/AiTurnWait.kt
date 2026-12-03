@@ -1,6 +1,6 @@
 package com.mhaefele.gridiron.api.ai
 
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.shared.MatchId
 import com.mhaefele.gridiron.shared.TeamSide
@@ -40,7 +40,7 @@ class AiTurnWait(
     }
 
     private fun ready(state: MatchState, forSeat: TeamSide): Boolean =
-        state.isGameEnded() || TrainingEpisodeEnd.trainingEpisodeEnded(state) || state.actingSeat() == forSeat
+        state.isGameEnded() || TrainingDrillGrader.trainingEpisodeEnded(state) || state.actingSeat() == forSeat
 
     private companion object {
         val TIMEOUT: Duration = Duration.ofHours(1)

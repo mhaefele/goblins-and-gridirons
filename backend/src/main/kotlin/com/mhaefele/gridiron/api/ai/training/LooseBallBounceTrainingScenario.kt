@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component
  * guard-block lesson the placement does not guarantee.
  */
 @Component
-class LooseBallBounceTrainingScenario : AbstractLooseBallTrainingScenario(contested = true) {
+internal class LooseBallBounceTrainingScenario : AbstractLooseBallTrainingScenario(contested = true) {
     override val scenario = TrainingScenarioEnum.LOOSE_BALL_BOUNCE
     override val difficultyProxy = TrainingScenarioEnum.LOOSE_BALL_RUN
     override val gatesProgress = false

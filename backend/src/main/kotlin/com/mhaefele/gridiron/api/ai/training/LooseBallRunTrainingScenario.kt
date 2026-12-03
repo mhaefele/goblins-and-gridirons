@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
  * budgeted Run) — TrainingScenarios does not gate mid-action off the path.
  */
 @Component
-class LooseBallRunTrainingScenario : AbstractLooseBallTrainingScenario(contested = false) {
+internal class LooseBallRunTrainingScenario : AbstractLooseBallTrainingScenario(contested = false) {
     override val scenario = TrainingScenarioEnum.LOOSE_BALL_RUN
     override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY
     override val passOnLessonPathSubmit = false

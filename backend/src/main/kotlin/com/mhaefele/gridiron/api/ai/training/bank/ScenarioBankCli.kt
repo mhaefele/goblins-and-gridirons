@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.training.bank
 import java.nio.file.Path
 
 /** Headless bank launch / CLI surface — keeps argv and Spring property names in one place. */
-object ScenarioBankCli {
+internal object ScenarioBankCli {
     const val EXPORT_FLAG = "--export-scenario-bank"
     const val ENABLED_PROPERTY = "gridiron.scenario-bank.enabled"
     const val ENABLED_ARG = "--gridiron.scenario-bank.enabled=true"

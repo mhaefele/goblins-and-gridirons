@@ -17,7 +17,7 @@ import kotlin.random.Random
  * other seat's dumps or the other grade's lines.
  */
 @Component
-class BlindSpotEpisodeBank(
+internal class BlindSpotEpisodeBank(
     private val jsonMapper: JsonMapper,
     private val resourceLoader: ResourceLoader,
 ) {

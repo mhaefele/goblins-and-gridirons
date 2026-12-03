@@ -17,7 +17,7 @@ import com.mhaefele.gridiron.api.ai.training.TrainingScenarioBoardSupport
  * Soft-mask is default [claimsFocus] — validate enforces non-hand-off + no TD-run leak.
  */
 @Component
-class ClaimConnectTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
+internal class ClaimConnectTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Throw::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_CONNECT
     override val focusCondition = CONNECT
     override val succeedsOnAttempt = true

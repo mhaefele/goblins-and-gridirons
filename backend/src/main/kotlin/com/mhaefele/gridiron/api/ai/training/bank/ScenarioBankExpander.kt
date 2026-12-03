@@ -33,7 +33,7 @@ import kotlin.reflect.KClass
  * every winning in-progress child.
  */
 @Component
-class ScenarioBankExpander(
+internal class ScenarioBankExpander(
     private val trainingScenarios: TrainingScenarios,
     private val matchActionRunner: MatchActionRunner,
     private val legalMovesGenerator: LegalMovesGenerator,
@@ -81,7 +81,7 @@ class ScenarioBankExpander(
             for (legal in filteredLegals(state)) {
                 logApply()
                 val childState = matchActionRunner.play(state, legal)
-                val heuristicPassing = trainingScenarios.isPassingScenarioMove(legal, state)
+                val heuristicPassing = trainingScenarios.isPassingLegal(legal, state)
                 // Keep-replace Dead-proofs exhaust run/path soup; skip search when focus title is gone.
                 val childReachesPass = when {
                     legal is LegalAction.ReplaceChallenge && !heuristicPassing -> keepReplaceMayStillReachPass(childState) && reachesPass(childState)
@@ -136,7 +136,7 @@ class ScenarioBankExpander(
             for (legal in filteredLegals(state)) {
                 logApply()
                 val childState = matchActionRunner.play(state, legal)
-                if (legal is LegalAction.ReplaceChallenge && !trainingScenarios.isPassingScenarioMove(legal, state) && !keepReplaceMayStillReachPass(childState)) {
+                if (legal is LegalAction.ReplaceChallenge && !trainingScenarios.isPassingLegal(legal, state) && !keepReplaceMayStillReachPass(childState)) {
                     continue
                 }
                 if (reachesPass(childState)) return true
@@ -179,7 +179,7 @@ class ScenarioBankExpander(
                     removePassing = emptyList(),
                 )
             }
-            // CLOSED / DISTRACTED / other finals stick on play — trust status, do not re-derive turn/budget.
+            // CLOSED / draw finals / other finals stick on play — trust status, do not re-derive turn/budget.
             if (!drillStatus.isInProgress) return ScenarioBankExpandOutcome.Dead
             val matchSession = MatchMutator(state)
             // Board expand stop — no menu to branch; not a lesson-grade signal.
@@ -189,7 +189,7 @@ class ScenarioBankExpander(
 
         private fun filteredLegals(state: MatchState): List<LegalAction> {
             val annotated = ClaimFillerSelector.attachClaimHints(state, legalMovesGenerator.forActingCoach(state))
-            var legals = annotated.sortedByDescending { trainingScenarios.isPassingScenarioMove(it, state) }
+            var legals = annotated.sortedByDescending { trainingScenarios.isPassingLegal(it, state) }
             // Star Turn lesson is one cast — only that player's rows (claim/replace/skip stay).
             if (scenario == TrainingScenarioEnum.CLAIM_STAR_TURN) {
                 val starId = state.trainingEpisode?.starTurnStarId
@@ -212,7 +212,7 @@ class ScenarioBankExpander(
                 }
             }
             // Keep Running / All Hands: subtract players (and types) that can no longer progress the
-            // card. Do **not** gate on isPassingScenarioMove — bank search informs that heuristic.
+            // card. Do **not** gate on isPassingLegal — bank search informs that heuristic.
             if (scenario == TrainingScenarioEnum.CLAIM_KEEP_RUNNING) {
                 val playersDone = state.currentTurnState.actionsThisTurn.map { it.playerId }.toSet()
                 return legals.filter { legal ->

@@ -7,10 +7,10 @@ import org.springframework.stereotype.Component
  * Ungraded BlindSpot bank lines — soft-mask advisor chain only (no score oracle).
  *
  * Exposure / optional ([gatesProgress] false). Lesson close → [com.mhaefele.gridiron.model.TrainingDrillStatus.UNGRADED],
- * not DISTRACTED and not THEM.
+ * not a LEFT_PATH draw and not THEM.
  */
 @Component
-class BlindSpotExposureTrainingScenario : AbstractBlindSpotTrainingScenario() {
+internal class BlindSpotExposureTrainingScenario : AbstractBlindSpotTrainingScenario() {
     override val scenario = TrainingScenarioEnum.BLINDSPOT_EXPOSURE
     override val gatesProgress = false
     override val requiresOpeningTurnScoreTarget = false

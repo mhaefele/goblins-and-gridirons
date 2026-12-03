@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component
  * [isolateTrainerScatter] keeps difficulty extras from landing adjacent and undoing the lesson.
  */
 @Component
-class ClaimFanOutTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
+internal class ClaimFanOutTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_FAN_OUT
     override val focusCondition = FAN_OUT
     override val isolateTrainerScatter = true

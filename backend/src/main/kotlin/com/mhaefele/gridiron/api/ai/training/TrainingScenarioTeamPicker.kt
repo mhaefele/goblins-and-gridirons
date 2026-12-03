@@ -6,7 +6,7 @@ import com.mhaefele.gridiron.model.catalog.TeamCatalog
 import com.mhaefele.gridiron.model.catalog.TeamCatalogId
 
 /** Catalog helpers for [AbstractTrainingScenario.trainerTeamFilter] and match creation. */
-object TrainingScenarioTeamPicker {
+internal object TrainingScenarioTeamPicker {
 
     fun rosterHasAbility(team: TeamCard, ability: PlayerAbility): Boolean =
         team.roster.any { it.ability == ability }

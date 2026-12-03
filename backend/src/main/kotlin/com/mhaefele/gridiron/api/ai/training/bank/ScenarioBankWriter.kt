@@ -16,7 +16,7 @@ import java.nio.file.StandardOpenOption
  * [FileChannel.force] after each line so Ctrl-C keeps every finished opening.
  */
 @Component
-class ScenarioBankWriter(
+internal class ScenarioBankWriter(
     private val jsonMapper: JsonMapper,
 ) {
     fun append(outDir: Path, record: ScenarioBankOpeningRecord): Path {

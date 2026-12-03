@@ -20,7 +20,7 @@ import kotlin.system.exitProcess
  */
 @Component
 @ConditionalOnProperty(name = [ScenarioBankCli.ENABLED_PROPERTY], havingValue = "true")
-class ScenarioBankCommand(
+internal class ScenarioBankCommand(
     private val exporter: ScenarioBankExporter,
     private val context: ConfigurableApplicationContext,
 ) : ApplicationRunner {

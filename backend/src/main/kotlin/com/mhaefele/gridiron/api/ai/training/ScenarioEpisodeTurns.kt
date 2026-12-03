@@ -6,7 +6,7 @@ package com.mhaefele.gridiron.api.ai.training
  * ([AbstractTrainingScenario.expectedBudgetedActions]).
  * Difficulties 0–3: trainer's turn only (more first-move repetition).
  * Difficulties 4–5: six coach turns (opponent replies / board context).
- * Drill PASS is only evaluated on the opening coach turn ([TrainingScenarioGrading.finalDrillStatus]).
+ * Drill PASS is only evaluated on the opening coach turn ([TrainingDrillGrader.afterSubmit]).
  */
-fun scenarioCoachTurnWindow(difficulty: Int): Int =
+internal fun scenarioCoachTurnWindow(difficulty: Int): Int =
     if (difficulty <= 3) 1 else 6

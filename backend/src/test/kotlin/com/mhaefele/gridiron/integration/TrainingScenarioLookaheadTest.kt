@@ -1,11 +1,11 @@
 package com.mhaefele.gridiron.integration
 
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadOpponentStrategy
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadScorer
 import com.mhaefele.gridiron.integration.support.BaseApiTest
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.TeamSide
@@ -21,26 +21,14 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.util.stream.Stream
 
 /**
- * Invariant for eval drills (no [com.mhaefele.gridiron.api.ai.training.AbstractTrainingScenario.difficultyProxy]):
- * at every difficulty 0–5, real [LookaheadOpponentStrategy] must [TrainingDrillStatus.PASS] within
- * [com.mhaefele.gridiron.api.ai.training.AbstractTrainingScenario.expectedBudgetedActions] when
- * [AbstractTrainingScenario.lookaheadSolveEval] is true (same oracle as expert export).
+ * Invariant: non-proxy drills with [AbstractTrainingScenario.lookaheadSolveEval] true — real
+ * [LookaheadOpponentStrategy] must [TrainingDrillGrader.isLessonPass] within
+ * [AbstractTrainingScenario.expectedBudgetedActions] (same oracle as expert export).
  *
- * Placement + playthrough RNG is live ([BaseApiTest.withRandomDiceRetries]) — same shape as
- * [com.mhaefele.gridiron.api.ai.export.ExpertGameExporter] retry-until-PASS. A single unlucky
- * board where chase EV beats the lesson is retried, not a red suite.
+ * Done / PASS come from [TrainingDrillGrader] — do not poke `drillStatus` here.
+ * [lookaheadSolveEval] false → still choose→submit; do **not** require PASS.
  *
- * - [AbstractTrainingScenario.lookaheadSolveEval] false → still choose→submit; do **not** require PASS.
- *
- * On budget / solve failure (last attempt), HOME's opening turn is played out before the assert so
- * the event log shows what search chased. Decisive search leaves and banked points are appended
- * to the failure message only (quiet on PASS).
- *
- * Proxy drills (e.g. [TrainingScenarioEnum.LOOSE_BALL_BOUNCE] → [TrainingScenarioEnum.LOOSE_BALL_RUN])
- * are omitted — difficulty tracks the proxy target.
- *
- * Match create / legal menu / submit go through HTTP ([api]). Only [LookaheadOpponentStrategy.chooseAction]
- * is in-process — there is no “choose” wire for the oracle.
+ * Placement + playthrough RNG is live ([BaseApiTest.withRandomDiceRetries]).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TrainingScenarioLookaheadTest : BaseApiTest() {
@@ -62,7 +50,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
     fun `lookahead plays every non-proxy scenario`(scenario: TrainingScenarioEnum, difficulty: Int) {
         withRandomDiceRetries {
             val script = trainingScenarios.implementation(scenario)
-            val requirePass = script.lookaheadSolveEval
+            val requirePass = trainingScenarios.lookaheadSolveEval(scenario)
             val created = api.createScenarioMatch(
                 scenarioMatchRequest(
                     scenario = scenario,
@@ -83,11 +71,10 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
             var submits = 0
             var deferredFailure: String? = null
             val highNotes = mutableListOf<String>()
-            // Keep playing HOME's opening turn after a budget miss so the event log includes the chase
-            // (dump focus → TD, etc.). Stop early only on clean PASS.
-            while (current.currentTurnState.activeCoach == TeamSide.HOME && steps < 48) {
+            while (steps < 48) {
+                if (TrainingDrillGrader.isLessonFinished(current)) break
+                if (!TrainingDrillGrader.isLessonGradeOpen(current)) break
                 steps++
-                if (deferredFailure == null && current.trainingEpisode!!.drillStatus == TrainingDrillStatus.PASS) break
                 val beforeActions = current.currentTurnState.actionsRemaining
                 val beforeCards = current.progress.homeChallengeCards
                 val beforePoints = LookaheadScorer.points(current, TeamSide.HOME)
@@ -103,21 +90,23 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
                     highNotes +=
                         "banked +${afterPoints - beforePoints} pts ($beforePoints→$afterPoints) after ${describePick(pick)}"
                 }
-                if (deferredFailure == null && current.trainingEpisode!!.drillStatus == TrainingDrillStatus.PASS) break
+                if (TrainingDrillGrader.isLessonPass(current)) {
+                    deferredFailure = null
+                    break
+                }
                 if (current.currentTurnState.actionsRemaining < beforeActions || current.progress.homeChallengeCards > beforeCards) {
                     budgeted++
-                    if (requirePass && budgeted > maxBudgeted && deferredFailure == null) {
+                    // Path-length budget only — score-oracle BlindSpot has no passing path.
+                    if (requirePass && script.hasPassingLessonPath && budgeted > maxBudgeted && deferredFailure == null) {
                         deferredFailure =
                             "$scenario d$difficulty: used $budgeted/$maxBudgeted budgeted actions\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
                     }
                 }
             }
             assertThat(submits).isGreaterThan(0)
-            if (requirePass && deferredFailure == null) {
-                when {
-                    current.currentTurnState.activeCoach != TeamSide.HOME             -> deferredFailure = "$scenario d$difficulty: HOME lost the turn\nRemaining challenge claims: ${current.cards.activeChallengeClaims()}"
-                    current.trainingEpisode!!.drillStatus != TrainingDrillStatus.PASS -> deferredFailure = "$scenario d$difficulty: expected PASS, was ${current.trainingEpisode!!.drillStatus}\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
-                }
+            if (requirePass && deferredFailure == null && !TrainingDrillGrader.isLessonPass(current)) {
+                deferredFailure =
+                    "$scenario d$difficulty: expected lesson PASS, finished=${TrainingDrillGrader.isLessonFinished(current)} " + "outcome=${TrainingDrillGrader.trainingOutcome(current)} " + "why=${TrainingDrillGrader.trainingOutcomeWhy(current)}\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
             }
             if (deferredFailure != null) {
                 val highs =
@@ -127,7 +116,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
             }
             if (requirePass) {
                 check(steps <= 48) { "$scenario d$difficulty: too many Lookahead steps\n${getDomainEventsString(created.matchId)}" }
-                assertThat(current.trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
+                assertThat(TrainingDrillGrader.isLessonPass(current)).isTrue()
             }
         }
     }

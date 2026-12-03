@@ -10,7 +10,7 @@ import com.mhaefele.gridiron.api.ai.dto.packed.AiPackedSubmitResultDto
 import com.mhaefele.gridiron.api.ai.mapping.AiGameStateMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiPackedMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.model.CardState
@@ -69,8 +69,15 @@ class AiMatchController(
             val acting = waited.actingSeat()
             check(acting == forSeat) { "forSeat=$forSeat but acting=$acting after untilSeatOrTerminal" }
             val menu = matchGame.legalActions(waited)
-            // TODO(training-episode-on-read): GET step may persist episode via ensureOpeningPassingIdsFrozen.
-            matchGame.ensureOpeningPassingIdsFrozen(waited, menu) to menu
+            // TODO(training-episode-on-read): GET step may persist episode via afterLegalMenu.
+            val afterInvariants = matchGame.afterLegalMenu(waited, menu)
+            // Rebuild stamps if grader terminated the lesson (budget-doom / path-dry / CLOSED).
+            val nextMenu = if (afterInvariants.trainingEpisode !== waited.trainingEpisode) {
+                matchGame.legalActions(afterInvariants)
+            } else {
+                menu
+            }
+            afterInvariants to nextMenu
         }
         return steps.toAiStepDto(state, legals, perspectiveSeat = perspective)
     }
@@ -140,7 +147,13 @@ class AiMatchController(
             check(nextActing == seat) { "forSeat=$seat but acting=$nextActing after handoff wait" }
             val menu = timing.nextLegals { timer -> matchGame.legalActions(latest, timer = timer) }
             // TODO(training-episode-on-read): post-submit step pack may persist episode on this read.
-            matchGame.ensureOpeningPassingIdsFrozen(latest, menu) to menu
+            val afterInvariants = matchGame.afterLegalMenu(latest, menu)
+            val nextMenu = if (afterInvariants.trainingEpisode !== latest.trainingEpisode) {
+                timing.nextLegals { timer -> matchGame.legalActions(afterInvariants, timer = timer) }
+            } else {
+                menu
+            }
+            afterInvariants to nextMenu
         }
         val dto = timing.packDto { createHarnessSubmitResult(afterState = afterState, seat = seat, handedOff = afterWait != null, scoring = scoring, chosenLegalActionId = legalActionId, nextLegals = nextLegals, nextState = stepState,) }
         val result = timing.packFlat { encodeSubmit(dto) }
@@ -236,4 +249,4 @@ private fun bonusPlaysSpent(events: List<DomainEvent>, team: TeamSide): List<Bon
 
 /** Match over or scenario coach-window over. */
 private fun MatchState.harnessEpisodeOver(): Boolean =
-    isGameEnded() || TrainingEpisodeEnd.trainingEpisodeEnded(this)
+    isGameEnded() || TrainingDrillGrader.trainingEpisodeEnded(this)

@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component
  * overruns the 3-action budget before the trio is clean.
  */
 @Component
-class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimCleanSweepTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_CLEAN_SWEEP
     override val expectedBudgetedActions = 3
     override val gatesProgress = false

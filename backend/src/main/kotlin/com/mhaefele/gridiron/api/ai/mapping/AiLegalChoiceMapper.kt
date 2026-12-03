@@ -49,8 +49,8 @@ class AiLegalChoiceMapper(
                 catalogIndex = catalogIndex,
                 pitchActorLin = pitchActorLin,
                 pitchDestLin = pitchDestLin,
-                passingLegal = trainingScenarios.isPassingScenarioMove(action, state),
-                softMaskLegal = trainingScenarios.isSoftMaskScenarioMove(action, state),
+                passingLegal = trainingScenarios.isPassingLegal(action, state),
+                softMaskLegal = trainingScenarios.isSoftMaskLegal(action, state),
             )
         }
         return AiLegalMenu(menuFamily = head, rows = AiCatalogPickOne.collapse(choices))

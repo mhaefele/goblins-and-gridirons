@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component
  * (same class as skipped DENY_PICKUP), so this is exposure-only until search values the deny.
  */
 @Component
-class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
+internal class DenyLockThemDownTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_LOCK_THEM_DOWN
     override val gatesProgress = false
     override val lookaheadSolveEval = false

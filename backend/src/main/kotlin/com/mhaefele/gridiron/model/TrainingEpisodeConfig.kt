@@ -179,10 +179,16 @@ data class TrainingEpisodeConfig(
     val openingTurnNumber: Int = 1,
     /**
      * Path-track / curriculum grade. Live states ([TrainingDrillStatus.isInProgress]) keep updating;
-     * finals ([PASS] / [DISTRACTED] / [UNGRADED] / [CLOSED]) stick for the rest of the episode.
+     * finals ([PASS] / draw finals / [UNGRADED] / [CLOSED]) stick for the rest of the episode.
      * Default [ON_PATH] is overwritten at open for exposure boards ([EXPOSURE]).
      */
     val drillStatus: TrainingDrillStatus = TrainingDrillStatus.ON_PATH,
+    /**
+     * Human-readable reason for the sticky final [drillStatus] (PASS / LEFT_PATH / UNGRADED /
+     * CLOSED). Null while live; set once with the final stick. Harness dumps surface it next to
+     * [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome] (e.g. THEM + "Expected 2 points but only got 0").
+     */
+    val drillTerminalWhy: String? = null,
     /** Trainer score when the episode opens — always zero on a fresh scenario board. */
     val openingTurnStartScoreUs: Int = 0,
     /** Trainer score when [openingTurnNumber] ends; set when [MatchProgress.turnNumber] advances past it. */

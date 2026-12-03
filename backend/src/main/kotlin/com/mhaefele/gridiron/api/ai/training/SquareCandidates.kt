@@ -12,7 +12,7 @@ import com.mhaefele.gridiron.model.board.BoardSquare
  * One lane only — build the candidate set with named stages; do not also maintain a parallel
  * "invalid squares" list for the same decision.
  */
-class SquareCandidates(
+internal class SquareCandidates(
     private val label: String,
     seed: Collection<BoardSquare>,
 ) {

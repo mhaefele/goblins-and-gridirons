@@ -82,6 +82,9 @@ object AiObsLayout {
      * Harness additive (no pack bump): [HarnessRewardSnapshotDto.turnActionLog] JSON twin
      * of the packed turn log — eval/debug must read that, not unpack policy `obs`.
      * Also harness-only: [HarnessRewardSnapshotDto.activeChallenges] (tableau titles for dumps).
+     * Harness additive (no pack bump): [AiHarnessStepDto.trainingOutcomeWhy] +
+     * [AiHarnessStepDto.trainingTerminal] — terminal reason + why next to win/loss/draw
+     * [AiHarnessStepDto.trainingOutcome] for eval dumps.
      */
     const val SCHEMA_VERSION = 27
 

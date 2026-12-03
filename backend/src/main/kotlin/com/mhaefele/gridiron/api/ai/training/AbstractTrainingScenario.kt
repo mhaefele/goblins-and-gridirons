@@ -6,12 +6,33 @@ import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.TeamCard
-import com.mhaefele.gridiron.model.pending.ClaimChallenge
-import com.mhaefele.gridiron.model.pending.ReplaceChallenge
 import com.mhaefele.gridiron.shared.TeamSide
 
-/** Board setup and post-crank validation for one [TrainingScenarioEnum] curriculum episode. */
-abstract class AbstractTrainingScenario {
+/**
+ * Board setup and post-crank validation for one [TrainingScenarioEnum] curriculum episode.
+ *
+ * ## Package invariants (curriculum)
+ *
+ * Scripts expose **path** ([isPassingScenarioMove]), **soft-mask extras**
+ * ([isAdditionalSoftMaskMove]), and **PASS predicates** ([isPass] / TD policy / score target).
+ * [TrainingDrillGrader] owns sticky status + “finished / result”; [TrainingScenarios] owns open
+ * + wire stamps. Outside code (incl. integration tests) should ask the package whether the
+ * lesson is finished and whether it PASSed — not poke `drillStatus` clocks.
+ *
+ * 1. **Lookahead can PASS** when [lookaheadSolveEval] is true — fat LA choose→submit must
+ *    [TrainingDrillGrader.isLessonPass] (LookaheadTest / expert export). Default on for non-proxy.
+ * 2. **Gated ⇒ solvable** — [gatesProgress] true implies [lookaheadSolveEval] true, except the
+ *    explicit allowlist in [TrainingScenarios] (Keep Running / All Hands). BlindSpot SCORE is
+ *    gated and must solve.
+ * 3. **Proxy ⇒ not gated** — [difficultyProxy] non-null requires [gatesProgress] false (wired).
+ * 4. **Exposure opt-out** — [gatesProgress] / [lookaheadSolveEval] false for drills we train but
+ *    do not trust to gate or require LA PASS (Star Turn, Clean Sweep, BlindSpot exposure, …).
+ * 5. **Path vs exposure** — [hasPassingLessonPath] false ⇒ no ``passingLegal`` / PATH_EMPTY;
+ *    soft-mask may still teach (SoftMaskWalkTest).
+ * 6. **Open surface** — after open, trainer has ≥1 legal; when [hasPassingLessonPath], ≥1
+ *    ``passingLegal`` (plus [validateBoard] extras).
+ */
+internal abstract class AbstractTrainingScenario {
     abstract val scenario: TrainingScenarioEnum
 
     /** Catalog taxonomy for the Python harness (board vs claim unlock gates). */
@@ -36,19 +57,17 @@ abstract class AbstractTrainingScenario {
      * When false, the harness still trains, evals, and bumps difficulty on this drill but
      * excludes it from curriculum unlock gates (lead pack, claim unlock, scenario_a/b, full-game).
      *
-     * Use when we want exposure in the training mix but do not yet trust the drill for gating:
-     * either the expert/lookahead oracle is incomplete (we do not know the right moves), or
-     * placement scatter still produces boards we cannot guarantee are solvable under eval.
-     *
-     * Required (always false) when [difficultyProxy] is set.
+     * Use when we want exposure in the training mix but do not yet trust the drill for gating.
+     * Required false when [difficultyProxy] is set. Gated drills must be LA-solvable — see class
+     * invariants ([lookaheadSolveEval]).
      */
     open val gatesProgress: Boolean = true
 
     /**
-     * When false, [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest] and expert
-     * export still run lookahead choose→submit but do **not** require [TrainingDrillStatus.PASS]
-     * (no trusted oracle yet). Default on unless [difficultyProxy] is set (proxy drills are
-     * omitted from the lookahead solve test entirely).
+     * When true, [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest] and expert
+     * export require [TrainingDrillStatus.PASS] from real lookahead. Default on unless
+     * [difficultyProxy] is set (proxies omitted from the solve test). Opt out only for clear
+     * exposure / untrusted-oracle exceptions (class invariants).
      */
     open val lookaheadSolveEval: Boolean get() = difficultyProxy == null
 
@@ -85,28 +104,13 @@ abstract class AbstractTrainingScenario {
 
     /**
      * Coach-budgeted actions still required before PASS is reachable this turn.
-     * [TrainingScenarios.isPassingScenarioMove] blanks path when
-     * ``actionsRemaining <`` this (coach-select menus only). One-shots stay at 1 while live;
-     * multi-step drills override via [lessonBudgetedActionsCompleted].
+     * One-shots stay at 1 while live; multi-step drills override via [lessonBudgetedActionsCompleted].
+     * [TrainingDrillGrader] owns the budget-doom sticky write from this number — not a path stamp.
      */
     open fun budgetedActionsStillNeededForPass(state: MatchState): Int {
         if (!hasPassingLessonPath) return 0
         else if (expectedBudgetedActions <= 1) return 1
         else return (expectedBudgetedActions - lessonBudgetedActionsCompleted(state)).coerceAtLeast(0)
-    }
-
-    /**
-     * PASS unreachable this turn: coach-select and ``needed > actionsRemaining``.
-     * Mid-action / Replace / Claim bridges stay live (finish the nest first).
-     * Blanks `passingLegal`; [TrainingDrillGrader] sticky-[TrainingDrillStatus.DISTRACTED]
-     * when still ON_PATH after play.
-     */
-    fun isLessonBudgetDoomed(state: MatchState): Boolean {
-        val turn = state.currentTurnState
-        if (turn.currentPlayerAction != null) return false
-        if (turn.pendingDecision is ReplaceChallenge || turn.pendingDecision is ClaimChallenge) return false
-        val needed = budgetedActionsStillNeededForPass(state)
-        return needed > 0 && needed > turn.actionsRemaining
     }
 
     /**
@@ -119,7 +123,7 @@ abstract class AbstractTrainingScenario {
 
     /**
      * When false, exposure-only board: no lesson path (`passingLegal` stays empty). Soft-mask may
-     * still flag rows for sampling; empty path does **not** grade DISTRACTED.
+     * still flag rows for sampling; empty path does **not** grade [TrainingDrillStatus.PATH_EMPTY].
      * [com.mhaefele.gridiron.integration.TrainingScenarioPassingPathTest] skips these;
      * [com.mhaefele.gridiron.integration.TrainingScenarioSoftMaskWalkTest] covers them.
      */
@@ -139,13 +143,13 @@ abstract class AbstractTrainingScenario {
         }
 
     /**
-     * How a trainer TD on the opening turn grades. [TrainingScenarioGrading] applies this —
+     * How a trainer TD on the opening turn grades. [TrainingDrillGrader] applies this —
      * drills only pick the policy (run-to-score → [TouchdownPassPolicy.RUN_ONLY], claims → NEVER).
      */
     open val touchdownPassPolicy: TouchdownPassPolicy = TouchdownPassPolicy.ANY
 
     /**
-     * When true, a lesson-path submit ([TrainingScenarios.isPassingScenarioMove]) grades PASS.
+     * When true, a lesson-path submit ([TrainingScenarios.isPassingLegal]) grades PASS.
      * Default: one-shot drills ([expectedBudgetedActions] == 1). Claims turn this off (card/`isPass`).
      */
     open val passOnLessonPathSubmit: Boolean get() = expectedBudgetedActions == 1
@@ -153,7 +157,7 @@ abstract class AbstractTrainingScenario {
     /**
      * Opening-turn score **gain** target (end − [TrainingEpisodeConfig.openingTurnStartScoreUs]).
      * When non-null and the gain is met while the drill is still live,
-     * [TrainingScenarioGrading] sticks [TrainingDrillStatus.DISTRACTED] by default (claim
+     * [TrainingDrillGrader] sticks [TrainingDrillStatus.WRONG_LESSON] by default (claim
      * wrong-lesson draw), or [TrainingDrillStatus.PASS] when [openingTurnScoreGainGradesPass].
      * Null = no score-threshold grade.
      */
@@ -161,7 +165,7 @@ abstract class AbstractTrainingScenario {
 
     /**
      * When true, meeting [expectedOpeningTurnPoints] grades [TrainingDrillStatus.PASS]
-     * instead of [TrainingDrillStatus.DISTRACTED]. BlindSpot score oracle.
+     * instead of [TrainingDrillStatus.WRONG_LESSON]. BlindSpot score oracle.
      */
     open val openingTurnScoreGainGradesPass: Boolean = false
 
@@ -180,7 +184,7 @@ abstract class AbstractTrainingScenario {
 
     /**
      * Lesson-path move (``passingLegal``): on the way to drill PASS, including intermediates.
-     * Does **not** grade by itself — [TrainingScenarioGrading.finalDrillStatus] owns PASS.
+     * Does **not** grade by itself — [TrainingDrillGrader.afterSubmit] owns PASS.
      *
      * [TrainingScenarios] applies episode gates, then delegates here. [isOpeningMove] is true when
      * no budgeted action has started yet (empty ``actionsThisTurn`` and no open player-action).
@@ -192,19 +196,19 @@ abstract class AbstractTrainingScenario {
 
     /**
      * Soft-mask rows beyond the lesson path (intentional fail distractors). Path rows are already
-     * soft-masked by [TrainingScenarios.isSoftMaskScenarioMove]. Default none.
+     * soft-masked by [TrainingScenarios.isSoftMaskLegal]. Default none.
      */
     open fun isAdditionalSoftMaskMove(action: LegalAction, state: MatchState, trainerSide: TeamSide, isOpeningMove: Boolean): Boolean = false
 
     /**
      * Scenario-specific PASS (card banked, succeeds-on-attempt focus click, Clean Sweep trio, …).
-     * TD / lesson-path PASS are owned by [TrainingScenarioGrading] via [touchdownPassPolicy] /
+     * TD / lesson-path PASS are owned by [TrainingDrillGrader] via [touchdownPassPolicy] /
      * [passOnLessonPathSubmit] — do not re-encode those here.
      */
     open fun isPass(before: MatchState, after: MatchState, action: LegalAction): Boolean = false
 
     /**
-     * Sticky [TrainingDrillStatus.DISTRACTED] on this submit (draw) — e.g. early Clean Sweep
+     * Sticky [TrainingDrillStatus.LEFT_PATH] on this submit (draw) — e.g. early Clean Sweep
      * dice miss that pollutes the trio. Default none; [isPass] wins when both could apply.
      */
     open fun isLessonPathDistracted(before: MatchState, after: MatchState, action: LegalAction, pathPassing: Boolean): Boolean = false

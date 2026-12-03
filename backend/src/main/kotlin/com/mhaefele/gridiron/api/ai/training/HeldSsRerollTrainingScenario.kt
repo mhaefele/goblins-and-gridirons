@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
 
 /** "OS Blitzer blocks; keep a Smash pool, otherwise re-roll." */
 @Component
-class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
+internal class HeldSsRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val scenario = TrainingScenarioEnum.HELD_SS_REROLL
     override val trainerTeamFilter: (TeamCard) -> Boolean =
         { TrainingScenarioTeamPicker.rosterHasAbility(it, PlayerAbility.`Second Swing`) }

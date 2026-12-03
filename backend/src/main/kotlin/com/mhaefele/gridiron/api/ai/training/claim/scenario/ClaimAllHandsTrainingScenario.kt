@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component
  * Lookahead PASS not required — fat LA can burn the turn on a line that never banks the card.
  */
 @Component
-class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
+internal class ClaimAllHandsTrainingScenario : AbstractChallengeClaimTrainingScenario(null) {
     override val scenario = TrainingScenarioEnum.CLAIM_ALL_HANDS
     override val expectedBudgetedActions = 3
     override val lookaheadSolveEval = false

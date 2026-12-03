@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
  * Lookahead PASS not required — search can wander off the three-Run line on crowded boards.
  */
 @Component
-class ClaimKeepRunningTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
+internal class ClaimKeepRunningTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_KEEP_RUNNING
     override val expectedBudgetedActions = 3
     override val lookaheadSolveEval = false

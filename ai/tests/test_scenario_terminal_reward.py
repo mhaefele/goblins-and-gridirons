@@ -101,7 +101,7 @@ def test_scenario_distracted_adds_no_terminal() -> None:
         before=before,
         after=after,
         trainingEpisodeEnded=True,
-        trainingOutcome="DISTRACTED",
+        trainingOutcome="DRAW",
     ) == 0.0
 
 
@@ -112,7 +112,8 @@ def test_scenario_ungraded_adds_no_terminal() -> None:
         before=before,
         after=after,
         trainingEpisodeEnded=True,
-        trainingOutcome="UNGRADED",
+        trainingOutcome="DRAW",
+        trainingTerminal="UNGRADED",
     ) == 0.0
 
 
@@ -282,7 +283,7 @@ def test_passing_bonus_suppressed_on_distracted_close() -> None:
             passing_legal_move=True,
             scenario_difficulty=1,
             trainingEpisodeEnded=True,
-            trainingOutcome="DISTRACTED",
+            trainingOutcome="DRAW",
             legal_choice={"id": "1", "kind": "run"},
         )
         == 0.0

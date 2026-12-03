@@ -1,8 +1,8 @@
 package com.mhaefele.gridiron.integration
 
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.integration.support.BaseApiTest
-import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.CoachControl
 import com.mhaefele.gridiron.shared.TeamSide
@@ -17,7 +17,7 @@ import java.util.stream.Stream
 
 /**
  * Exposure-only drills ([AbstractTrainingScenario.hasPassingLessonPath] == false): walk
- * ``softMaskLegal`` rows while any exist. No PASS / DISTRACTED assertions yet — smoke that the
+ * ``softMaskLegal`` rows while any exist. No PASS / draw-final assertions yet — smoke that the
  * episode opens and soft-mask sampling does not crash. Strengthen as exposure contracts firm up.
  *
  * Lesson-path drills stay in [TrainingScenarioPassingPathTest].
@@ -49,8 +49,8 @@ class TrainingScenarioSoftMaskWalkTest : BaseApiTest() {
             var steps = 0
             while (steps < 16) {
                 val current = loadMatch(matchId)
-                if (!current.trainingEpisode!!.drillStatus.isInProgress) break
-                if (current.currentTurnState.activeCoach != TeamSide.HOME) break
+                if (TrainingDrillGrader.isLessonFinished(current)) break
+                if (!TrainingDrillGrader.isLessonGradeOpen(current)) break
                 val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
                 val soft = step.harness.legalRows.filter { it.softMaskLegal }
                 if (soft.isEmpty()) break

@@ -32,12 +32,11 @@ class TeamSide(StrEnum):
 
 
 class TrainingOutcome(StrEnum):
-    """Kotlin ``AiTrainingOutcome`` — coach-window drill grade."""
+    """Kotlin ``AiTrainingOutcome`` — win/loss/draw only; reason is ``trainingTerminal``."""
 
     US = "US"
     THEM = "THEM"
-    DISTRACTED = "DISTRACTED"
-    UNGRADED = "UNGRADED"
+    DRAW = "DRAW"
 
 
 class MatchResultKind(StrEnum):
@@ -211,6 +210,8 @@ class SubmitTerminalMetaDict(TypedDict):
     resultWinnerRel: TeamRel | None
     trainingEpisodeEnded: bool
     trainingOutcome: TrainingOutcome | None
+    trainingTerminal: str | None
+    trainingOutcomeWhy: str | None
 
 
 class PackedStepDict(TypedDict):
@@ -227,6 +228,8 @@ class PackedStepDict(TypedDict):
     resultWinnerRel: TeamRel | None
     trainingEpisodeEnded: bool
     trainingOutcome: TrainingOutcome | None
+    trainingTerminal: str | None
+    trainingOutcomeWhy: str | None
 
 
 class PackedSubmitDict(TypedDict):

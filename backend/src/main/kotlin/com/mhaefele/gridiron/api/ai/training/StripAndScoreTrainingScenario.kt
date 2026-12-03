@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component
 
 /** An opponent near their end zone holds the ball; a trainer player is adjacent. Strip and score. */
 @Component
-class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
+internal class StripAndScoreTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.STRIP_AND_SCORE
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =

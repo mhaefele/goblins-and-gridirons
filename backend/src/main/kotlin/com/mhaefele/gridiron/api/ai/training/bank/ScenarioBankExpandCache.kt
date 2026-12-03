@@ -9,7 +9,7 @@ import com.mhaefele.gridiron.model.MatchState
  * Active entries carry heuristic↔expand deltas and disagree counts for the JSONL / stats line.
  * Dead entries are reachability only — no disagree aggregation.
  */
-class ScenarioBankExpandCache {
+internal class ScenarioBankExpandCache {
     private val byKey = HashMap<ScenarioBankReachabilityKey, ScenarioBankExpandOutcome>()
 
     fun get(key: ScenarioBankReachabilityKey): ScenarioBankExpandOutcome? = byKey[key]

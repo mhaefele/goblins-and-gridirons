@@ -31,7 +31,7 @@ import kotlin.reflect.KClass
  * @param expectedType legal-action class the focus claim must ride on, or null when several types are OK.
  *   When an action is annotated for [focusCondition], [claimsFocus] also `check`s this type.
  */
-abstract class AbstractChallengeClaimTrainingScenario(
+internal abstract class AbstractChallengeClaimTrainingScenario(
     val expectedType: KClass<out LegalAction>?,
 ) : AbstractTrainingScenario() {
     override val family = TrainingScenarioFamily.CLAIM
@@ -166,7 +166,7 @@ abstract class AbstractChallengeClaimTrainingScenario(
     }
 
     /**
-     * Wrong-lesson TD on the opening menu → [TrainingDrillStatus.DISTRACTED] via opening-turn score
+     * Wrong-lesson TD on the opening menu → [TrainingDrillStatus.LEFT_PATH] via opening-turn score
      * (claim drills use [TouchdownPassPolicy.NEVER]). Placement / ball-in-play must keep scoring Runs off
      * non-[PLAY_TO_THE_STANDS] opens; this require fails closed if scatter drifts.
      */

@@ -12,7 +12,7 @@ import java.nio.file.Path
  * `state.copy(dice = MatchDiceScript.fromSeed(diceSeed.value))`.
  * Effective passing: `(heuristicPassing − removePassing) ∪ addPassing`.
  */
-data class ScenarioBankOpeningRecord(
+internal data class ScenarioBankOpeningRecord(
     /**
      * Opened curriculum [MatchState] — board, config (incl. teams), turn, cards, trainingEpisode.
      * Dice queues are rebuilt from [diceSeed] (not persisted on the line).
@@ -30,10 +30,10 @@ data class ScenarioBankOpeningRecord(
 
 /** Seeded tape identity for one bank line (rebuild with [com.mhaefele.gridiron.model.MatchDiceScript.fromSeed]). */
 @JvmInline
-value class ScenarioBankDiceSeed(val value: Long)
+internal value class ScenarioBankDiceSeed(val value: Long)
 
 /** All fingerprinted deltas at one path depth (0 = learner opening). */
-data class ScenarioBankDepthDeltas(
+internal data class ScenarioBankDepthDeltas(
     /** On-path submits from the learner opening to this [MatchState]. */
     val moveIndex: Int,
     /** Only non-empty deltas at this depth. */
@@ -41,7 +41,7 @@ data class ScenarioBankDepthDeltas(
 )
 
 /** One fingerprint’s disagreement with the live heuristic (`passingLegal`). */
-data class ScenarioBankFingerprintedDelta(
+internal data class ScenarioBankFingerprintedDelta(
     /** [ScenarioBankFingerprint] (lesson fields — not match id / lastEventId). */
     val fingerprint: ScenarioBankFingerprint,
     /** Expand reaches PASS, heuristic did not — add to `passingLegal`. */
@@ -54,7 +54,7 @@ data class ScenarioBankFingerprintedDelta(
  * Counts for live `passingLegal` vs expand “child reaches PASS” over classified legals.
  * (`reachesPassOnly` ≡ [ScenarioBankFingerprintedDelta.addPassing] size at one node.)
  */
-data class ScenarioBankDisagreeBucket(
+internal data class ScenarioBankDisagreeBucket(
     /** Legals examined. */
     val legals: Int = 0,
     /** Live `passingLegal` marked yes. */
@@ -79,7 +79,7 @@ data class ScenarioBankDisagreeBucket(
 }
 
 /** Per-opening expand summary. */
-data class ScenarioBankOpeningStats(
+internal data class ScenarioBankOpeningStats(
     /** Distinct (moveIndex, fingerprint) classifications stamped. */
     val classificationCount: Int,
     /** Largest “reaches PASS” legal count seen on one Active menu. */
@@ -98,7 +98,7 @@ data class ScenarioBankOpeningStats(
 )
 
 /** CLI / exporter request. */
-data class ScenarioBankRequest(
+internal data class ScenarioBankRequest(
     /** Openings to append per (scenario, difficulty). `0` = forever (round-robin until Ctrl-C). */
     val openingsPerSlot: Int,
     /** Directory for `{SCENARIO}_d{N}.jsonl` (JSON Lines — one object per line). */

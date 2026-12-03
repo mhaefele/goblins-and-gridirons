@@ -28,7 +28,7 @@ import kotlin.math.abs
  * without probe→rewind. Until then tests must tolerate replace *or* mid-claim after suffix.
  */
 @Component
-class ClaimEpisodeOpener(
+internal class ClaimEpisodeOpener(
     private val legalMovesGenerator: LegalMovesGenerator,
     private val dice: DiceRoller,
 ) {
@@ -98,7 +98,7 @@ class ClaimEpisodeOpener(
      *
      * Always park the ball on an **opposition** holder (on-pitch if any, else one far reserve).
      * Never place a trainer-pickupable loose ball — reachable fallbacks and suffix Runs that walk
-     * toward a “far” loose ball both invent pickup→TD lines that grade DISTRACTED
+     * toward a “far” loose ball both invent pickup→TD lines that grade BAD_TD
      * (Keep Running / Huddle Up eval draws).
      */
     private fun ensureBallInPlayForClaimEpisode(state: MatchState): MatchState {

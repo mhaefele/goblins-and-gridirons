@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.training.bank
 import com.mhaefele.gridiron.shared.LegalActionId
 
 /** Cached result of evaluating one [com.mhaefele.gridiron.model.MatchState] under seeded dice. */
-sealed interface ScenarioBankExpandOutcome {
+internal sealed interface ScenarioBankExpandOutcome {
     /** No legal line from here reaches [com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]. */
     data object Dead : ScenarioBankExpandOutcome
 

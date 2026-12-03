@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component
  * Soft-mask is default [claimsFocus]; validate keeps the pickup geometry honest.
  */
 @Component
-class ClaimGrabItTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
+internal class ClaimGrabItTrainingScenario : AbstractChallengeClaimTrainingScenario(LegalAction.Run::class) {
     override val scenario = TrainingScenarioEnum.CLAIM_GRAB_IT
     override val focusCondition = GRAB_IT
 

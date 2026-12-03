@@ -13,7 +13,7 @@ import com.mhaefele.gridiron.shared.ThrowRange
 import org.springframework.stereotype.Component
 
 @Component
-class ThrowCloserRangeTrainingScenario : AbstractTrainingScenario() {
+internal class ThrowCloserRangeTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.THROW_CLOSER_RANGE
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

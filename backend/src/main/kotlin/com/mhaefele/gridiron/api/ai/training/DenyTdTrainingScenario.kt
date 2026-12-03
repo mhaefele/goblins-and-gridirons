@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
  * Same helpers as [StripAndScoreTrainingScenario]; end zone is flipped (`trainerSide` vs opposite).
  */
 @Component
-class DenyTdTrainingScenario : AbstractTrainingScenario() {
+internal class DenyTdTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_TD
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) =

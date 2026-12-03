@@ -21,6 +21,49 @@ from gridiron_ai.train.metrics import (
 )
 
 
+def test_aggregate_prefers_training_outcome_over_match_winner() -> None:
+    """BlindSpot EXPOSURE dump: UNGRADED terminal must not count match US as W."""
+    stats = aggregate_episodes(
+        [
+            {
+                "result_kind": "FULL",
+                "result_winner_rel": "US",  # match W/L leak (old bug)
+                "training_outcome": "DRAW",
+                "training_terminal": "UNGRADED",
+            },
+            {
+                "result_kind": "scenario",
+                "result_winner_rel": None,
+                "training_outcome": "DRAW",
+                "training_terminal": "UNGRADED",
+            },
+            {
+                "result_kind": "scenario",
+                "result_winner_rel": None,
+                "training_outcome": "DRAW",
+                "training_terminal": "LEFT_PATH",
+            },
+            {
+                "result_kind": "scenario",
+                "result_winner_rel": "US",
+                "training_outcome": "US",
+                "training_terminal": "PASS",
+            },
+        ]
+    )
+    assert stats["wins"] == 1
+    assert stats["losses"] == 0
+    assert stats["draws"] == 1  # LEFT_PATH
+    assert stats["ungraded"] == 2
+    assert stats["winrate"] == 0.25
+    line = format_scenario_eval_headline(
+        short_name="blindspot_exposure",
+        difficulty=0,
+        stats={**stats, "scenario_difficulty": 0, "episodes": 4},
+    )
+    assert "W1/L0/D1/U2 (4 ep)" in line
+
+
 def test_aggregate_episodes_kind_totals() -> None:
     stats = aggregate_episodes(
         [

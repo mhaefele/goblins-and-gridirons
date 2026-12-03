@@ -1,6 +1,6 @@
 package com.mhaefele.gridiron.api.ai.training.claim
 
-import com.mhaefele.gridiron.api.ai.training.TrainingScenarioGrading
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimConnectTrainingScenario
 import com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimGrabItTrainingScenario
 import com.mhaefele.gridiron.api.dto.response.ClaimCertainty
@@ -65,10 +65,11 @@ class ChallengeClaimDrillStatusTest {
             potentialChallengeClaims = emptyList(),
         )
 
-        assertThat(TrainingScenarioGrading.finalDrillStatus(scenario, before, before, expectedThrow, pathPassing = false))
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, expectedThrow, wasPassing = false).drillStatus)
             .isEqualTo(TrainingDrillStatus.PASS)
-        assertThat(TrainingScenarioGrading.finalDrillStatus(scenario, before, before, otherThrow, pathPassing = false))
-            .isNull()
+        // Non-focus throw is not a sticky final — path-track marks OFF_PATH.
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, otherThrow, wasPassing = false).drillStatus)
+            .isEqualTo(TrainingDrillStatus.OFF_PATH)
     }
 
     @Test
@@ -108,7 +109,7 @@ class ChallengeClaimDrillStatusTest {
             potentialChallengeClaims = listOf(focusClaim),
         )
         assertThat(scenario.isPassingScenarioMove(midTurnThrow, before, TeamSide.HOME, isOpeningMove = false)).isTrue()
-        assertThat(TrainingScenarioGrading.finalDrillStatus(scenario, before, before, midTurnThrow, pathPassing = true))
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, midTurnThrow, wasPassing = true).drillStatus)
             .isEqualTo(TrainingDrillStatus.PASS)
     }
 

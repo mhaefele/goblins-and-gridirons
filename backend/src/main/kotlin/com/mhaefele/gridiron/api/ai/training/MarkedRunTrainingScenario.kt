@@ -14,7 +14,7 @@ import kotlin.math.abs
  * PASS only on a Run touchdown — opening sidestep and non-Run TDs must not grade PASS.
  */
 @Component
-class MarkedRunTrainingScenario : AbstractTrainingScenario() {
+internal class MarkedRunTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.MARKED_RUN
     override val expectedBudgetedActions = 2
     override val touchdownPassPolicy = TouchdownPassPolicy.RUN_ONLY

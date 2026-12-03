@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component
  * `left-claim-open`).
  */
 @Component
-class DenyStripItTrainingScenario : AbstractTrainingScenario() {
+internal class DenyStripItTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.DENY_STRIP_IT
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

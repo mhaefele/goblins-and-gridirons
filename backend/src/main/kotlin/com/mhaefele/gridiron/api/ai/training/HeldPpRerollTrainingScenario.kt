@@ -15,7 +15,7 @@ import kotlin.math.abs
 
 /** "Pinpoint Passer fails a Short throw — re-roll it." */
 @Component
-class HeldPpRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
+internal class HeldPpRerollTrainingScenario : AbstractHeldCheckTrainingScenario() {
     override val scenario = TrainingScenarioEnum.HELD_PP_REROLL
     override val trainerTeamFilter: (TeamCard) -> Boolean =
         { TrainingScenarioTeamPicker.rosterHasAbility(it, PlayerAbility.`Pinpoint Passer`) }

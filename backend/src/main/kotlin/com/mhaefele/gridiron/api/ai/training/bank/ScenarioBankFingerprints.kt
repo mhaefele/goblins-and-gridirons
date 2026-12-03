@@ -6,7 +6,7 @@ import tools.jackson.databind.json.JsonMapper
 
 /** Builds [ScenarioBankFingerprint] from [ScenarioBankFingerprintInputs]. */
 @Component
-class ScenarioBankFingerprints(
+internal class ScenarioBankFingerprints(
     private val jsonMapper: JsonMapper,
 ) {
     fun of(state: MatchState): ScenarioBankFingerprint =

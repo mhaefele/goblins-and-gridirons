@@ -3,6 +3,7 @@ package com.mhaefele.gridiron.integration
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.integration.support.MatchTestDice
+import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.shared.CoachControl
@@ -25,7 +26,7 @@ import java.util.stream.Stream
  *
  * 1. While [TrainingDrillStatus.ON_PATH], the harness menu always offers ≥1 ``passingLegal``.
  * 2. Every **opening** ``passingLegal`` can start a walk that reaches [TrainingDrillStatus.PASS].
- *    [TrainingDrillStatus.DISTRACTED] (draw) is allowed only for [DRAW_OK_ON_PATH_WALK] — dice can
+ *    Any draw final ([TrainingDrillResult.DRAW]) is allowed only for [DRAW_OK_ON_PATH_WALK] — dice can
  *    derail mid-path without a completing last-click PASS. Re-seed per first row; later steps
  *    pick a random ``passingLegal``.
  *
@@ -128,8 +129,13 @@ class TrainingScenarioPassingPathTest : BaseApiTest() {
         if (drawOk) {
             assertThat(finalStatus)
                 .withFailMessage(
-                    "$scenario d$difficulty $walkDice first=$firstActionId: expected PASS or DISTRACTED (draw) " + "after following passingLegal (was $finalStatus, steps=$steps)\n" + getDomainEventsString(matchId),)
-                .isIn(TrainingDrillStatus.PASS, TrainingDrillStatus.DISTRACTED)
+                    "$scenario d$difficulty $walkDice first=$firstActionId: expected PASS or a draw final " +
+                        "after following passingLegal (was $finalStatus, steps=$steps)\n" + getDomainEventsString(matchId),
+                )
+                .satisfiesAnyOf(
+                    { assertThat(it).isEqualTo(TrainingDrillStatus.PASS) },
+                    { assertThat(it!!.result).isEqualTo(TrainingDrillResult.DRAW) },
+                )
         } else {
             assertThat(finalStatus)
                 .withFailMessage(

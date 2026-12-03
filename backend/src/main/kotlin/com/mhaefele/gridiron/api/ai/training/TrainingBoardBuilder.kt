@@ -30,7 +30,7 @@ import kotlin.math.abs
  * emitting domain events. Modeled after [com.mhaefele.gridiron.support.BoardScenario]; keep
  * placement helpers aligned if we merge the two later.
  */
-class TrainingBoardBuilder(
+internal class TrainingBoardBuilder(
     board: Board,
 ) {
     var board: Board = board
@@ -546,7 +546,7 @@ class TrainingBoardBuilder(
 }
 
 /** A player deployed from reserves by [TrainingBoardBuilder]. */
-class PlacedPlayer internal constructor(
+internal class PlacedPlayer(
     val player: Player,
     private val builder: TrainingBoardBuilder,
 ) {

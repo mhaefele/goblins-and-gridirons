@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.export
 import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.dto.packed.ExpertStepRecord
 import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
-import com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd
+import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.ai.training.scenarioCoachTurnWindow
 import com.mhaefele.gridiron.api.dto.response.LegalAction
@@ -14,6 +14,7 @@ import com.mhaefele.gridiron.game.opponent.onnx.OnnxOpponentFactory
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
 import com.mhaefele.gridiron.model.catalog.TeamCard
@@ -47,8 +48,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * gets the same drill count per block. Scale `--games` with [exportGamesPreservingLegacyBoardCoverage]
  * when the enum grows so board-drill totals match a pre-claim dump.
  * Scenario games truncate after [scenarioCoachTurnWindow] coach turns (same window as PPO training),
- * via [TrainingEpisodeEnd.trainingEpisodeEnded] (match may still have live legals; HTTP empties them).
- * Slots with [AbstractTrainingScenario.lookaheadSolveEval] true retry until Lookahead grades
+ * via [TrainingDrillGrader.trainingEpisodeEnded] (match may still have live legals; HTTP empties them).
+ * Slots with [TrainingScenarios.lookaheadSolveEval] true retry until Lookahead grades
  * [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS] attempts); exhausting retries fails the export.
  * Exposure-only slots (`lookaheadSolveEval=false`) write one Lookahead play regardless of drill grade
  * — same contract as [com.mhaefele.gridiron.integration.TrainingScenarioLookaheadTest].
@@ -237,9 +238,8 @@ class ExpertGameExporter(
         slot: ScenarioSlot,
         recorder: ExportStepRecorder<T>,
     ): PlayGameOutcome<T> {
-        val script = trainingScenarios.implementation(slot.scenario)
-        if (!script.trainerTeamFilter(homeTeam)) return PlayGameOutcome.Skipped
-        val requirePass = script.lookaheadSolveEval
+        if (!trainingScenarios.acceptsTrainerTeam(slot.scenario, homeTeam)) return PlayGameOutcome.Skipped
+        val requirePass = trainingScenarios.lookaheadSolveEval(slot.scenario)
         val maxAttempts = if (requirePass) MAX_SCENARIO_PLAY_ATTEMPTS else 1
         var lastDrillStatus = TrainingDrillStatus.ON_PATH
         repeat(maxAttempts) { attempt ->
@@ -343,7 +343,7 @@ class ExpertGameExporter(
         while (!current.isGameEnded() && actions < maxActions) {
             // Same terminal set as AiMatchController.harnessEpisodeOver — do not pack a live menu
             // after the coach window (PASS can leave RUN_CONTINUE legals; checkLiveAiLegals would fire).
-            if (slot != null && TrainingEpisodeEnd.trainingEpisodeEnded(current)) break
+            if (slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)) break
             // TODO(pending): export loop assumes pending always non-null between submits — same settle
             // contract as LookaheadSearch; should share one "must have coach-facing pending" helper.
             check(current.currentTurnState.pendingDecision != null) { "expected a pending decision after the last submit matchId=${current.id.value}" }
@@ -351,20 +351,26 @@ class ExpertGameExporter(
             val acting = pending.respondingCoach ?: current.currentTurnState.activeCoach
             // AI pick-one drops twin cells (same actor/dest) before the bot chooses — same menu
             // the policy sees. Prefer this over remapping a GUI twin after the fact for BC labels.
-            val legal = aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
+            val legalBefore = aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
             // TODO(training-episode-on-read): may persist episode before choose — same write-on-observe smell as GET step.
-            current = matchGame.ensureOpeningPassingIdsFrozen(current, legal)
+            val beforeInvariants = current
+            current = matchGame.afterLegalMenu(current, legalBefore)
+            val legal = if (current.trainingEpisode !== beforeInvariants.trainingEpisode) {
+                aiMenuActions(legalMovesGenerator.forActingCoach(current), current, acting)
+            } else {
+                legalBefore
+            }
             val strategyForSeat = if (acting == TeamSide.HOME) homeStrategy else awayStrategy
             val chosen = strategyForSeat.chooseAction(current, legal)
             val outcome = matchGame.submitActionOutcome(current.id, chosen)
             records.add(recorder.recordStep(current, legal, chosen, acting, outcome.events))
             current = outcome.newState
             actions++
-            if (slot != null && current.trainingEpisode?.drillStatus == TrainingDrillStatus.DISTRACTED) break
-            if (slot != null && TrainingEpisodeEnd.trainingEpisodeEnded(current)) break
+            if (slot != null && current.trainingEpisode?.drillStatus?.result == TrainingDrillResult.DRAW) break
+            if (slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)) break
             if (truncateAfterTurn != null && current.progress.turnNumber >= truncateAfterTurn) break
         }
-        val episodeOver = slot != null && TrainingEpisodeEnd.trainingEpisodeEnded(current)
+        val episodeOver = slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)
         if (
             !current.isGameEnded() &&
             !episodeOver &&

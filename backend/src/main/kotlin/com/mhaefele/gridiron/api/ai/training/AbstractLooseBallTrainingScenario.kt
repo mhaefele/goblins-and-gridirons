@@ -9,7 +9,7 @@ import com.mhaefele.gridiron.shared.TeamSide
  * find a scoring run, protect those squares, scatter, **then** drop the ball on the path.
  * [contested] adds an adjacent guard after the ball is down (and keeps the runner off the ball square).
  */
-abstract class AbstractLooseBallTrainingScenario(
+internal abstract class AbstractLooseBallTrainingScenario(
     private val contested: Boolean,
 ) : AbstractTrainingScenario() {
 

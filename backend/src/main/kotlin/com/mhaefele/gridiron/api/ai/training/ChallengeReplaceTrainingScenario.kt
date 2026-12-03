@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component
  * any discard. No trusted keep-set oracle yet (own-turn claim search still missing).
  */
 @Component
-class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
+internal class ChallengeReplaceTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.CHALLENGE_REPLACE
     override val gatesProgress = false
     override val lookaheadSolveEval = false

@@ -14,7 +14,7 @@ import com.mhaefele.gridiron.shared.ThrowRange
 import org.springframework.stereotype.Component
 
 @Component
-class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
+internal class ThrowOpenReceiverTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.THROW_OPEN_RECEIVER
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

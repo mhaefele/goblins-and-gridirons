@@ -5,7 +5,7 @@ import com.mhaefele.gridiron.model.MatchDiceScript
 import com.mhaefele.gridiron.model.MatchDiceSupply
 
 /** Deterministic [MatchDiceScript] tapes for scenario placement (crank + held-check primes). */
-object TrainingScenarioPlacementDice {
+internal object TrainingScenarioPlacementDice {
     /** Failed throw check — Pinpoint Passer / Do-Over held reroll window. */
     val FAILED_SHORT_THROW: MatchDiceScript = MatchDiceScript.terrible()
 

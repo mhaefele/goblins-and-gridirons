@@ -109,6 +109,14 @@ Already partly gated by `preserve-layout.mdc`.
 mode. Layout, naming grain, helper placement, ownership layers already in the
 module win — including after Python work that tempts “Python quality” in Kotlin.
 
+### C2b — Minimize exposure (default private / internal)
+Basic practice — Mike should not have to remind. Default new helpers `private` /
+types `internal`. Before marking something `public`, name the **outside** consumer
+and why that consumer cannot live behind the façade. “Used outside the class” is
+not enough — ask whether that call site should be calling it. Example: script
+filters stay behind `TrainingScenarios`; `TrainingDrillGrader` is internal;
+`implementation()` is not a public catalog API. (2026-12-03.)
+
 ### C3 — Helpers live at the bottom
 Put private util methods at the end of the file; do not interleave them through
 the main flow.
@@ -141,6 +149,19 @@ second pipeline.
 **Match the spoken outline:** short description → short entry; a wall of lines for a
 handful of beats means extract until the entry reads like the explanation
 (`simple-first.mdc` / `english-outline-code.mdc`).
+
+### C4b — Update the state; don’t ferry values for the callee to write
+Prefer mutating / copying the honest owner (`MatchState`, episode-on-state) in the
+caller, then let the next method **ask** what it needs. Do not pass a field the
+callee only uses to `copy(...)` onto an object the caller already had.
+
+**Anti-pattern (2026-12-03):** `applyAfterOpeningSubmit(..., softMaskActionIds)` then
+`episode.copy(softMaskActionIds = softMaskActionIds)` — caller should drop the soft-mask
+head on `after` first; grader reads `after.trainingEpisode`.
+
+Same smell: threading a parallel `episode` next to `state` when `state.trainingEpisode`
+should already be the working copy; pass the answered question (`wasPassing`) when the
+callee cannot ask, not the raw ingredients for a write.
 
 ### C5 — No Rube Goldberg indirection
 If you already have a list of squares / candidates, pass the list and pick.
@@ -230,6 +251,10 @@ id↔definition is a smell — fix callers to speak squares/definitions.
 - Adjective-without-noun is a naming smell (`focal` → what? Prefer
   `modelSeat` / drop the field if [MatchState.actingSeat] already says it).
   (2026-12-02 BlindSpot export.)
+- **Doer names for beans / helper objects that act.** If it grades, opens,
+  applies, waits — the type should sound like a doer (`TrainingDrillGrader`,
+  not `TrainingEpisodeEnd` / `…Grading`). Noun-of-a-moment names hide the job.
+  (2026-12-03.)
 
 ### C15 — Don’t delete clarifying comments; dense controllers need why-comments
 If a comment carries rulebook / invariant intent, put it back. Deleting comments
@@ -497,20 +522,44 @@ state / eval baselines without being explicit. Metadata hints ≠ action keys
 (challenge slot vs condition/points).
 
 ### A4 — Prefer clearer logs over clever silence
-### C21 — One file writes curriculum drillStatus outcomes
-Sticky / path-track [TrainingDrillStatus] mutations belong in
-`TrainingScenarioGrading` only (PASS / DISTRACTED / UNGRADED / CLOSED / OFF_PATH /
-path-dry / budget-doom / score stamp). `TrainingScenarios` may stamp live status at
-open and reset after placement primes; `TrainingEpisodeEnd` reads clocks + maps to
-`AiTrainingOutcome`. Do not sprinkle `episode.copy(drillStatus = …)` across
-TrainingScenario* call sites — Mike expects one outcome-setting owner.
-(2026-12-03.)
+### C21 — One grader owns lesson state + one submit call
+`TrainingDrillGrader` is the doer: sticky [TrainingDrillStatus]/why writes,
+lesson clocks, budget-doom, coach-turn-over close, and harness reads
+(`trainingOutcome` / `trainingTerminal` / `trainingOutcomeWhy`) from that stuck
+state. **One** mutate entry per submit (`afterSubmit`); menu belt is
+`afterLegalMenu`. Do not split “End” vs “Grading” objects or hang
+`isLessonBudgetDoomed` / lesson-end asks on scenario scripts — scripts supply
+budget math (`budgetedActionsStillNeededForPass`); the grader decides and sticks.
+`TrainingScenarios` stays the outside facade (afterPlay soft-mask then one
+grader call; open; wire `isPassingLegal` / …). Outside must not know *why* an
+episode field changed. No `episode.copy(drillStatus = …)` sprinkled at call
+sites. (2026-12-03.)
 
 When rewards / drill outcomes happen, make them readable in plain English (often
 one line). Don’t hide the signal in jargon or empty TensorBoard columns.
 Name the real artifact — `claimed=unknown(claimChallenge(0)*+)` is useless when
 the action already carries `challengeTitle` / `claimCondition` (or the prior row’s
 CERTAIN hints for Skip auto-claim).
+
+Terminal statuses are reasons; win/loss/draw is the result type. Do not bag several
+draw reasons under one “DISTRACTED” label — dumps name LEFT_PATH / PATH_EMPTY /
+WRONG_LESSON / … via `trainingTerminal`. Per-game `outcome=` and summary
+`W/L/D[/U]` must agree: when `training_outcome` is set, it owns winrate accounting
+— do not let match `resultWinnerRel` paint a US win on an UNGRADED dump. Split
+UNGRADED as `/U`. (2026-12-03.)
+
+`claimed=` vs `outcome=THEM(Expected N points but only got 0)` is a dump lie when the
+card was really banked: soft-mask/`isLessonGradeOpen` closes on opponent mid-turn
+nests, but score-oracle finalize must wait for opening **coach turn** complete +
+stamped end score — do not THEM on unstamped start→0 after a real claim.
+(2026-12-03.)
+
+**Gated ⇒ LA can PASS** unless on the written allowlist (Keep Running / All Hands).
+BlindSpot SCORE is gated — `lookaheadSolveEval` must be true so
+`TrainingScenarioLookaheadTest` would catch unsolvable / mistimed grade bugs.
+Outside tests ask `TrainingDrillGrader.isLessonFinished` / `isLessonPass` — do not
+poke `drillStatus` / coach clocks to decide done. Scripts expose path + soft-mask +
+PASS predicates; the package owns finished/result. (2026-12-03.)
 
 Bank expand labels: say what the search did (`reachesPass`, `expandKind`,
 `reachesPassOnly`) — not ML-paper “oracle.” If Mike asks “what is X?”, the name
@@ -520,13 +569,14 @@ failed; rename in the same change.
 When adding solvable-move / deterministic search, show a pure search first;
 don’t spray curriculum special-cases through the search core on day one.
 
-### A6 — Bank expand must not gate on `passingLegal` / `isPassingScenarioMove`
+### A6 — Bank expand must not gate on `passingLegal` / `isPassingLegal`
 Scenario-bank search exists to **inform** heuristic passing moves (`addPassing` /
-`removePassing`). Filtering the expand frontier with `isPassingScenarioMove` is
-circular — search ≡ heuristic, no corrections. Trim on domain eligibility only
-(used player, used action type, claimable trio, star id, …), then **compare** to
-the heuristic. (When eligibility *is* the whole heuristic today — Keep Running /
-All Hands — say that in the filter KDoc; still don’t call `isPassingScenarioMove`.)
+`removePassing`). Filtering the expand frontier with `isPassingLegal` (facade) /
+script `isPassingScenarioMove` is circular — search ≡ heuristic, no corrections.
+Trim on domain eligibility only (used player, used action type, claimable trio,
+star id, …), then **compare** to the heuristic. (When eligibility *is* the whole
+heuristic today — Keep Running / All Hands — say that in the filter KDoc; still
+don’t call `isPassingLegal`.)
 
 ### A7 — Don’t invent rulebook consequences for curriculum
 Before teaching a path filter off a board feature (trapdoor, Marked, …), check

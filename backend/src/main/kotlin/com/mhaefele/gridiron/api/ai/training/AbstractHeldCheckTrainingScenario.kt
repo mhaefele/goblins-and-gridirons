@@ -9,7 +9,7 @@ import com.mhaefele.gridiron.shared.TeamSide
  * held-check window (OS / EP / Do-Over / Enforcer). Soft-mask and lesson-path (`passingLegal`)
  * target the best held-check choice; one-shot path submit grades PASS via [passOnLessonPathSubmit].
  */
-abstract class AbstractHeldCheckTrainingScenario : AbstractTrainingScenario() {
+internal abstract class AbstractHeldCheckTrainingScenario : AbstractTrainingScenario() {
     /** Budgeted Block / Throw that parks on the held window (played once via [pickPlacementAdvanceMove]). */
     protected abstract fun actionToPrime(state: MatchState, trainerSide: TeamSide, legals: List<LegalAction>): LegalAction
 

@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
  * Geometry: teammate marks T1 with the blocker; T2 is adjacent to the blocker only.
  */
 @Component
-class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
+internal class AssistedBlockTrainingScenario : AbstractTrainingScenario() {
     override val scenario = TrainingScenarioEnum.ASSISTED_BLOCK
 
     override fun buildBoard(setup: TrainingBoardBuilder, trainerSide: TeamSide, difficulty: Int) {

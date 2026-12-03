@@ -48,10 +48,10 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
         assertThat(opened.actingSeat()).isEqualTo(TeamSide.HOME)
 
         val legals = legalMovesGenerator.forActingCoach(opened)
-        val soft = legals.filter { trainingScenarios.isSoftMaskScenarioMove(it, opened) }
+        val soft = legals.filter { trainingScenarios.isSoftMaskLegal(it, opened) }
         assertThat(soft).hasSize(1)
         assertThat(soft.single().id).isEqualTo(episode.currentSoftMaskActionId())
-        assertThat(legals.none { trainingScenarios.isPassingScenarioMove(it, opened) }).isTrue()
+        assertThat(legals.none { trainingScenarios.isPassingLegal(it, opened) }).isTrue()
     }
 
     @Test
@@ -71,10 +71,10 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
         assertThat(opened.actingSeat()).isEqualTo(TeamSide.HOME)
 
         val legals = legalMovesGenerator.forActingCoach(opened)
-        val soft = legals.filter { trainingScenarios.isSoftMaskScenarioMove(it, opened) }
+        val soft = legals.filter { trainingScenarios.isSoftMaskLegal(it, opened) }
         assertThat(soft).hasSize(1)
         assertThat(soft.single().id).isEqualTo(episode.currentSoftMaskActionId())
-        assertThat(legals.none { trainingScenarios.isPassingScenarioMove(it, opened) }).isTrue()
+        assertThat(legals.none { trainingScenarios.isPassingLegal(it, opened) }).isTrue()
     }
 
     @Test
@@ -87,7 +87,7 @@ class BlindSpotExposureTrainingScenarioTest : BaseApiTest() {
             trainerSide = TeamSide.HOME,
         )
         val softIds = legalMovesGenerator.forActingCoach(seeded)
-            .filter { trainingScenarios.isSoftMaskScenarioMove(it, seeded) }
+            .filter { trainingScenarios.isSoftMaskLegal(it, seeded) }
             .map { it.id }
         assertThat(softIds).isNotEmpty()
         val record = BlindSpotExportRecord(
