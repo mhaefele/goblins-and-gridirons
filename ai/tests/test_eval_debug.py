@@ -7,11 +7,28 @@ from gridiron_ai.debug.eval_debug import (
     ScenarioEvalDebug,
     _format_expected_moves,
     apply_post_replace_expected_line,
+    format_available_challenge_cards,
 )
 
 
 def _rewards(*, players: list[dict], ball: dict | None = None) -> dict:
     return {"players": players, "ballCoordinate": ball}
+
+
+def test_format_available_challenge_cards() -> None:
+    assert format_available_challenge_cards({"players": []}) is None  # type: ignore[arg-type]
+    assert (
+        format_available_challenge_cards(
+            {
+                "activeChallenges": [
+                    {"challengeTitle": "Grab It!", "points": 1},
+                    {"challengeTitle": None, "points": None},
+                    {"challengeTitle": "Send Them Off!", "points": 3},
+                ]
+            }  # type: ignore[arg-type]
+        )
+        == '"Grab It!"(+1), —, "Send Them Off!"(+3)'
+    )
 
 
 def test_format_action_joins_actor_via_player_id() -> None:
@@ -449,7 +466,8 @@ def test_format_scenario_draw_log_block() -> None:
         "score_them": 0,
         "scenario_initial_ball": "4,7",
         "scenario_us_positions": "2,3",
-        "scenario_available_cards": "Grab It(2pts) slot1=empty slot2=empty",
+        "training_outcome": "US",
+        "scenario_available_cards": '"Grab It!"(+1), —, —',
         "first_turn_actions": ["R(2,3->3,4)+"],
         "scenario_satisfied_claims": ["PUSH_FORWARD(R(2,3->3,4)+)"],
     }
@@ -459,9 +477,9 @@ def test_format_scenario_draw_log_block() -> None:
         episode_mode="EVAL",
         summary=summary,
     )
-    assert "scenario=CLAIM_PUSH_FORWARD d=2 mode=EVAL outcome=US" in block
+    assert "scenario=CLAIM_PUSH_FORWARD d=2 mode=EVAL outcome=US(pass)" in block
     assert "ball=4,7 us=2,3" in block
-    assert "cards=Grab It(2pts)" in block
+    assert 'cards="Grab It!"(+1), —, —' in block
     assert "turn1=R(2,3->3,4)+" in block
     assert "claimed=PUSH_FORWARD(R(2,3->3,4)+)" in block
     assert "off_lesson_claims=" not in block

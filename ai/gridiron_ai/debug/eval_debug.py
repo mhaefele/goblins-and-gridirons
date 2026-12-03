@@ -82,6 +82,29 @@ def off_lesson_claim_titles(scenario: str, claimed: list[str]) -> list[str]:
             out.append(title)
     return out
 
+
+def format_available_challenge_cards(rewards: HarnessRewardSnapshotDict) -> str | None:
+    """Opening tableau for eval ``cards=`` — harness ``activeChallenges``, slot order.
+
+    Filled slots: ``\"Title\"(+N)``; empties ``—``. Same grain as BlindSpot arena dumps.
+    """
+    raw = rewards.get("activeChallenges")
+    if not isinstance(raw, list) or not raw:
+        return None
+    parts: list[str] = []
+    for slot in raw:
+        if not isinstance(slot, dict):
+            parts.append("—")
+            continue
+        title = slot.get("challengeTitle")
+        points = slot.get("points")
+        if title is None or points is None:
+            parts.append("—")
+        else:
+            parts.append(f"\"{title}\"(+{int(points)})")
+    return ", ".join(parts) if parts else None
+
+
 def _scoring_endzone_row_y(*, policy_seat: TeamSide) -> int:
     """Perspective-relative row y (`1..PLAY_HEIGHT`) of the end zone the policy seat scores in."""
     if policy_seat == TeamSide.HOME:
@@ -159,7 +182,7 @@ class ScenarioEvalDebug:
         # Scripted prefix (d≥1 multi-move drills) already sits on rewards.turnActionLog.
         self._prior_actions = _format_prior_turn_actions(rewards)
         meta = legal_row_meta or []
-        self._available_cards = None
+        self._available_cards = format_available_challenge_cards(rewards)
         expected = _format_expected_moves(
             rewards=rewards,
             legal_row_meta=meta,

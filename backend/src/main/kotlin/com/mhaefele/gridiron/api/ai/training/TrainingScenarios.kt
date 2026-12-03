@@ -203,6 +203,7 @@ class TrainingScenarios(
         val graded = when (finalGrade) {
             TrainingDrillStatus.PASS,
             TrainingDrillStatus.DISTRACTED,
+            TrainingDrillStatus.UNGRADED,
                  -> afterTrack.copy(drillStatus = finalGrade)
             else -> afterTrack
         }

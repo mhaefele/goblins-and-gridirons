@@ -1002,7 +1002,7 @@ def _legend() -> str:
             "  submit_error_rate      failed HTTP submits",
             "  turns / total_actions  match length + policy submits",
             "  drill_rate             own-train winrate trail (last ≤4 before/after; (b)/(a) tags; peer probes omitted)",
-            "  W/L/D on drill rows      decided scenario episodes (DISTRACTED → D)",
+            "  W/L/D on drill rows      decided scenario episodes (DISTRACTED/UNGRADED → D)",
             "  expected: rank→…→rank (n=pref/legal) p= logit_gap=   last ≤4 train-time eval "
             "best PASS ranks (oldest→newest; before+after); n= preferred/legal (latest only); "
             "p= best expected-row softmax; logit_gap= logit(argmax)−logit(best PASS) — not p−first_p",

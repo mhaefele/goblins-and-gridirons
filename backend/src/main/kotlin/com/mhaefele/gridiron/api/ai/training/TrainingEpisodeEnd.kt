@@ -21,7 +21,7 @@ object TrainingEpisodeEnd {
      * opponent. activeCoach-only lied “lesson closed” and wiped soft-mask on those menus.
      *
      * When this becomes false, [finalizeIfLessonClosed] must stick a final on [TrainingDrillStatus]
-     * ([CLOSED] / [DISTRACTED] / already [PASS]) — do not leave a lying live status.
+     * ([CLOSED] / [DISTRACTED] / [UNGRADED] / already [PASS]) — do not leave a lying live status.
      */
     fun isLessonGradeOpen(state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
@@ -39,7 +39,7 @@ object TrainingEpisodeEnd {
     /**
      * Harness grade clock — reads [TrainingDrillStatus] only.
      *
-     * - [PASS] / [DISTRACTED] → immediate US / DISTRACTED
+     * - [PASS] / [DISTRACTED] / [UNGRADED] → immediate US / DISTRACTED / UNGRADED
      * - [CLOSED] → THEM when play cutoff or match ended; null while experience turns continue
      * - Live → null (lesson must still be open; callers finalize before leaving the opening turn)
      */
@@ -48,6 +48,7 @@ object TrainingEpisodeEnd {
         return when (episode.drillStatus) {
             TrainingDrillStatus.PASS       -> AiTrainingOutcome.US
             TrainingDrillStatus.DISTRACTED -> AiTrainingOutcome.DISTRACTED
+            TrainingDrillStatus.UNGRADED   -> AiTrainingOutcome.UNGRADED
             TrainingDrillStatus.CLOSED     -> if (state.isGameEnded() || trainingEpisodeEnded(state)) {
                 AiTrainingOutcome.THEM
             } else {
@@ -63,7 +64,10 @@ object TrainingEpisodeEnd {
 
     /**
      * When [isLessonGradeOpen] is false and status is still live, stick the lesson-closed final:
-     * [PATH_DRIED] → [DISTRACTED]; other live → [CLOSED]. Idempotent if already final or still open.
+     * [PATH_DRIED] → [DISTRACTED]; gradeable [EXPOSURE] miss → [CLOSED]; ungradeable
+     * [EXPOSURE] (no [TrainingEpisodeConfig.openingTurnScoreGainTarget]) → [UNGRADED]
+     * (draw — not THEM, not DISTRACTED). Other live → [CLOSED]. Idempotent if already final
+     * or still open.
      */
     fun finalizeIfLessonClosed(state: MatchState): TrainingEpisodeConfig {
         val episode = requireNotNull(state.trainingEpisode) { "finalizeIfLessonClosed requires trainingEpisode" }
@@ -80,9 +84,15 @@ object TrainingEpisodeEnd {
         if (episode.drillStatus.isFinal) return episode
         val final = when (episode.drillStatus) {
             TrainingDrillStatus.PATH_DRIED -> TrainingDrillStatus.DISTRACTED
+            // Soft-mask-only BlindSpot lines have no score oracle — not a fail / not distracted.
+            TrainingDrillStatus.EXPOSURE ->
+                if (episode.openingTurnScoreGainTarget == null) {
+                    TrainingDrillStatus.UNGRADED
+                } else {
+                    TrainingDrillStatus.CLOSED
+                }
             TrainingDrillStatus.ON_PATH,
             TrainingDrillStatus.OFF_PATH,
-            TrainingDrillStatus.EXPOSURE,
                  -> TrainingDrillStatus.CLOSED
             else -> return episode
         }

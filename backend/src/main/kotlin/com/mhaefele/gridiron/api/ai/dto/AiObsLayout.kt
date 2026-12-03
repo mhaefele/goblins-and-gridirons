@@ -81,6 +81,7 @@ object AiObsLayout {
      * (us/not-us from existing Grab It! set) — Markov facts for mid-turn claims.
      * Harness additive (no pack bump): [HarnessRewardSnapshotDto.turnActionLog] JSON twin
      * of the packed turn log — eval/debug must read that, not unpack policy `obs`.
+     * Also harness-only: [HarnessRewardSnapshotDto.activeChallenges] (tableau titles for dumps).
      */
     const val SCHEMA_VERSION = 27
 

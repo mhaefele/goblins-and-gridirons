@@ -734,6 +734,13 @@ class GridironEnv(gym.Env):
             result_kind=result_kind,
             result_winner_rel=result_winner_rel,
         )
+        # Drill grade for ``outcome=US(pass)`` / ``THEM(closed)`` — full games leave this unset.
+        if training_outcome is not None:
+            summary["training_outcome"] = (
+                training_outcome.value
+                if hasattr(training_outcome, "value")
+                else str(training_outcome)
+            )
         if self.scenario is not None:
             summary["scenario_difficulty"] = self.scenario_difficulty
             if self._action_stats.first_kind is not None:

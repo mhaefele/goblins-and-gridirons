@@ -105,6 +105,17 @@ def test_scenario_distracted_adds_no_terminal() -> None:
     ) == 0.0
 
 
+def test_scenario_ungraded_adds_no_terminal() -> None:
+    before = _rewards()
+    after = _rewards()
+    assert _reward(
+        before=before,
+        after=after,
+        trainingEpisodeEnded=True,
+        trainingOutcome="UNGRADED",
+    ) == 0.0
+
+
 def test_match_win_not_stacked_with_training_outcome() -> None:
     before = _rewards()
     after = _rewards(score_us=4)

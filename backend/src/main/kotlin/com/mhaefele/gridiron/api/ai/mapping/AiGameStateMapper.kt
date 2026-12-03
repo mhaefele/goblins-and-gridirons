@@ -1,5 +1,6 @@
 package com.mhaefele.gridiron.api.ai.mapping
 
+import com.mhaefele.gridiron.api.ai.dto.HarnessActiveChallengeSlotDto
 import com.mhaefele.gridiron.api.ai.dto.HarnessPlayerDto
 import com.mhaefele.gridiron.api.ai.dto.HarnessRewardSnapshotDto
 import com.mhaefele.gridiron.api.ai.dto.HarnessTurnActionLogSlot
@@ -69,6 +70,16 @@ class AiGameStateMapper {
             players = toHarnessPlayers(state.board, perspectiveSeat),
             ballCoordinate = ballCoordinate(state.board),
             turnActionLog = toHarnessTurnActionLog(state.currentTurnState.actionsThisTurn),
+            activeChallenges = state.cards.activeSlots.map { card ->
+                if (card == null) {
+                    HarnessActiveChallengeSlotDto()
+                } else {
+                    HarnessActiveChallengeSlotDto(
+                        challengeTitle = card.challenge.displayName,
+                        points = card.points,
+                    )
+                }
+            },
         )
     }
 

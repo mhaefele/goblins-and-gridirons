@@ -11,10 +11,12 @@ package com.mhaefele.gridiron.model
  *
  * **Final (sticky; further plays must not re-open the lesson grade):**
  * - [PASS] → harness US immediately
- * - [DISTRACTED] → harness DISTRACTED immediately (draw)
- * - [CLOSED] — opening turn over / match ended without PASS or DISTRACTED; **cannot PASS**.
- *   Experience turns may continue until the coach-turn play window ends. Harness THEM only when
- *   that play cutoff (or match end) hits — not mid-window.
+ * - [DISTRACTED] → harness DISTRACTED immediately (draw — wrong-lesson / path dry)
+ * - [UNGRADED] → harness UNGRADED immediately (draw — exposure with no score oracle;
+ *   not a fail, not “distracted”)
+ * - [CLOSED] — opening turn over / match ended without PASS / DISTRACTED / UNGRADED;
+ *   **cannot PASS**. Experience turns may continue until the coach-turn play window ends.
+ *   Harness THEM only when that play cutoff (or match end) hits — not mid-window.
  *
  * Play cutoff ([com.mhaefele.gridiron.api.ai.training.TrainingEpisodeEnd.trainingEpisodeEnded]) is
  * separate from this grade. Once [isFinal], soft-mask / path grading read [isInProgress] == false.
@@ -27,13 +29,14 @@ enum class TrainingDrillStatus {
 
     PASS,
     DISTRACTED,
+    UNGRADED,
     CLOSED,
     ;
 
     val isInProgress: Boolean
         get() = when (this) {
             ON_PATH, PATH_DRIED, OFF_PATH, EXPOSURE -> true
-            PASS, DISTRACTED, CLOSED                -> false
+            PASS, DISTRACTED, UNGRADED, CLOSED      -> false
         }
 
     val isFinal: Boolean get() = !isInProgress

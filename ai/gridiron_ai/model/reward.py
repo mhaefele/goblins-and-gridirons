@@ -11,19 +11,20 @@ from the wire (submitter perspective after the move).
   2. **Match-end bonus** — +1 win / 0 draw / −1 loss when the match just finished.
   3. **Scenario curriculum** — +0.5 when ``trainingOutcome`` first becomes ``US``
      (PASS graded; often mid coach-window). −0.5 when the window closes on ``THEM``.
-     ``DISTRACTED`` at end is 0. Not stacked on real match W/L.
+     ``DISTRACTED`` / ``UNGRADED`` at end are 0. Not stacked on real match W/L.
   4. **Scenario passing-move bonus** — when the submitted row was ``passingLegal``
      (lesson path toward drill PASS, including intermediates). Louder on d0–d2
      ([SCENARIO_PASSING_MOVE_BONUS_D0_D2]); milder from d3 up. **Not** on ``skip``
      (path stamp may stay; no path pay). **Not** on a failing coach-window close
-     (THEM / DISTRACTED) — no path pay stacked with failure.
+     (THEM / DISTRACTED) — no path pay stacked with failure. ``UNGRADED`` is not a fail.
   5. **Scenario non-passing slap** — TRAIN only, env-gated when a ``passingLegal`` row
      was available and the chosen row was not: opening (first submit) louder on d0–d2
      ([SCENARIO_OPENING_NON_PASSING_PENALTY_D0_D2]); follow-up submits
      [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY] (−1), or
      [SCENARIO_FOLLOWUP_NON_PASSING_PENALTY_BOTTLENECK] (−2.5) on 8× train segments.
-  6. **Failure clawback** — env: when the drill ends non-US, if episode return is still
-     ``> 0``, subtract that remainder so failed drills sum to ≤ 0.
+  6. **Failure clawback** — env: when the drill ends THEM / DISTRACTED, if episode return
+     is still ``> 0``, subtract that remainder so failed drills sum to ≤ 0.
+     ``UNGRADED`` is not clawed back.
   7. **Profile shaping** ([RewardShaping]) — possession / approach / TD amp / defense
      targeting / covering-radius spread / bonus-hand Δ (± per card) / etc. (see presets below).
      Shared shaped knobs (everything except ``baseline``) live as ``_SHARED_*``.
@@ -325,8 +326,12 @@ def _is_distracted_training_outcome(outcome: TrainingOutcome | None) -> bool:
     return outcome == TrainingOutcome.DISTRACTED
 
 
+def _is_ungraded_training_outcome(outcome: TrainingOutcome | None) -> bool:
+    return outcome == TrainingOutcome.UNGRADED
+
+
 def training_outcome_winner_rel(outcome: TrainingOutcome | None) -> TeamRel | None:
-    """Map wire ``trainingOutcome`` to winrate W/L; ``None`` for DISTRACTED draw."""
+    """Map wire ``trainingOutcome`` to winrate W/L; ``None`` for DISTRACTED / UNGRADED draw."""
     if _is_us_team_rel(outcome):
         return TeamRel.US
     if _is_them_team_rel(outcome):
@@ -764,6 +769,9 @@ def step_reward(
         elif _is_them_winner_rel(training_outcome):
             if cfg.include_terminal:
                 reward += SCENARIO_TERMINAL_LOSS * scale
-        elif not _is_distracted_training_outcome(training_outcome):
+        elif not (
+            _is_distracted_training_outcome(training_outcome)
+            or _is_ungraded_training_outcome(training_outcome)
+        ):
             raise ValueError(f"unknown trainingOutcome on coach-window end: {training_outcome!r}")
     return float(reward)

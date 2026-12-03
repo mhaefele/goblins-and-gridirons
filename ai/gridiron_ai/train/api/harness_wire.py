@@ -37,6 +37,7 @@ class TrainingOutcome(StrEnum):
     US = "US"
     THEM = "THEM"
     DISTRACTED = "DISTRACTED"
+    UNGRADED = "UNGRADED"
 
 
 class MatchResultKind(StrEnum):
@@ -108,11 +109,19 @@ class HarnessTurnActionLogSlotDict(TypedDict):
     verb: str | None
 
 
+class HarnessActiveChallengeSlotDict(TypedDict):
+    """Kotlin ``HarnessActiveChallengeSlotDto`` — public tableau slot (nulls = empty)."""
+
+    challengeTitle: str | None
+    points: int | None
+
+
 class HarnessRewardSnapshotDict(TypedDict):
     """Kotlin ``HarnessRewardSnapshotDto`` — one ball max (null if none on pitch).
 
     ``turnActionLog`` is the JSON twin of the packed turn log (scripted prefix included).
     Read it here — do not unpack policy ``obs`` for turn history.
+    ``activeChallenges`` is harness-only tableau (eval ``cards=``); do not unpack obs for it.
     """
 
     turnNumber: int
@@ -126,6 +135,7 @@ class HarnessRewardSnapshotDict(TypedDict):
     players: list[HarnessPlayerDict]
     ballCoordinate: CoordinateDict | None
     turnActionLog: list[HarnessTurnActionLogSlotDict]
+    activeChallenges: NotRequired[list[HarnessActiveChallengeSlotDict]]
 
 
 class PotentialChallengeClaimDict(TypedDict, total=False):

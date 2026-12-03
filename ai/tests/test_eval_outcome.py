@@ -15,3 +15,10 @@ def test_format_eval_outcome_winner_draw_open() -> None:
     assert format_eval_outcome({"result_kind": "FULL"}) == "DRAW"
     assert format_eval_outcome({}) == "OPEN"
     assert format_eval_outcome(None) == "OPEN"
+
+
+def test_format_eval_outcome_training_drill_reason() -> None:
+    assert format_eval_outcome({"training_outcome": "US", "result_winner_rel": "US"}) == "US(pass)"
+    assert format_eval_outcome({"training_outcome": "THEM", "result_winner_rel": "THEM"}) == "THEM(closed)"
+    assert format_eval_outcome({"training_outcome": "DISTRACTED"}) == "DISTRACTED"
+    assert format_eval_outcome({"training_outcome": "UNGRADED"}) == "UNGRADED"

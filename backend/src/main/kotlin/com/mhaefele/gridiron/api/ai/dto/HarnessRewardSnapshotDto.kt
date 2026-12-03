@@ -11,6 +11,8 @@ import com.mhaefele.gridiron.shared.Coordinate
  *
  * Mid-turn claim history: [turnActionLog] (same facts as the packed turn-action log). Eval and
  * curriculum must use **this JSON** — do **not** reverse-engineer packed policy `obs` for it.
+ *
+ * Active tableau: [activeChallenges] (harness additive — no pack bump). Same for eval `cards=` lines.
  */
 data class HarnessRewardSnapshotDto(
     val turnNumber: Int,
@@ -35,6 +37,13 @@ data class HarnessRewardSnapshotDto(
      * spends before the learner seat — empty when the turn log is still empty.
      */
     val turnActionLog: List<HarnessTurnActionLogSlot> = emptyList(),
+    /**
+     * Public challenge tableau in slot order ([AiObsLayout.ACTIVE_CHALLENGE_SLOTS]).
+     * Empty slots are JSON objects with null title/points — not omitted.
+     */
+    val activeChallenges: List<HarnessActiveChallengeSlotDto> = List(AiObsLayout.ACTIVE_CHALLENGE_SLOTS) {
+        HarnessActiveChallengeSlotDto()
+    },
 ) {
     init {
         require(players.size <= AiObsLayout.MAX_PLAYERS_PER_TEAM * 2) { "players size ${players.size} exceeds 2×${AiObsLayout.MAX_PLAYERS_PER_TEAM}" }
@@ -42,6 +51,25 @@ data class HarnessRewardSnapshotDto(
         require(ids.size == players.size) { "duplicate playerId in harness players" }
         require(turnActionLog.size <= AiObsLayout.TURN_ACTION_LOG_SLOTS) {
             "turnActionLog size ${turnActionLog.size} > ${AiObsLayout.TURN_ACTION_LOG_SLOTS}"
+        }
+        require(activeChallenges.size == AiObsLayout.ACTIVE_CHALLENGE_SLOTS) {
+            "activeChallenges size ${activeChallenges.size} != ${AiObsLayout.ACTIVE_CHALLENGE_SLOTS}"
+        }
+    }
+}
+
+/** One public active-challenge slot for harness eval dumps (title + points). */
+data class HarnessActiveChallengeSlotDto(
+    val challengeTitle: String? = null,
+    val points: Int? = null,
+) {
+    init {
+        require((challengeTitle == null) == (points == null)) {
+            "challengeTitle and points must both be set or both null"
+        }
+        if (challengeTitle != null) {
+            require(challengeTitle.isNotBlank()) { "challengeTitle blank" }
+            require(points != null && points > 0) { "points must be > 0 when title set" }
         }
     }
 }

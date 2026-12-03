@@ -83,6 +83,35 @@ class TrainingEpisodeEndDistractedTest {
     }
 
     @Test
+    fun `ungradeable EXPOSURE close is UNGRADED draw not CLOSED THEM or DISTRACTED`() {
+        val afterOpening = scenarioState(
+            drillStatus = TrainingDrillStatus.EXPOSURE,
+            difficulty = 0,
+            openingTurnScoreGainTarget = null,
+        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        val closed = TrainingEpisodeEnd.finalizeIfLessonClosed(afterOpening)
+        assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.UNGRADED)
+        assertThat(
+            TrainingEpisodeEnd.trainingOutcome(afterOpening.copy(trainingEpisode = closed)),
+        ).isEqualTo(AiTrainingOutcome.UNGRADED)
+    }
+
+    @Test
+    fun `gradeable EXPOSURE miss closes CLOSED then THEM`() {
+        val afterOpening = scenarioState(
+            drillStatus = TrainingDrillStatus.EXPOSURE,
+            difficulty = 0,
+            openingTurnScoreGainTarget = 4,
+        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        val closed = TrainingEpisodeEnd.finalizeIfLessonClosed(afterOpening)
+        assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        val windowEnd = afterOpening.copy(trainingEpisode = closed)
+            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        assertThat(TrainingEpisodeEnd.trainingEpisodeEnded(windowEnd)).isTrue()
+        assertThat(TrainingEpisodeEnd.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
+    }
+
+    @Test
     fun `DISTRACTED maps to AiTrainingOutcome immediately mid-window`() {
         val open = scenarioState(drillStatus = TrainingDrillStatus.DISTRACTED)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
@@ -142,6 +171,7 @@ class TrainingEpisodeEndDistractedTest {
         drillStatus: TrainingDrillStatus,
         difficulty: Int = 0,
         openingTurnStartScoreUs: Int = 0,
+        openingTurnScoreGainTarget: Int? = null,
     ) = matchState(
         trainingEpisode = TrainingEpisodeConfig(
             scenario = TrainingScenarioEnum.CLAIM_PUSH_FORWARD,
@@ -150,6 +180,7 @@ class TrainingEpisodeEndDistractedTest {
             openingTurnNumber = ChallengeClaimTableau.OPENING_TURN,
             drillStatus = drillStatus,
             openingTurnStartScoreUs = openingTurnStartScoreUs,
+            openingTurnScoreGainTarget = openingTurnScoreGainTarget,
         ),
         activeCoach = TeamSide.HOME,
     )
