@@ -15,12 +15,12 @@ import com.mhaefele.gridiron.shared.TeamSide
  *
  * Scripts expose **path** ([isPassingScenarioMove]), **soft-mask extras**
  * ([isAdditionalSoftMaskMove]), and **PASS predicates** ([isPass] / TD policy / score target).
- * [TrainingDrillGrader] owns sticky status + “finished / result”; [TrainingScenarios] owns open
- * + wire stamps. Outside code (incl. integration tests) should ask the package whether the
- * lesson is finished and whether it PASSed — not poke `drillStatus` clocks.
+ * [TrainingDrillGrader] owns sticky status writes; [TrainingScenarios] owns open + after-hooks.
+ * Outside code reads finished / PASS from [MatchState] — not `drillStatus` clocks, and not by
+ * injecting [TrainingScenarios] as a terminal oracle.
  *
  * 1. **Lookahead can PASS** when [lookaheadSolveEval] is true — fat LA choose→submit must
- *    [TrainingDrillGrader.isLessonPass] (LookaheadTest / expert export). Default on for non-proxy.
+ *    [MatchState.isTrainingLessonPass] (LookaheadTest / expert export). Default on for non-proxy.
  * 2. **Gated ⇒ solvable** — [gatesProgress] true implies [lookaheadSolveEval] true, except the
  *    explicit allowlist in [TrainingScenarios] (Keep Running / All Hands). BlindSpot SCORE is
  *    gated and must solve.
@@ -98,7 +98,7 @@ internal abstract class AbstractTrainingScenario {
     /**
      * Lesson-path length / lookahead solve budget before [TrainingDrillStatus.PASS]
      * (Keep Running = 3, Marked Run = 2, one-shots = 1). Not the coach-turn episode window —
-     * that is [scenarioCoachTurnWindow].
+     * that is [com.mhaefele.gridiron.model.TrainingEpisodeConfig.coachTurnWindow].
      */
     open val expectedBudgetedActions: Int = 1
 

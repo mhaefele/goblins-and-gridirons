@@ -8,6 +8,12 @@ owns all of this; the Python harness consumes difficulty and catalog metadata on
 **Harness / curriculum:** [`ai/OWNERSHIP.md`](../ai/OWNERSHIP.md) · [`ai/TRAINING_ROADMAP.md`](../ai/TRAINING_ROADMAP.md)  
 **HTTP:** `GET /api/ai/training/scenarios`, `POST` scenario match creation via `TrainingScenarios.openScenario`
 
+**Ownership:** `TrainingScenarios` opens episodes and updates sticky stamps after menus /
+submits — match coordinators (`MatchGame`, `MatchActionRunner`) and catalog / open
+callers. Finished / PASS / in-progress / episode-over reads live on `MatchState` (the
+`drillStatus` stamp); waiters and AI HTTP do not inject `TrainingScenarios` as a clock
+and do not recompute openness from turn number / acting seat.
+
 ---
 
 ## Why scenarios exist
@@ -175,17 +181,17 @@ Optional drills train and bump local difficulty on perfect eval like any other d
 
 ### Coach-turn window
 
-`scenarioCoachTurnWindow(difficulty)`:
+`TrainingEpisodeConfig.coachTurnWindow(difficulty)`:
 
 - **d0–d3:** 1 coach turn (opening trainer turn only).
 - **d4–d5:** 6 coach turns (opponent can reply; more board context).
 
-### Grading window vs play window
+### Grading window
 
 `drillStatus` only promotes **PASS on the episode opening coach turn**
 (`openingTurnNumber`, trainer [actingSeat] — including response menus while the opponent
-is still `activeCoach`). Later window turns never upgrade a miss to PASS;
-coach-window timeout without PASS grades **THEM** (`TrainingDrillGrader`).
+is still `activeCoach`). Opening-turn incomplete → sticky **CLOSED** / THEM. Harness
+``trainingEpisodeEnded`` reads `drillStatus.isFinal` — one stamp, no parallel play-cutoff.
 
 **One-shot drills** (`expectedBudgetedActions == 1`): freeze opening PASS action ids on the first
 player-action menu; later budgeted actions re-flag an id only when it is still legal **and** the

@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.integration.support.BaseApiTest
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -49,8 +48,8 @@ class TrainingScenarioSoftMaskWalkTest : BaseApiTest() {
             var steps = 0
             while (steps < 16) {
                 val current = loadMatch(matchId)
-                if (TrainingDrillGrader.isLessonFinished(current)) break
-                if (!TrainingDrillGrader.isLessonGradeOpen(current)) break
+                if (current.isTrainingLessonFinished()) break
+                if (!current.isTrainingLessonInProgress()) break
                 val step = api.aiStep(matchId, forSeat = TeamSide.HOME)
                 val soft = step.harness.legalRows.filter { it.softMaskLegal }
                 if (soft.isEmpty()) break

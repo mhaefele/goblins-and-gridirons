@@ -1,22 +1,21 @@
 package com.mhaefele.gridiron.api.ai.dto
 
+import com.mhaefele.gridiron.model.TrainingDrillResult
+
 /**
- * Harness win/loss/draw for a training episode — derived from sticky
- * [com.mhaefele.gridiron.model.TrainingDrillStatus.result].
+ * Harness-relative win/loss/draw for a training episode.
  *
- * The specific terminal **reason** is [AiHarnessStepDto.trainingTerminal] (PASS / CLOSED /
- * LEFT_PATH / PATH_EMPTY / …). This enum is only the result type (relative US/THEM/DRAW).
+ * Conversion from domain [TrainingDrillResult] lives here (AI wire) — not in the
+ * training curriculum package. Specific terminal **reason** is
+ * [AiHarnessStepDto.trainingTerminal] (PASS / CLOSED / LEFT_PATH / …).
  *
- * [US] / [DRAW] appear as soon as those finals stick (mid-window OK). [THEM] when
- * [com.mhaefele.gridiron.model.TrainingDrillStatus.CLOSED] meets play cutoff / match end
- * (CLOSED itself may stick earlier; outcome waits). Null while the drill is live or CLOSED
- * mid-window.
+ * All three appear as soon as the sticky final sticks. Null while the drill is live.
  */
 enum class AiTrainingOutcome {
     /** Win — [com.mhaefele.gridiron.model.TrainingDrillStatus.PASS]. */
     US,
 
-    /** Loss — [com.mhaefele.gridiron.model.TrainingDrillStatus.CLOSED] at play cutoff. */
+    /** Loss — [com.mhaefele.gridiron.model.TrainingDrillStatus.CLOSED]. */
     THEM,
 
     /**
@@ -24,4 +23,13 @@ enum class AiTrainingOutcome {
      * BAD_TD, UNGRADED, …). Dumps use [AiHarnessStepDto.trainingTerminal] for which one.
      */
     DRAW,
+    ;
+
+    companion object {
+        fun from(result: TrainingDrillResult): AiTrainingOutcome = when (result) {
+            TrainingDrillResult.WIN  -> US
+            TrainingDrillResult.LOSS -> THEM
+            TrainingDrillResult.DRAW -> DRAW
+        }
+    }
 }

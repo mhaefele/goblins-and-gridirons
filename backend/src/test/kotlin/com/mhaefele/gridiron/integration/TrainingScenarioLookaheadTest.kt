@@ -1,6 +1,5 @@
 package com.mhaefele.gridiron.integration
 
-import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.opponent.lookahead.LookaheadOpponentStrategy
@@ -21,11 +20,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.util.stream.Stream
 
 /**
- * Invariant: non-proxy drills with [AbstractTrainingScenario.lookaheadSolveEval] true — real
- * [LookaheadOpponentStrategy] must [TrainingDrillGrader.isLessonPass] within
+ * Invariant: non-proxy drills with [TrainingScenarios.lookaheadSolveEval] true — real
+ * [LookaheadOpponentStrategy] must [MatchState.isTrainingLessonPass] within
  * [AbstractTrainingScenario.expectedBudgetedActions] (same oracle as expert export).
  *
- * Done / PASS come from [TrainingDrillGrader] — do not poke `drillStatus` here.
+ * Done / PASS come from [MatchState] stamps — do not poke `drillStatus` here.
  * [lookaheadSolveEval] false → still choose→submit; do **not** require PASS.
  *
  * Placement + playthrough RNG is live ([BaseApiTest.withRandomDiceRetries]).
@@ -72,8 +71,8 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
             var deferredFailure: String? = null
             val highNotes = mutableListOf<String>()
             while (steps < 48) {
-                if (TrainingDrillGrader.isLessonFinished(current)) break
-                if (!TrainingDrillGrader.isLessonGradeOpen(current)) break
+                if (current.isTrainingLessonFinished()) break
+                if (!current.isTrainingLessonInProgress()) break
                 steps++
                 val beforeActions = current.currentTurnState.actionsRemaining
                 val beforeCards = current.progress.homeChallengeCards
@@ -90,7 +89,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
                     highNotes +=
                         "banked +${afterPoints - beforePoints} pts ($beforePoints→$afterPoints) after ${describePick(pick)}"
                 }
-                if (TrainingDrillGrader.isLessonPass(current)) {
+                if (current.isTrainingLessonPass()) {
                     deferredFailure = null
                     break
                 }
@@ -104,9 +103,9 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
                 }
             }
             assertThat(submits).isGreaterThan(0)
-            if (requirePass && deferredFailure == null && !TrainingDrillGrader.isLessonPass(current)) {
+            if (requirePass && deferredFailure == null && !current.isTrainingLessonPass()) {
                 deferredFailure =
-                    "$scenario d$difficulty: expected lesson PASS, finished=${TrainingDrillGrader.isLessonFinished(current)} " + "outcome=${TrainingDrillGrader.trainingOutcome(current)} " + "why=${TrainingDrillGrader.trainingOutcomeWhy(current)}\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
+                    "$scenario d$difficulty: expected lesson PASS, finished=${current.isTrainingLessonFinished()} " + "terminal=${current.trainingTerminal()} " + "why=${current.trainingOutcomeWhy()}\n" + "Remaining challenge claims: ${current.cards.activeChallengeClaims()}"
             }
             if (deferredFailure != null) {
                 val highs =
@@ -116,7 +115,7 @@ class TrainingScenarioLookaheadTest : BaseApiTest() {
             }
             if (requirePass) {
                 check(steps <= 48) { "$scenario d$difficulty: too many Lookahead steps\n${getDomainEventsString(created.matchId)}" }
-                assertThat(TrainingDrillGrader.isLessonPass(current)).isTrue()
+                assertThat(current.isTrainingLessonPass()).isTrue()
             }
         }
     }

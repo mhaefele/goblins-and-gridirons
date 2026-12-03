@@ -24,7 +24,7 @@ data class AiHarnessStepDto(
     /**
      * Plain-English why for the sticky drill final, when [trainingOutcome] is set
      * (from [com.mhaefele.gridiron.model.TrainingEpisodeConfig.drillTerminalWhy]).
-     * Null while the lesson is live or CLOSED mid-window (outcome still null).
+     * Null while the lesson is live ([TrainingDrillStatus.isInProgress]).
      */
     val trainingOutcomeWhy: String? = null,
     val rewards: HarnessRewardSnapshotDto,
@@ -40,9 +40,8 @@ data class AiHarnessStepDto(
             require(resultKind == null) { "trainingEpisodeEnded must not combine with match resultKind=$resultKind" }
             require(trainingOutcome != null) { "trainingEpisodeEnded requires trainingOutcome" }
         }
-        // US / DRAW may precede window end (sticky finals). CLOSED may stick mid-window with
-        // trainingOutcome still null; THEM only at episode close (coach window *or* match end).
-        // Match-end keeps trainingEpisodeEnded=false (window-only flag) and sets resultKind instead.
+        // Sticky finals publish outcome + trainingEpisodeEnded together (reads drillStatus.isFinal).
+        // Match-end keeps trainingEpisodeEnded=false and sets resultKind instead.
         if (trainingOutcome == AiTrainingOutcome.THEM) {
             require(trainingEpisodeEnded || resultKind != null) { "trainingOutcome=$trainingOutcome requires trainingEpisodeEnded or match resultKind" }
         }

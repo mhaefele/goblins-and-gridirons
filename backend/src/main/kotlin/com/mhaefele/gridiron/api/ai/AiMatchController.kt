@@ -10,7 +10,6 @@ import com.mhaefele.gridiron.api.ai.dto.packed.AiPackedSubmitResultDto
 import com.mhaefele.gridiron.api.ai.mapping.AiGameStateMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiPackedMapper
 import com.mhaefele.gridiron.api.ai.mapping.AiStepMapper
-import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.action.dto.DomainEvent
 import com.mhaefele.gridiron.model.CardState
@@ -63,7 +62,7 @@ class AiMatchController(
     ): AiNestedStepDto {
         val waited = turnWait.untilSeatOrTerminal(matchId, forSeat)
         val perspective = perspectiveSeat ?: forSeat
-        val (state, legals) = if (waited.harnessEpisodeOver()) {
+        val (state, legals) = if (waited.isMatchOrTrainingDone()) {
             waited to emptyList()
         } else {
             val acting = waited.actingSeat()
@@ -127,7 +126,7 @@ class AiMatchController(
         seat: TeamSide,
         encodeSubmit: (AiNestedSubmitResultDto) -> T,
     ): T {
-        require(!beforeState.harnessEpisodeOver()) { "Cannot submit after the training episode ended" }
+        require(!beforeState.isMatchOrTrainingDone()) { "Cannot submit after the training episode ended" }
         val acting = beforeState.actingSeat()
         require(acting == seat) { "forSeat=$seat but acting=$acting — call GET step?forSeat= first" }
         val matchId = beforeState.id
@@ -135,12 +134,12 @@ class AiMatchController(
         val outcome = timing.engine { matchGame.submitActionOutcome(matchId, legalActionId) }
         val afterState = outcome.newState
         val scoring = scoringDelta(beforeState, afterState, seat, outcome.events.map { it.event })
-        // # DEVIATION: use trainingEpisodeEnded (coach window), not match-ended alone —
-        // otherwise window-end still packs a live menu and fails "terminal step must have empty legals".
-        val handedOff = !afterState.harnessEpisodeOver() && afterState.actingSeat() != seat
+        // # DEVIATION: stop on sticky lesson final, not match-ended alone — otherwise a live menu
+        // packs after the lesson sticks and fails "terminal step must have empty legals".
+        val handedOff = !afterState.isMatchOrTrainingDone() && afterState.actingSeat() != seat
         val afterWait = timing.turnWait { if (handedOff) turnWait.untilSeatOrTerminal(matchId, seat) else null }
         val latest = afterWait ?: afterState
-        val (stepState, nextLegals) = if (latest.harnessEpisodeOver()) {
+        val (stepState, nextLegals) = if (latest.isMatchOrTrainingDone()) {
             latest to emptyList()
         } else {
             val nextActing = latest.actingSeat()
@@ -246,7 +245,3 @@ private fun bonusPlaysSpent(events: List<DomainEvent>, team: TeamSide): List<Bon
     }
     return spent
 }
-
-/** Match over or scenario coach-window over. */
-private fun MatchState.harnessEpisodeOver(): Boolean =
-    isGameEnded() || TrainingDrillGrader.trainingEpisodeEnded(this)

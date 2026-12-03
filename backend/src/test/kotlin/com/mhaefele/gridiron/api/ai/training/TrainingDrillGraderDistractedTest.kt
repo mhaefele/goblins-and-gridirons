@@ -1,9 +1,9 @@
 package com.mhaefele.gridiron.api.ai.training
 
-import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.ai.training.claim.ChallengeClaimTableau
 import com.mhaefele.gridiron.model.MatchResult
 import com.mhaefele.gridiron.model.Score
+import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -20,63 +20,51 @@ class TrainingDrillGraderDistractedTest {
     private val pushForward = com.mhaefele.gridiron.api.ai.training.claim.scenario.ClaimPushForwardTrainingScenario()
 
     @Test
-    fun `LEFT_PATH maps to AiTrainingOutcome DRAW`() {
-        val state = scenarioState(
-            drillStatus = TrainingDrillStatus.LEFT_PATH,
-            difficulty = 4,
-        )
-        // d4 window = 6 coach turns from OPENING_TURN (3) → ended at turn >= 9.
-        val closed = state.copy(progress = state.progress.copy(turnNumber = 9))
-        assertThat(TrainingDrillGrader.trainingOutcome(closed)).isEqualTo(AiTrainingOutcome.DRAW)
-        assertThat(TrainingDrillGrader.trainingTerminal(closed)).isEqualTo(TrainingDrillStatus.LEFT_PATH)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(closed)).isTrue()
+    fun `LEFT_PATH sticks DRAW final`() {
+        val state = scenarioState(drillStatus = TrainingDrillStatus.LEFT_PATH)
+            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
+        assertThat(state.trainingEpisode!!.drillStatus.result).isEqualTo(TrainingDrillResult.DRAW)
+        assertThat(state.trainingEpisode!!.drillStatus.isFinal).isTrue()
     }
 
     @Test
-    fun `LEFT_PATH on match end mid-window still grades without coach-window flag`() {
+    fun `LEFT_PATH on match end keeps sticky final`() {
         val state = scenarioState(
             drillStatus = TrainingDrillStatus.LEFT_PATH,
             difficulty = 5,
         ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
         val matchEnded = state.copy(progress = state.progress.copy(result = MatchResult.PointsVictory(TeamSide.HOME)))
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(matchEnded)).isFalse()
-        assertThat(TrainingDrillGrader.trainingOutcome(matchEnded)).isEqualTo(AiTrainingOutcome.DRAW)
-        assertThat(TrainingDrillGrader.trainingTerminal(matchEnded)).isEqualTo(TrainingDrillStatus.LEFT_PATH)
+        assertThat(matchEnded.trainingEpisode!!.drillStatus).isEqualTo(TrainingDrillStatus.LEFT_PATH)
+        assertThat(matchEnded.trainingEpisode!!.drillStatus.result).isEqualTo(TrainingDrillResult.DRAW)
     }
 
     @Test
-    fun `PASS maps to US while coach window is still open`() {
+    fun `PASS sticks WIN final`() {
         val state = scenarioState(drillStatus = TrainingDrillStatus.PASS)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(state)).isFalse()
-        assertThat(TrainingDrillGrader.trainingOutcome(state)).isEqualTo(AiTrainingOutcome.US)
+        assertThat(state.trainingEpisode!!.drillStatus.result).isEqualTo(TrainingDrillResult.WIN)
+        assertThat(state.trainingEpisode!!.drillStatus.isFinal).isTrue()
     }
 
     @Test
-    fun `ON_PATH stays null while lesson open`() {
+    fun `ON_PATH stays live while lesson open`() {
         val open = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
-        assertThat(TrainingDrillGrader.trainingOutcome(open)).isNull()
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(open)).isFalse()
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(open)).isTrue()
+        assertThat(open.trainingEpisode!!.drillStatus.result).isNull()
+        assertThat(open.trainingEpisode!!.drillStatus.isInProgress).isTrue()
+        assertThat(open.progress.turnNumber).isEqualTo(open.trainingEpisode!!.openingTurnNumber)
+        assertThat(open.actingSeat()).isEqualTo(open.trainingEpisode!!.trainerSide)
     }
 
     @Test
-    fun `opening turn over sticks CLOSED without THEM until window end`() {
+    fun `opening turn over sticks CLOSED with LOSS`() {
         val afterOpening = scenarioState(drillStatus = TrainingDrillStatus.ON_PATH, difficulty = 4)
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(afterOpening)).isFalse()
+        assertThat(afterOpening.progress.turnNumber).isGreaterThan(afterOpening.trainingEpisode!!.openingTurnNumber)
         val closed = TrainingDrillGrader.afterLegalMenu(pushForward, afterOpening, hasPassingLegalOnMenu = true)
         assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        assertThat(closed.drillStatus.result).isEqualTo(TrainingDrillResult.LOSS)
         assertThat(closed.drillTerminalWhy).isEqualTo("did not claim Push Forward!")
-        val midWindow = afterOpening.copy(trainingEpisode = closed)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(midWindow)).isFalse()
-        assertThat(TrainingDrillGrader.trainingOutcome(midWindow)).isNull()
-        assertThat(TrainingDrillGrader.trainingOutcomeWhy(midWindow)).isNull()
-        val windowEnd = midWindow.withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 6)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(windowEnd)).isTrue()
-        assertThat(TrainingDrillGrader.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
-        assertThat(TrainingDrillGrader.trainingOutcomeWhy(windowEnd)).isEqualTo("did not claim Push Forward!")
     }
 
     @Test
@@ -85,14 +73,11 @@ class TrainingDrillGraderDistractedTest {
             .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
         val closed = TrainingDrillGrader.afterLegalMenu(pushForward, dried, hasPassingLegalOnMenu = true)
         assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.PATH_EMPTY)
-        assertThat(TrainingDrillGrader.trainingOutcome(dried.copy(trainingEpisode = closed)))
-            .isEqualTo(AiTrainingOutcome.DRAW)
-        assertThat(TrainingDrillGrader.trainingTerminal(dried.copy(trainingEpisode = closed)))
-            .isEqualTo(TrainingDrillStatus.PATH_EMPTY)
+        assertThat(closed.drillStatus.result).isEqualTo(TrainingDrillResult.DRAW)
     }
 
     @Test
-    fun `ungradeable EXPOSURE close is UNGRADED draw not CLOSED THEM`() {
+    fun `ungradeable EXPOSURE close is UNGRADED draw not CLOSED LOSS`() {
         val afterOpening = scenarioState(
             drillStatus = TrainingDrillStatus.EXPOSURE,
             difficulty = 0,
@@ -102,15 +87,12 @@ class TrainingDrillGraderDistractedTest {
         val exposure = BlindSpotExposureTrainingScenario()
         val closed = TrainingDrillGrader.afterLegalMenu(exposure, afterOpening, hasPassingLegalOnMenu = true)
         assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.UNGRADED)
+        assertThat(closed.drillStatus.result).isEqualTo(TrainingDrillResult.DRAW)
         assertThat(closed.drillTerminalWhy).isEqualTo("BlindSpot exposure — no score oracle")
-        val graded = afterOpening.copy(trainingEpisode = closed)
-        assertThat(TrainingDrillGrader.trainingOutcome(graded)).isEqualTo(AiTrainingOutcome.DRAW)
-        assertThat(TrainingDrillGrader.trainingTerminal(graded)).isEqualTo(TrainingDrillStatus.UNGRADED)
-        assertThat(TrainingDrillGrader.trainingOutcomeWhy(graded)).isEqualTo("BlindSpot exposure — no score oracle")
     }
 
     @Test
-    fun `gradeable EXPOSURE miss closes CLOSED then THEM`() {
+    fun `gradeable EXPOSURE miss closes CLOSED LOSS`() {
         val afterOpening = scenarioState(
             drillStatus = TrainingDrillStatus.EXPOSURE,
             difficulty = 0,
@@ -120,19 +102,15 @@ class TrainingDrillGraderDistractedTest {
         val blindSpotScore = BlindSpotScoreTrainingScenario()
         val closed = TrainingDrillGrader.afterLegalMenu(blindSpotScore, afterOpening, hasPassingLegalOnMenu = true)
         assertThat(closed.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        assertThat(closed.drillStatus.result).isEqualTo(TrainingDrillResult.LOSS)
         assertThat(closed.drillTerminalWhy).isEqualTo("Expected 4 points but only got 0")
-        val windowEnd = afterOpening.copy(trainingEpisode = closed)
-            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(windowEnd)).isTrue()
-        assertThat(TrainingDrillGrader.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
-        assertThat(TrainingDrillGrader.trainingOutcomeWhy(windowEnd)).isEqualTo("Expected 4 points but only got 0")
     }
 
     @Test
     fun `opponent nest mid-opening-turn does not score-miss close after claimed points`() {
         // Dump lie: claimed=DROP_THEM(…) with outcome=THEM(Expected 2 points but only got 0).
-        // Soft-mask window closes when AWAY responds, but opening coach turn is not over yet —
-        // end score is unstamped; premature finalize fell back to start→0.
+        // Opponent nest mid-opening-turn: drill stays in-progress (EXPOSURE); opening coach turn
+        // is not over yet — end score unstamped; premature finalize fell back to start→0.
         val opening = ChallengeClaimTableau.OPENING_TURN
         val episode = TrainingEpisodeConfig(
             scenario = TrainingScenarioEnum.BLINDSPOT_SCORE,
@@ -153,7 +131,6 @@ class TrainingDrillGraderDistractedTest {
         )
         val blindSpotScore = BlindSpotScoreTrainingScenario()
         assertThat(nest.actingSeat()).isEqualTo(TeamSide.AWAY)
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(nest)).isFalse()
         assertThat(TrainingDrillGrader.afterLegalMenu(blindSpotScore, nest, hasPassingLegalOnMenu = true).drillStatus)
             .isEqualTo(TrainingDrillStatus.EXPOSURE)
 
@@ -161,14 +138,6 @@ class TrainingDrillGraderDistractedTest {
         val stamped = TrainingDrillGrader.afterLegalMenu(blindSpotScore, turnOver, hasPassingLegalOnMenu = true)
         assertThat(stamped.drillStatus).isEqualTo(TrainingDrillStatus.PASS)
         assertThat(stamped.drillTerminalWhy).isEqualTo("Expected 2 points and got 2")
-    }
-
-    @Test
-    fun `draw terminal maps to AiTrainingOutcome DRAW immediately mid-window`() {
-        val open = scenarioState(drillStatus = TrainingDrillStatus.LEFT_PATH)
-            .withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
-        assertThat(TrainingDrillGrader.trainingEpisodeEnded(open)).isFalse()
-        assertThat(TrainingDrillGrader.trainingOutcome(open)).isEqualTo(AiTrainingOutcome.DRAW)
     }
 
     @Test
@@ -187,16 +156,15 @@ class TrainingDrillGraderDistractedTest {
         )
         val graded = TrainingDrillGrader.afterLegalMenu(pushForward, after, hasPassingLegalOnMenu = true)
         assertThat(graded.drillStatus).isEqualTo(TrainingDrillStatus.WRONG_LESSON)
+        assertThat(graded.drillStatus.result).isEqualTo(TrainingDrillResult.DRAW)
         assertThat(graded.drillTerminalWhy).isEqualTo("wrong-lesson score (got $focusPoints, needed $focusPoints)")
-        assertThat(TrainingDrillGrader.trainingOutcome(after.copy(trainingEpisode = graded))).isEqualTo(AiTrainingOutcome.DRAW)
-        assertThat(TrainingDrillGrader.trainingTerminal(after.copy(trainingEpisode = graded)))
-            .isEqualTo(TrainingDrillStatus.WRONG_LESSON)
     }
 
     @Test
-    fun `opening turn score gain below focus points stays in progress until window loss`() {
+    fun `opening turn score gain below focus points sticks CLOSED LOSS`() {
         val before = scenarioState(
             drillStatus = TrainingDrillStatus.ON_PATH,
+            difficulty = 4,
             openingTurnStartScoreUs = 0,
         ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         val after = before.copy(
@@ -208,8 +176,7 @@ class TrainingDrillGraderDistractedTest {
         )
         val closedEp = TrainingDrillGrader.afterLegalMenu(pushForward, after, hasPassingLegalOnMenu = true)
         assertThat(closedEp.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
-        val windowEnd = after.copy(trainingEpisode = closedEp).withTurnNumber(7)
-        assertThat(TrainingDrillGrader.trainingOutcome(windowEnd)).isEqualTo(AiTrainingOutcome.THEM)
+        assertThat(closedEp.drillStatus.result).isEqualTo(TrainingDrillResult.LOSS)
     }
 
     @Test
@@ -234,6 +201,5 @@ class TrainingDrillGraderDistractedTest {
             openingTurnStartScoreUs = openingTurnStartScoreUs,
             openingTurnScoreGainTarget = openingTurnScoreGainTarget,
         ),
-        activeCoach = TeamSide.HOME,
     )
 }

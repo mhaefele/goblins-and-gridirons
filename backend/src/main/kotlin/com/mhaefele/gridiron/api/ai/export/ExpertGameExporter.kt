@@ -3,9 +3,7 @@ package com.mhaefele.gridiron.api.ai.export
 import com.mhaefele.gridiron.api.MatchGame
 import com.mhaefele.gridiron.api.ai.dto.packed.ExpertStepRecord
 import com.mhaefele.gridiron.api.ai.mapping.AiLegalChoiceMapper
-import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
 import com.mhaefele.gridiron.api.ai.training.TrainingScenarios
-import com.mhaefele.gridiron.api.ai.training.scenarioCoachTurnWindow
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.game.legalmoves.LegalMovesGenerator
 import com.mhaefele.gridiron.game.opponent.OpponentStrategy
@@ -14,6 +12,7 @@ import com.mhaefele.gridiron.game.opponent.onnx.OnnxOpponentFactory
 import com.mhaefele.gridiron.game.opponent.onnx.OnnxPolicySession
 import com.mhaefele.gridiron.game.opponent.scripted.ScriptedOpponentStrategy
 import com.mhaefele.gridiron.model.MatchState
+import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -47,8 +46,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * stay fixed when regulars change; ~6–7 steps/drill, ~150–200 steps/full game). Each scenario type
  * gets the same drill count per block. Scale `--games` with [exportGamesPreservingLegacyBoardCoverage]
  * when the enum grows so board-drill totals match a pre-claim dump.
- * Scenario games truncate after [scenarioCoachTurnWindow] coach turns (same window as PPO training),
- * via [TrainingDrillGrader.trainingEpisodeEnded] (match may still have live legals; HTTP empties them).
+ * Scenario games stop when [MatchState.isTrainingEpisodeEnded] (sticky drill final);
+ * match may still have live legals — HTTP empties them. [TrainingEpisodeConfig.coachTurnWindow]
+ * is only a defensive truncate ceiling for long soft-mask / experience loops.
  * Slots with [TrainingScenarios.lookaheadSolveEval] true retry until Lookahead grades
  * [TrainingDrillStatus.PASS] ([MAX_SCENARIO_PLAY_ATTEMPTS] attempts); exhausting retries fails the export.
  * Exposure-only slots (`lookaheadSolveEval=false`) write one Lookahead play regardless of drill grade
@@ -254,7 +254,7 @@ class ExpertGameExporter(
                 episodeMode = TrainingEpisodeMode.EVAL,
             )
             try {
-                val truncateAfterTurn = state.progress.turnNumber + scenarioCoachTurnWindow(slot.difficulty)
+                val truncateAfterTurn = state.progress.turnNumber + TrainingEpisodeConfig.coachTurnWindow(slot.difficulty)
                 val played = playUntilDone(
                     state = state,
                     homeStrategy = strategy(homeKind),
@@ -343,7 +343,7 @@ class ExpertGameExporter(
         while (!current.isGameEnded() && actions < maxActions) {
             // Same terminal set as AiMatchController.harnessEpisodeOver — do not pack a live menu
             // after the coach window (PASS can leave RUN_CONTINUE legals; checkLiveAiLegals would fire).
-            if (slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)) break
+            if (slot != null && current.isTrainingEpisodeEnded()) break
             // TODO(pending): export loop assumes pending always non-null between submits — same settle
             // contract as LookaheadSearch; should share one "must have coach-facing pending" helper.
             check(current.currentTurnState.pendingDecision != null) { "expected a pending decision after the last submit matchId=${current.id.value}" }
@@ -367,10 +367,10 @@ class ExpertGameExporter(
             current = outcome.newState
             actions++
             if (slot != null && current.trainingEpisode?.drillStatus?.result == TrainingDrillResult.DRAW) break
-            if (slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)) break
+            if (slot != null && current.isTrainingEpisodeEnded()) break
             if (truncateAfterTurn != null && current.progress.turnNumber >= truncateAfterTurn) break
         }
-        val episodeOver = slot != null && TrainingDrillGrader.trainingEpisodeEnded(current)
+        val episodeOver = slot != null && current.isTrainingEpisodeEnded()
         if (
             !current.isGameEnded() &&
             !episodeOver &&

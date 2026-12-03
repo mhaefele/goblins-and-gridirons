@@ -1,11 +1,9 @@
 package com.mhaefele.gridiron.api.ai.training
 
-import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.ai.training.claim.AbstractChallengeClaimTrainingScenario
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.MatchProgress
 import com.mhaefele.gridiron.model.MatchState
-import com.mhaefele.gridiron.model.TrainingDrillResult
 import com.mhaefele.gridiron.model.TrainingDrillStatus
 import com.mhaefele.gridiron.model.TrainingEpisodeConfig
 import com.mhaefele.gridiron.model.TrainingScenarioEnum
@@ -31,8 +29,7 @@ internal data class StickyDrillGrade(
  * Mutate only from [TrainingScenarios.afterPlay] / [TrainingScenarios.afterLegalMenu]
  * ([afterSubmit] / [afterLegalMenu]). Soft-mask head drops stay on [TrainingScenarios] before submit.
  * Setup stamps (`ON_PATH` / `EXPOSURE` at open) stay in [TrainingScenarios].
- * Same-module harness (AiStepMapper / Expert / tests) may read clocks here; do not grow a second
- * public mutate API.
+ * Harness reads of the sticky grade live on [MatchState] — this object has no query API.
  */
 internal object TrainingDrillGrader {
     /**
@@ -40,6 +37,8 @@ internal object TrainingDrillGrader {
      * incomplete close when the opening coach turn is over. Idempotent when already final.
      *
      * [wasPassing] is [TrainingScenarios.isPassingLegal] for [before] + [action].
+     * [lessonGradeOpen] is writer intent from [TrainingScenarios.afterPlay] (in-progress +
+     * trainer submit). Readers use [MatchState.isTrainingLessonInProgress] (the stamp).
      * Call only from [TrainingScenarios.afterPlay].
      */
     fun afterSubmit(
@@ -48,10 +47,11 @@ internal object TrainingDrillGrader {
         after: MatchState,
         action: LegalAction,
         wasPassing: Boolean,
+        lessonGradeOpen: Boolean,
     ): TrainingEpisodeConfig {
         var episode = requireNotNull(after.trainingEpisode) { "afterSubmit requires trainingEpisode" }
         // Grade sticky outcomes only on opening-turn submits; experience turns should already be final.
-        if (episode.drillStatus.isInProgress && isLessonGradeOpen(before)) {
+        if (episode.drillStatus.isInProgress && lessonGradeOpen) {
             val finalGrade = finalDrillStatus(script, before, after, action, pathPassing = wasPassing)
             if (finalGrade != null) {
                 episode = stickFinal(episode, finalGrade)
@@ -87,62 +87,6 @@ internal object TrainingDrillGrader {
         return finishIfOpeningCoachTurnOver(script, state.copy(trainingEpisode = episode))
     }
 
-    /**
-     * Soft-mask / path-stamp window: trainer choosing on the opening turn clock, match live.
-     * Opponent mid-turn nests make this false (soft-mask off) without completing the coach turn.
-     */
-    fun isLessonGradeOpen(state: MatchState): Boolean {
-        val episode = state.trainingEpisode ?: return false
-        if (state.isGameEnded()) return false
-        return state.progress.turnNumber == episode.openingTurnNumber && state.actingSeat() == episode.trainerSide
-    }
-
-    /** Sticky final already stuck — outside callers stop playing the lesson when this is true. */
-    fun isLessonFinished(state: MatchState): Boolean =
-        state.trainingEpisode?.drillStatus?.isFinal == true
-
-    /** Lesson stuck [TrainingDrillStatus.PASS] (harness US). */
-    fun isLessonPass(state: MatchState): Boolean =
-        state.trainingEpisode?.drillStatus == TrainingDrillStatus.PASS
-
-    /** Synthetic coach-window play cutoff while the match is still live (not a grade write). */
-    fun trainingEpisodeEnded(state: MatchState): Boolean {
-        val episode = state.trainingEpisode ?: return false
-        if (state.isGameEnded()) return false
-        return isCoachWindowExceeded(state)
-    }
-
-    /**
-     * Harness win/loss/draw — reads stuck [TrainingDrillStatus.result].
-     * LOSS ([CLOSED]) → THEM only at play cutoff / match end; live → null.
-     */
-    fun trainingOutcome(state: MatchState): AiTrainingOutcome? {
-        val episode = state.trainingEpisode ?: return null
-        return when (episode.drillStatus.result) {
-            TrainingDrillResult.WIN  -> AiTrainingOutcome.US
-            TrainingDrillResult.DRAW -> AiTrainingOutcome.DRAW
-            TrainingDrillResult.LOSS -> if (state.isGameEnded() || trainingEpisodeEnded(state)) {
-                AiTrainingOutcome.THEM
-            } else {
-                null
-            }
-            null                     -> null
-        }
-    }
-
-    /** Sticky final status when [trainingOutcome] is visible. */
-    fun trainingTerminal(state: MatchState): TrainingDrillStatus? {
-        if (trainingOutcome(state) == null) return null
-        val status = state.trainingEpisode?.drillStatus ?: return null
-        return status.takeIf { it.isFinal }
-    }
-
-    /** Dump why — [TrainingEpisodeConfig.drillTerminalWhy] when [trainingOutcome] is visible. */
-    fun trainingOutcomeWhy(state: MatchState): String? {
-        if (trainingOutcome(state) == null) return null
-        return state.trainingEpisode?.drillTerminalWhy
-    }
-
     // --- private: clocks / predicates / sticky writes ---
 
     /**
@@ -153,11 +97,6 @@ internal object TrainingDrillGrader {
         val episode = state.trainingEpisode ?: return false
         if (state.isGameEnded()) return true
         return state.progress.turnNumber > episode.openingTurnNumber
-    }
-
-    private fun isCoachWindowExceeded(state: MatchState): Boolean {
-        val episode = state.trainingEpisode ?: return false
-        return state.progress.turnNumber >= episode.openingTurnNumber + scenarioCoachTurnWindow(episode.difficulty)
     }
 
     private fun finishIfOpeningCoachTurnOver(script: AbstractTrainingScenario, state: MatchState): TrainingEpisodeConfig {

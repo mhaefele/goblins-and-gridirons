@@ -186,7 +186,7 @@ data class TrainingEpisodeConfig(
     /**
      * Human-readable reason for the sticky final [drillStatus] (PASS / LEFT_PATH / UNGRADED /
      * CLOSED). Null while live; set once with the final stick. Harness dumps surface it next to
-     * [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome] (e.g. THEM + "Expected 2 points but only got 0").
+     * the wire outcome (e.g. THEM + "Expected 2 points but only got 0").
      */
     val drillTerminalWhy: String? = null,
     /** Trainer score when the episode opens — always zero on a fresh scenario board. */
@@ -224,4 +224,16 @@ data class TrainingEpisodeConfig(
 
     /** Current advisor soft-mask id, or null when the chain is empty. */
     fun currentSoftMaskActionId(): LegalActionId? = softMaskActionIds.firstOrNull()
+
+    /** Sticky lesson grade is final. */
+    fun isLessonFinished(): Boolean = drillStatus.isFinal
+
+    /** Lesson stuck [TrainingDrillStatus.PASS]. */
+    fun isLessonPass(): Boolean = drillStatus == TrainingDrillStatus.PASS
+
+    companion object {
+        /** Coach-turn play ceiling (d0–3 → 1, d4–5 → 6) — expert truncate / docs. */
+        fun coachTurnWindow(difficulty: Int): Int =
+            if (difficulty <= 3) 1 else 6
+    }
 }

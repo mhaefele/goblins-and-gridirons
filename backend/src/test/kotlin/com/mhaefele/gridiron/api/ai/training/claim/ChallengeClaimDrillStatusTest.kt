@@ -65,10 +65,10 @@ class ChallengeClaimDrillStatusTest {
             potentialChallengeClaims = emptyList(),
         )
 
-        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, expectedThrow, wasPassing = false).drillStatus)
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, expectedThrow, wasPassing = false, lessonGradeOpen = true).drillStatus)
             .isEqualTo(TrainingDrillStatus.PASS)
         // Non-focus throw is not a sticky final — path-track marks OFF_PATH.
-        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, otherThrow, wasPassing = false).drillStatus)
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, otherThrow, wasPassing = false, lessonGradeOpen = true).drillStatus)
             .isEqualTo(TrainingDrillStatus.OFF_PATH)
     }
 
@@ -109,7 +109,7 @@ class ChallengeClaimDrillStatusTest {
             potentialChallengeClaims = listOf(focusClaim),
         )
         assertThat(scenario.isPassingScenarioMove(midTurnThrow, before, TeamSide.HOME, isOpeningMove = false)).isTrue()
-        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, midTurnThrow, wasPassing = true).drillStatus)
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, midTurnThrow, wasPassing = true, lessonGradeOpen = true).drillStatus)
             .isEqualTo(TrainingDrillStatus.PASS)
     }
 

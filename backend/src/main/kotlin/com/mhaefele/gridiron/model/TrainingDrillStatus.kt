@@ -1,8 +1,8 @@
 package com.mhaefele.gridiron.model
 
 /**
- * Win / loss / draw for a sticky [TrainingDrillStatus] final — harness
- * [com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome] is the relative label (US/THEM/DRAW).
+ * Win / loss / draw for a sticky [TrainingDrillStatus] final.
+ * AI harness relative labels (US/THEM/DRAW) are mapped at the wire boundary.
  */
 enum class TrainingDrillResult {
     WIN,
@@ -21,7 +21,7 @@ enum class TrainingDrillResult {
  *
  * **Final (sticky; further plays must not re-open the lesson grade)** — each has a [result]:
  * - [PASS] → [TrainingDrillResult.WIN] (harness US immediately)
- * - [CLOSED] → [TrainingDrillResult.LOSS] (harness THEM at play cutoff / match end)
+ * - [CLOSED] → [TrainingDrillResult.LOSS] (harness THEM when the grade sticks)
  * - Draw finals (harness DRAW immediately, except [UNGRADED] stays labeled UNGRADED on the wire
  *   for `/U` metrics — still [TrainingDrillResult.DRAW]):
  *   - [LEFT_PATH] — left the lesson path (`isLessonPathDistracted`)
@@ -31,8 +31,8 @@ enum class TrainingDrillResult {
  *   - [BAD_TD] — touchdown that was not a Run under [TouchdownPassPolicy.RUN_ONLY]
  *   - [UNGRADED] — BlindSpot exposure close (no score oracle)
  *
- * Play cutoff ([com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader.trainingEpisodeEnded]) is
- * separate from this grade. Once [isFinal], soft-mask / path grading read [isInProgress] == false.
+ * Harness ``trainingEpisodeEnded`` reads [isFinal] on the stuck episode — one stamp, no
+ * parallel play-cutoff clock. Once [isFinal], soft-mask / path grading see [isInProgress] false.
  */
 enum class TrainingDrillStatus {
     ON_PATH,
@@ -69,10 +69,4 @@ enum class TrainingDrillStatus {
             ON_PATH, PATH_DRIED, OFF_PATH, EXPOSURE                      -> null
         }
 
-    /** Finals that publish a harness outcome as soon as they stick (not [CLOSED] mid-window). */
-    val publishesOutcomeImmediately: Boolean
-        get() = when (this) {
-            PASS, LEFT_PATH, PATH_EMPTY, BUDGET_DOOMED, WRONG_LESSON, BAD_TD, UNGRADED -> true
-            CLOSED, ON_PATH, PATH_DRIED, OFF_PATH, EXPOSURE                            -> false
-        }
 }

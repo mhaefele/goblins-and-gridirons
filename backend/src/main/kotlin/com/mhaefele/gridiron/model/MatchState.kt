@@ -46,4 +46,41 @@ data class MatchState(
     fun actingSeat(): TeamSide =
         currentTurnState.pendingDecision?.respondingCoach
             ?: currentTurnState.activeCoach
+
+    /** Sticky training lesson grade is final (no episode → false). */
+    fun isTrainingLessonFinished(): Boolean =
+        trainingEpisode?.isLessonFinished() ?: false
+
+    /** Lesson stuck [TrainingDrillStatus.PASS]. */
+    fun isTrainingLessonPass(): Boolean =
+        trainingEpisode?.isLessonPass() ?: false
+
+    /**
+     * Soft-mask / path / submit grading still live — reads [TrainingDrillStatus.isInProgress].
+     * No episode → false. Writers stick a final when the opening coach turn ends; readers
+     * do **not** recompute from turn number or acting seat.
+     */
+    fun isTrainingLessonInProgress(): Boolean =
+        trainingEpisode?.drillStatus?.isInProgress ?: false
+
+    /**
+     * Training episode stop for the gym while the match is still live — sticky final and
+     * [isGameEnded] is false (wire ``trainingEpisodeEnded``; mutually exclusive with match result).
+     */
+    fun isTrainingEpisodeEnded(): Boolean =
+        !isGameEnded() && isTrainingLessonFinished()
+
+    /** Match finished or training lesson sticky-final — no further trainer decisions. */
+    fun isMatchOrTrainingDone(): Boolean =
+        isGameEnded() || isTrainingLessonFinished()
+
+    /** Sticky final [TrainingDrillStatus] when the lesson grade is final; live / non-training → null. */
+    fun trainingTerminal(): TrainingDrillStatus? =
+        trainingEpisode?.drillStatus?.takeIf { it.isFinal }
+
+    /** [TrainingEpisodeConfig.drillTerminalWhy] when [trainingTerminal] is set. */
+    fun trainingOutcomeWhy(): String? {
+        if (trainingTerminal() == null) return null
+        return trainingEpisode?.drillTerminalWhy
+    }
 }

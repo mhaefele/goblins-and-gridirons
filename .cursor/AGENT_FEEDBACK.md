@@ -117,6 +117,55 @@ not enough — ask whether that call site should be calling it. Example: script
 filters stay behind `TrainingScenarios`; `TrainingDrillGrader` is internal;
 `implementation()` is not a public catalog API. (2026-12-03.)
 
+### C2c — Consolidate on the clean pattern (no parallel clocks / split doers)
+Project-level (2026-12-03): do **not** invent parallel clocks, second doers, or
+divergent one-offs “because a caller exists.” One grader doer, one submit call,
+hooks only, default private/internal, names that sound like doers. If a fix feels
+weird or adds a second path (e.g. `playCutoff` beside sticky `drillStatus`, or
+recomputing coach-window end instead of reading the stamp), **stop** and align to
+the existing pattern: stamp the episode, readers read the stamp
+(`drillStatus.isFinal` / `isInProgress` / outcome from stuck status).
+
+**Readers do not re-derive lesson clocks from live turn/seat.** Bad:
+`turnNumber == openingTurnNumber && actingSeat == trainerSide` on `MatchState`.
+Writers (`TrainingDrillGrader` / `TrainingScenarios.after*`) may consult turn/seat
+**only to update the stamp**; `MatchState.isTrainingLessonInProgress()` and friends
+just read `drillStatus`.
+
+### C2c2 — Prefer `?: false` over `== true` on nullable Booleans
+`trainingEpisode?.isLessonFinished() == true` is a sneaky null dance. Prefer
+`trainingEpisode?.isLessonFinished() ?: false` (same for `isInProgress` / `isLessonPass`).
+(2026-12-03.)
+
+### C2d — AI wire conversions stay in AI mapping / DTO packages
+Do not import harness DTOs (`AiTrainingOutcome`, relative US/THEM labels, packed
+obs shapes) into training curriculum / model code. Training stamps domain
+(`TrainingDrillStatus` / `TrainingDrillResult` / why); `AiStepMapper` (or peer
+mapping) converts to the AI wire. Prefer questioning whether a special AI status
+is needed at all — but while it exists, the conversion lives only under `api.ai`
+mapping/dto, not in graders or scenario scripts. (2026-12-03.)
+
+### C2e — Attach behavior; no freestanding package fns; never pass Spring beans
+Repo convention (2026-12-03, reinforced): freestanding package `fun`s and
+`helper(trainingScenarios)` bean-args look like **panic mode** and violate how
+this codebase is shaped.
+
+- Attach behavior to the right type/bean: instance method or **member** extension
+  that closes over deps. Receiver extensions on domain types are fine; bare package
+  `fun isLessonGradeOpen(...)` + FQN façade is not.
+- Never pass Spring beans as arguments. Helpers take domain data; the owner
+  already holds the bean.
+- Prefer matching nearby code over inventing a shape. If unsure how to attach
+  it, **ask before inventing**.
+
+**TrainingScenarios job (2026-12-03):** creates episodes and updates sticky stamps
+as moves / menus land — almost exclusively match coordinators (`MatchGame`,
+`MatchActionRunner`, scenario open / catalog). **Not** a clock oracle for
+`AiTurnWait`, `AiMatchController`, or mappers. Episode-over / PASS / in-progress
+reads live on `MatchState` / `TrainingEpisodeConfig` (the stamp the façade
+writes). Injecting `TrainingScenarios` into a waiter “to ask if the lesson
+ended” is the wrong owner.
+
 ### C3 — Helpers live at the bottom
 Put private util methods at the end of the file; do not interleave them through
 the main flow.

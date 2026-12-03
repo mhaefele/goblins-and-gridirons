@@ -27,12 +27,20 @@ import com.mhaefele.gridiron.shared.TurnPhase
 import org.springframework.stereotype.Component
 
 /**
- * Curriculum façade — the **only** public training API for MatchGame / wire / expert / catalog.
+ * Curriculum façade for **match coordinators** — create the episode, then update sticky
+ * stamps as legals / submits land. Almost exclusively [com.mhaefele.gridiron.api.MatchGame]
+ * (+ [MatchActionRunner] afterPlay) and catalog / open callers (expert, scenario bank,
+ * [TrainingScenarioController]).
  *
- * Public surface (intentional): [acceptsTrainerTeam], [pickTrainerTeamId], [lookaheadSolveEval],
- * [catalogEntries], [isPassingLegal], [isSoftMaskLegal], [afterLegalMenu], [afterPlay],
- * [openScenario], [MAX_PLACEMENT_ATTEMPTS]. Scripts, grader, board builders, bank tooling are
- * `internal`. [implementation] is internal (same-module tests / bank only).
+ * **Not** a clock / terminal oracle for waiters, AI step mappers, or HTTP controllers.
+ * Read finished / PASS / in-progress / episode-over from [MatchState] / [TrainingEpisodeConfig]
+ * (the stamp this bean writes). Do not inject this bean just to ask “is the lesson done?”.
+ *
+ * Mutate: [afterPlay], [afterLegalMenu], [openScenario]. Wire stamps: [isPassingLegal] /
+ * [isSoftMaskLegal] (menu packing). Catalog: [acceptsTrainerTeam], [pickTrainerTeamId],
+ * [lookaheadSolveEval], [catalogEntries], [MAX_PLACEMENT_ATTEMPTS].
+ * Relative US/THEM wire labels are mapped in [com.mhaefele.gridiron.api.ai.mapping.AiStepMapper].
+ * Scripts / grader / builders / bank are `internal`; [implementation] is internal.
  *
  * [openScenario] builds a match ready for the trainer's first learner decision — entry body is
  * the place/hydrate → configure → open surface → clear → park claim → finish outline.
@@ -102,8 +110,7 @@ class TrainingScenarios internal constructor(
         if (isPassingLegal(action, state)) return true
         else {
             val episode = state.trainingEpisode ?: return false
-            if (!episode.drillStatus.isInProgress) return false
-            else if (!TrainingDrillGrader.isLessonGradeOpen(state)) return false
+            if (!state.isTrainingLessonInProgress()) return false
             else {
                 val script = implementation(episode.scenario)
                 return script.isAdditionalSoftMaskMove(action, state, episode.trainerSide, isOpeningPlayerPick(state))
@@ -118,8 +125,7 @@ class TrainingScenarios internal constructor(
      */
     fun isPassingLegal(action: LegalAction, state: MatchState): Boolean {
         val episode = state.trainingEpisode ?: return false
-        if (!episode.drillStatus.isInProgress) return false
-        else if (!TrainingDrillGrader.isLessonGradeOpen(state)) return false
+        if (!state.isTrainingLessonInProgress()) return false
         else {
             val script = implementation(episode.scenario)
             val isOpeningMove = isOpeningPlayerPick(state)
@@ -157,13 +163,15 @@ class TrainingScenarios internal constructor(
         var next = state
         val episode0 = next.trainingEpisode ?: return next
         val script = implementation(episode0.scenario)
-        // Freeze only while the trainer is choosing; grader.afterLegalMenu still runs for
-        // coach-turn-over close when soft-mask window is already closed (opponent nest / turn over).
-        if (TrainingDrillGrader.isLessonGradeOpen(state)) {
+        // Writer-only seat check: freeze / path-empty probe the trainer menu. Opponent nests still
+        // run grader.afterLegalMenu so opening-turn-over can stick a final (readers use the stamp).
+        val trainerMenu = state.actingSeat() == episode0.trainerSide
+        if (state.isTrainingLessonInProgress() && trainerMenu) {
             next = freezeOpeningPassingIdsIfNeeded(state, legals)
         }
         val episode = next.trainingEpisode ?: return next
-        val hasPassingLegalOnMenu = legals.any { isPassingLegal(it, next) }
+        // Non-trainer menus: do not treat "no passingLegal" as PATH_EMPTY.
+        val hasPassingLegalOnMenu = if (!trainerMenu) true else legals.any { isPassingLegal(it, next) }
         val graded = TrainingDrillGrader.afterLegalMenu(script, next, hasPassingLegalOnMenu)
         if (graded === episode) return next
         return next.copy(trainingEpisode = graded)
@@ -179,12 +187,16 @@ class TrainingScenarios internal constructor(
         val episode = requireNotNull(after.trainingEpisode)
         val script = implementation(episode.scenario)
         val afterSoftMask = after.copy(trainingEpisode = dropSoftMaskHeadIfPlayed(episode, action))
+        // Writer-only: sticky submit grades while in-progress on the trainer's submit. Seat is not
+        // a MatchState clock — afterPlay decides whether this crank updates the lesson stamp.
+        val gradeSubmit = before.isTrainingLessonInProgress() && before.actingSeat() == episode.trainerSide
         val graded = TrainingDrillGrader.afterSubmit(
             script = script,
             before = before,
             after = afterSoftMask,
             action = action,
             wasPassing = isPassingLegal(action, before),
+            lessonGradeOpen = gradeSubmit,
         )
         session.replaceTrainingEpisode(graded)
     }
@@ -201,8 +213,8 @@ class TrainingScenarios internal constructor(
         val episode = state.trainingEpisode ?: return state
         if (episode.openingPassingActionIds != null) return state
         if (episode.scenario !in FROZEN_OPENING_PASSING_ID_FOLLOW_UP) return state
-        if (!episode.drillStatus.isInProgress) return state
-        if (!TrainingDrillGrader.isLessonGradeOpen(state)) return state
+        if (!state.isTrainingLessonInProgress()) return state
+        if (state.actingSeat() != episode.trainerSide) return state
         if (state.currentTurnState.currentPlayerAction != null) return state
         if (state.currentTurnState.pendingDecision is ReplaceChallenge) return state
         if (state.currentTurnState.actionsThisTurn.isNotEmpty()) return state

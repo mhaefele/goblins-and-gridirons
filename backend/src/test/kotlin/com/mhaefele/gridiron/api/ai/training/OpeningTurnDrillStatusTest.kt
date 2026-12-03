@@ -31,11 +31,15 @@ class OpeningTurnDrillStatusTest {
             trainerSide = TeamSide.HOME,
             openingTurnNumber = 1,
         )
-        val before = matchState(trainingEpisode = episode).withTurnNumber(2)
+        val pastOpening = matchState(trainingEpisode = episode).withTurnNumber(2)
+        // Writer sticks the final from turn advance — readers then see !inProgress.
+        val closedEp = TrainingDrillGrader.afterLegalMenu(markedRun, pastOpening, hasPassingLegalOnMenu = true)
+        assertThat(closedEp.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        val before = pastOpening.copy(trainingEpisode = closedEp)
         val after = before.copy(progress = before.progress.addTouchdown(TeamSide.HOME))
         val action = LegalAction.Run(PlayerId("home-1"), Path(listOf(Coordinate(9, 14), Coordinate(9, 15))))
 
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(before)).isFalse()
+        assertThat(before.isTrainingLessonInProgress()).isFalse()
         assertThat(gradeAfterPlay(markedRun, before, after, action)).isEqualTo(TrainingDrillStatus.CLOSED)
         assertThat(gradeAfterPlay(tdRun, before, after, action)).isEqualTo(TrainingDrillStatus.CLOSED)
     }
@@ -86,10 +90,13 @@ class OpeningTurnDrillStatusTest {
             trainerSide = TeamSide.HOME,
             openingTurnNumber = 1,
         )
-        val before = matchState(trainingEpisode = episode).withTurnNumber(2)
+        val pastOpening = matchState(trainingEpisode = episode).withTurnNumber(2)
+        val closedEp = TrainingDrillGrader.afterLegalMenu(stripAndScore, pastOpening, hasPassingLegalOnMenu = true)
+        assertThat(closedEp.drillStatus).isEqualTo(TrainingDrillStatus.CLOSED)
+        val before = pastOpening.copy(trainingEpisode = closedEp)
         val action = LegalAction.Block(PlayerId("home-1"), Coordinate(3, 3), blockDiceCount = 1)
 
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(before)).isFalse()
+        assertThat(before.isTrainingLessonInProgress()).isFalse()
         assertThat(gradeAfterPlay(stripAndScore, before, before, action)).isEqualTo(TrainingDrillStatus.CLOSED)
     }
 
@@ -109,7 +116,7 @@ class OpeningTurnDrillStatusTest {
         val after = before.copy(progress = before.progress.addTouchdown(TeamSide.HOME))
         val action = LegalAction.Run(PlayerId("home-1"), Path(listOf(Coordinate(9, 14), Coordinate(9, 15))))
 
-        val mid = TrainingDrillGrader.afterSubmit(blindSpotScore, before, after, action, wasPassing = false)
+        val mid = TrainingDrillGrader.afterSubmit(blindSpotScore, before, after, action, wasPassing = false, lessonGradeOpen = before.isTrainingLessonInProgress())
         assertThat(mid.drillStatus).isEqualTo(TrainingDrillStatus.EXPOSURE)
         // Short of target when coach turn ends with only 1 point.
         val turnOver = after.copy(
@@ -147,5 +154,5 @@ class OpeningTurnDrillStatusTest {
         after: MatchState,
         action: LegalAction,
     ): TrainingDrillStatus =
-        TrainingDrillGrader.afterSubmit(script, before, after, action, wasPassing = false).drillStatus
+        TrainingDrillGrader.afterSubmit(script, before, after, action, wasPassing = false, lessonGradeOpen = before.isTrainingLessonInProgress()).drillStatus
 }

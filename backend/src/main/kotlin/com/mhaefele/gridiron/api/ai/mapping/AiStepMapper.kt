@@ -3,7 +3,7 @@ package com.mhaefele.gridiron.api.ai.mapping
 import com.mhaefele.gridiron.api.ai.dto.AiHarnessStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepDto
 import com.mhaefele.gridiron.api.ai.dto.nested.AiNestedStepPolicyDto
-import com.mhaefele.gridiron.api.ai.training.TrainingDrillGrader
+import com.mhaefele.gridiron.api.ai.dto.AiTrainingOutcome
 import com.mhaefele.gridiron.api.dto.response.LegalAction
 import com.mhaefele.gridiron.model.MatchState
 import com.mhaefele.gridiron.model.board.Board
@@ -38,6 +38,7 @@ class AiStepMapper(
             legalChoices.toLegalMenu(legalActions, perspectiveSeat, state)
         }
         val (resultKind, resultWinnerRel) = gameState.matchResultForHarness(state, perspectiveSeat)
+        val trainingTerminal = state.trainingTerminal()
         return AiNestedStepDto(
             policy = AiNestedStepPolicyDto(
                 obs = gameState.toAiNestedObsDto(state, perspectiveSeat, legalActions),
@@ -47,10 +48,10 @@ class AiStepMapper(
                 perspectiveSeat = perspectiveSeat,
                 resultKind = resultKind,
                 resultWinnerRel = resultWinnerRel,
-                trainingEpisodeEnded = TrainingDrillGrader.trainingEpisodeEnded(state),
-                trainingOutcome = TrainingDrillGrader.trainingOutcome(state),
-                trainingTerminal = TrainingDrillGrader.trainingTerminal(state),
-                trainingOutcomeWhy = TrainingDrillGrader.trainingOutcomeWhy(state),
+                trainingEpisodeEnded = state.isTrainingEpisodeEnded(),
+                trainingOutcome = trainingTerminal?.result?.let(AiTrainingOutcome::from),
+                trainingTerminal = trainingTerminal,
+                trainingOutcomeWhy = state.trainingOutcomeWhy(),
                 rewards = gameState.toHarnessRewardSnapshot(state, perspectiveSeat),
                 menuFamily = menu.menuFamily,
                 legalRows = menu.rows,
@@ -63,8 +64,7 @@ class AiStepMapper(
      * Fail here (HTTP / expert export) instead of letting the gym harness discover empty choices mid-step.
      */
     fun checkLiveAiLegals(state: MatchState, legalActions: List<LegalAction>) {
-        // Same terminal set as AiMatchController.harnessEpisodeOver (window + scenario early-end).
-        if (state.isGameEnded() || TrainingDrillGrader.trainingEpisodeEnded(state)) {
+        if (state.isMatchOrTrainingDone()) {
             check(legalActions.isEmpty()) { "terminal match must have empty AI legals got=${legalActions.size} ${aiLegalDebug(state)}" }
         } else {
             check(legalActions.isNotEmpty()) { "No legal actions on a live match ${aiLegalDebug(state)}" }

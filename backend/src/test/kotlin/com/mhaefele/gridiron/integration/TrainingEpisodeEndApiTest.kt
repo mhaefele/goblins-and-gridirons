@@ -32,36 +32,14 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
 
             val passing = opening.harness.legalRows.first { it.passingLegal }
             val afterPass = api.aiSubmit(created.matchId, passing.action.id, forSeat = TeamSide.HOME)
-            // PASS grades immediately; gym episode may still be live for the rest of the coach turn.
             assertThat(afterPass.next.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.US)
-
-            // Coach window is one turn at difficulty 0 — keep acting until the server ends the episode.
-            var guard = 0
-            while (guard++ < 80) {
-                val step = api.aiStep(created.matchId, forSeat = TeamSide.HOME)
-                if (step.isEpisodeEnded()) {
-                    assertThat(step.harness.legalRows).isEmpty()
-                    assertThat(step.harness.trainingEpisodeEnded).isTrue()
-                    assertThat(step.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.US)
-                    return@withRandomDiceRetries
-                }
-                assertThat(step.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.US)
-                val pick = step.harness.legalRows.first().action.id
-                val result = api.aiSubmit(created.matchId, pick, forSeat = TeamSide.HOME)
-                if (result.next.isEpisodeEnded()) {
-                    assertThat(result.next.harness.legalRows).isEmpty()
-                    assertThat(result.next.harness.trainingEpisodeEnded).isTrue()
-                    assertThat(result.next.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.US)
-                    return@withRandomDiceRetries
-                }
-                assertThat(result.next.harness.trainingOutcome).isEqualTo(AiTrainingOutcome.US)
-            }
-            error("training episode did not end within $guard submits")
+            assertThat(afterPass.next.harness.trainingEpisodeEnded).isTrue()
+            assertThat(afterPass.next.harness.legalRows).isEmpty()
         }
     }
 
     @Test
-    fun `LEFT_PATH draw at coach-window end serves packed step without 400`() {
+    fun `LEFT_PATH draw at sticky final serves packed step without 400`() {
         val state = matchState(
             trainingEpisode = TrainingEpisodeConfig(
                 scenario = TrainingScenarioEnum.CLAIM_PUSH_FORWARD,
@@ -74,7 +52,7 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
                 openingTurnEndScoreUs = 1,
             ),
             activeCoach = TeamSide.HOME,
-        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN + 1)
+        ).withTurnNumber(ChallengeClaimTableau.OPENING_TURN)
         matchId = seedMatch(state)
         val packed = api.aiStepPacked(matchId, forSeat = TeamSide.HOME)
         assertThat(packed.harness.trainingEpisodeEnded).isTrue()
@@ -85,8 +63,7 @@ class TrainingEpisodeEndApiTest : BaseApiTest() {
     }
 
     @Test
-    fun `LEFT_PATH draw when match ends mid-window serves packed step without 400`() {
-        // d5 window is 6 turns — stay inside it so trainingEpisodeEnded stays false while resultKind is set.
+    fun `LEFT_PATH draw when match ends serves packed step without 400`() {
         val open = matchState(
             trainingEpisode = TrainingEpisodeConfig(
                 scenario = TrainingScenarioEnum.CLAIM_GRAB_IT,

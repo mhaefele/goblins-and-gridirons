@@ -26,9 +26,9 @@ class StripAndScoreDrillStatusTest {
         val before = matchState(trainingEpisode = episode).withTurnNumber(2)
         val action = LegalAction.Block(PlayerId("home-1"), Coordinate(3, 3), blockDiceCount = 1)
 
-        assertThat(TrainingDrillGrader.isLessonGradeOpen(before)).isFalse()
+        assertThat(before.progress.turnNumber).isGreaterThan(before.trainingEpisode!!.openingTurnNumber)
         // Coach turn already over — incomplete close, not a late strip PASS.
-        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, action, wasPassing = false).drillStatus)
+        assertThat(TrainingDrillGrader.afterSubmit(scenario, before, before, action, wasPassing = false, lessonGradeOpen = false).drillStatus)
             .isEqualTo(TrainingDrillStatus.CLOSED)
     }
 }
